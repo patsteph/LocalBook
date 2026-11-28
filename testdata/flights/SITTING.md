@@ -2,7 +2,7 @@
 
 About 85 minutes at the Mac, plus two unattended runs, plus an optional 10 minutes with a second Mac (section K). Everything below is in the Swift Mac app unless it says "old app".
 
-**Before:** `git pull origin dev && git log --oneline -1` (expect the latest dev commit, at or after `bdd7b87`), rebuild the
+**Before:** `git pull origin dev && git log --oneline -1` (expect the latest dev commit, at or after `e0ec2f3`), rebuild the
 Mac app in Xcode. Test files: `testdata/flights/` (this folder) and `testdata/phase3/`. Old app quit unless a step says otherwise
 (both apps listen on port 8000). For section G, a second Terminal: `cd testdata/flights && python3 -m http.server 8765`, left running.
 For section H, a third Terminal: `python3 scripts/flights_mailserver.py testdata/flights/mail` (a throwaway IMAP + SMTP server on this Mac), left running.
