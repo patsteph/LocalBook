@@ -5,11 +5,12 @@ import MLXLMCommon
 /// One prompt, one reply, from the loaded answer model, for the agents. Cancelled by the GPU guard when the screen
 /// locks, like every other generation in the app.
 enum AgentText {
-    static func generate(_ gemma: ModelContainer, instructions: String, prompt: String, tokens: Int, temperature: Float = 0.3, label: String = "agent") async -> String? {
+    /// `onText` sees the whole text so far after each chunk, on the main actor, so a pane can show it forming.
+    static func generate(_ gemma: ModelContainer, instructions: String, prompt: String, tokens: Int, temperature: Float = 0.3, label: String = "agent", onText: (@MainActor (String) -> Void)? = nil) async -> String? {
         let session = ChatSession(gemma, instructions: instructions, generateParameters: GenerateParameters(maxTokens: tokens, temperature: temperature))
         let box = Box()
         let work = Task { @MainActor in
-            for try await item in session.streamDetails(to: prompt) { if case .chunk(let s) = item { box.append(s) } }
+            for try await item in session.streamDetails(to: prompt) { if case .chunk(let s) = item { box.append(s); onText?(box.text) } }
         }
         let observer = GPUGuard.protect(work, label: label)
         do { try await work.value } catch {}

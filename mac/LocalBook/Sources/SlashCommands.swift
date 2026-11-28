@@ -53,6 +53,9 @@ enum SlashCommands {
         SlashCommand(name: "curator", title: "Curator", symbol: "sparkles", hint: "A question for every notebook at once", group: .agent) { text, model in
             model.askCurator(text)
         },
+        SlashCommand(name: "deep", title: "Deep Answer", symbol: "scope", hint: "A question to research in depth inside this notebook: plan, gather, check, write, verify", group: .agent) { text, model in
+            model.askDeep(text)
+        },
         SlashCommand(name: "brief", title: "Morning Brief", symbol: "sunrise", hint: "Press Return for what changed since the last brief", group: .agent) { _, model in
             model.selection = .curator; model.curatorRequest = .brief
         },

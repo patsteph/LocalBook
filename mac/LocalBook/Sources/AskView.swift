@@ -108,6 +108,9 @@ struct AskView: View {
                 } else if queued == nil && turns.isEmpty {
                     intro
                 }
+                if let p = library.deepProgress, !library.shownQuestion.isEmpty {
+                    ResearchStepsView(progress: p)
+                }
                 if library.answering && library.answerText.isEmpty {
                     phases
                 }
@@ -116,7 +119,7 @@ struct AskView: View {
                     if !library.answering, !library.answerStatus.isEmpty {
                         Text(library.answerStatus).font(.caption2).foregroundStyle(.secondary)
                     }
-                    if !library.answering { actions(for: library.answerText, sources: library.answerSources) }
+                    if !library.answering { actions(for: library.answerText, sources: library.answerSources, question: library.shownQuestion, deep: library.deepProgress != nil) }
                     sourcesRow(library.answerSources)
                     if !library.followUps.isEmpty {
                         VStack(alignment: .leading, spacing: 6) {
@@ -216,16 +219,22 @@ struct AskView: View {
             if !turn.status.isEmpty { Text(turn.status).font(.footnote).foregroundStyle(.orange) }
         } else {
             answerBody(turn.answer, sources: turn.sources)
-            actions(for: turn.answer, sources: turn.sources)
+            actions(for: turn.answer, sources: turn.sources, question: turn.question, deep: turn.status.hasPrefix("Deep answer"))
             sourcesRow(turn.sources)
         }
         Divider().padding(.vertical, 4)
     }
 
-    /// Under a finished answer: Copy, Share, Read aloud (⌥⌘R) with the phone's on-device voice.
-    @ViewBuilder private func actions(for text: String, sources: [LibraryHit]) -> some View {
+    /// Under a finished answer: Copy, Go deeper (the five-step pipeline on the same question), Keep as finding, Share,
+    /// Read aloud (⌥⌘R) with the phone's on-device voice.
+    @ViewBuilder private func actions(for text: String, sources: [LibraryHit], question: String = "", deep: Bool = false) -> some View {
         HStack(spacing: 16) {
             Button { NSPasteboard.general.clearContents(); NSPasteboard.general.setString(text, forType: .string) } label: { Label("Copy", systemImage: "doc.on.doc") }
+            if !deep, !question.isEmpty, !question.hasPrefix("@"), !sources.isEmpty {
+                Button { model.askDeep(question) } label: { Label("Go deeper", systemImage: "scope") }
+                    .disabled(library.answering || !ready)
+                    .help("Plan sub-questions, gather passages for each, check them against each other, write a cited note and verify every citation (about a minute)")
+            }
             if let notebookId = sources.first?.notebookId ?? library.scopeToNotebook {
                 Button {
                     let title = String(text.split(separator: "\n").first.map(String.init)?.prefix(80) ?? "Answer")

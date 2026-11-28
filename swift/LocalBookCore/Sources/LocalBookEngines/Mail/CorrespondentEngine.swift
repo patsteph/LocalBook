@@ -188,6 +188,7 @@ public final class CorrespondentEngine {
                 target = nb; decision = .init(verb: .route, top: .init(notebookId: nb.id, notebookName: nb.name, confidence: 1), reason: "hashtag #\(slug)")
             } else if !payload.originalBody.trimmingCharacters(in: .whitespaces).isEmpty, let q = try? await library.documentVector(String(payload.originalBody.prefix(4_000))) {
                 decision = MailRouter.decide(query: q, notebooks: routing.notebooks, senderCorrections: state.corrections(for: payload.originalSender.isEmpty ? message.sender : payload.originalSender))
+                if decision.verb == .queue { decision = await confirmByPassages(decision, text: String(payload.originalBody.prefix(2_000)), library: library) }
                 if decision.verb == .route, let top = decision.top { target = (top.notebookId, top.notebookName) }
             }
             if target == nil, let d = account.defaultForwardNotebookId, let nb = routing.names.first(where: { $0.id == d }) { target = nb }
@@ -221,10 +222,11 @@ public final class CorrespondentEngine {
         case .newsletter:
             var query = classification.summary
             if !classification.topicTags.isEmpty { query += "\n\nTopics: " + classification.topicTags.joined(separator: ", ") }
-            let decision: MailRouter.Decision
+            var decision: MailRouter.Decision
             if query.trimmingCharacters(in: .whitespaces).isEmpty { decision = .init(verb: .noMatch, reason: "empty summary") }
             else if let q = try? await library.documentVector(query) { decision = MailRouter.decide(query: q, notebooks: routing.notebooks, senderCorrections: state.corrections(for: message.sender)) }
             else { decision = .init(verb: .noMatch, reason: "embedding failed") }
+            if decision.verb == .queue { decision = await confirmByPassages(decision, text: query, library: library) }
             if decision.verb == .route, let top = decision.top {
                 guard await ingestNewsletter(message, classification: classification, notebook: top.notebookId, library: library) != nil else { counts.errors += 1; return }
                 counts.ingested += 1
@@ -236,6 +238,22 @@ public final class CorrespondentEngine {
                 if state.enqueue(item) { counts.queued += 1; EventLog.record("mail_queued", notebook: nil, title: item.subject, detail: decision.reason) }
             }
         }
+    }
+
+    /// A second signal when the digest match is below the line: the notebooks' own passages. When the top candidate
+    /// also holds most of the best-matching passages across every notebook, the mail routes; otherwise it waits as before.
+    private func confirmByPassages(_ decision: MailRouter.Decision, text: String, library: LibraryModel) async -> MailRouter.Decision {
+        guard let top = decision.top, let found = try? await library.searchAcrossNotebooks(text, topK: 6), found.hits.count >= 3 else { return decision }
+        var counts: [String: Int] = [:]
+        for h in found.hits { counts[h.notebookId, default: 0] += 1 }
+        let mine = counts[top.notebookId] ?? 0
+        let others = counts.filter { $0.key != top.notebookId }.values.max() ?? 0
+        guard mine >= 3, mine >= 2 * max(1, others) else { return decision }
+        var out = decision
+        out.verb = .route
+        out.reason += String(format: " · %d of %d best passages are in %@", mine, found.hits.count, top.notebookName)
+        out.top?.confidence = max(top.confidence, MailRouter.threshold)
+        return out
     }
 
     private func classify(_ message: MailMessage, library: LibraryModel) async -> MailClassification {

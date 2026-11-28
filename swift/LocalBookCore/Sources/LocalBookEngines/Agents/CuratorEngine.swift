@@ -44,8 +44,15 @@ public final class CuratorEngine {
             let studio = StudioStore.all(notebook: nb.id).filter { $0.created >= since }.map { "\($0.kind.label): \($0.title)" }
             let insights = InsightStore.all(notebook: nb.id).filter { $0.created >= since }.map { "\($0.kind.label)" }
             let pending = Agents.collector.state(nb.id).pending.count
+            // What the newest sources actually say: their first lines, so the brief can name the point, not only the title.
+            var sayings: [String] = []
+            for s in sources.sorted(by: { $0.created > $1.created }).prefix(3) where recent.contains(s.name) {
+                let text = await library.sourceText(notebook: nb.id, sourceId: s.id)
+                let line = text.split(separator: "\n").map { $0.trimmingCharacters(in: .whitespaces) }.filter { $0.count > 40 && !$0.hasPrefix("#") }.first ?? ""
+                if !line.isEmpty { sayings.append("\"\(s.name)\": \(String(line.prefix(220)))") }
+            }
             out.append(.init(id: nb.id, title: nb.title, totalSources: sources.count, newSources: recent.isEmpty ? events.filter { $0.notebookId == nb.id && $0.kind == "source_added" }.map(\.title) : recent,
-                             collectorSources: byCollector, questions: turns.map(\.question), gaps: gaps, studio: studio, insights: insights, pending: pending))
+                             collectorSources: byCollector, questions: turns.map(\.question), gaps: gaps, studio: studio, insights: insights, pending: pending, sayings: sayings))
         }
         return out
     }
@@ -130,10 +137,19 @@ public final class CuratorEngine {
         guard !thesis.isEmpty else { return nil }
         return await write(.devilsAdvocate, title: "Devil's advocate · \(String(thesis.prefix(60)))", library: library) { gemma in
             self.status = "Reading every notebook on it…"
-            guard let found = try? await library.searchAcrossNotebooks(thesis, topK: 8) else { self.error = "The search model is not ready."; return nil }
-            let passages = found.hits.map { (notebook: $0.notebookTitle, filename: $0.filename, text: $0.text) }
+            // The thesis, then three searches for what speaks against it, so the case is built on counter-evidence and
+            // not only on whatever the thesis's own words retrieve; the passages are then checked for numbers that disagree.
+            var hits: [LibraryHit] = []
+            var seen = Set<String>()
+            for (i, q) in CuratorBrief.counterQueries(thesis).enumerated() {
+                self.status = i == 0 ? "Reading every notebook on it…" : "Looking for what speaks against it… \(i) of 3"
+                guard let found = try? await library.searchAcrossNotebooks(q, topK: i == 0 ? 6 : 3) else { if i == 0 { self.error = "The search model is not ready."; return nil }; continue }
+                for h in found.hits where seen.insert(h.id).inserted { hits.append(h) }
+            }
+            let passages = hits.prefix(10).map { (notebook: $0.notebookTitle, filename: $0.filename, text: $0.text) }
             guard !passages.isEmpty else { self.error = "No notebook has anything on that thesis."; return nil }
-            let p = CuratorBrief.devilsAdvocatePrompt(profile: self.state.profile, thesis: thesis, passages: passages)
+            let conflicts = ClaimCheck.conflicts(passages.map(\.text), sourceOf: hits.prefix(10).map(\.sourceId))
+            let p = CuratorBrief.devilsAdvocatePrompt(profile: self.state.profile, thesis: thesis, passages: passages, conflicts: conflicts)
             self.status = "\(self.state.profile.name) is arguing…"
             guard let text = await AgentText.generate(gemma, instructions: p.instructions, prompt: p.prompt, tokens: 800, temperature: 0.4, label: "curator") else { return nil }
             let cites = "\n\n---\n" + passages.enumerated().map { "[\($0.offset + 1)] \($0.element.notebook) · \($0.element.filename)" }.joined(separator: "  \n")

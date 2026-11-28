@@ -172,9 +172,10 @@ public struct CollectorState: Codable, Sendable, Hashable {
     public var lastRun: Date?
     public var learnedTopics: [String]         // from approvals
     public var rejectedHashes: [String]
-    enum CodingKeys: String, CodingKey { case config, items, health, runs, seen, pageHashes = "page_hashes", lastRun = "last_run", learnedTopics = "learned_topics", rejectedHashes = "rejected_hashes" }
+    public var negativeTopics: [String]        // from rejections: words of what was turned down, a penalty (never a filter)
+    enum CodingKeys: String, CodingKey { case config, items, health, runs, seen, pageHashes = "page_hashes", lastRun = "last_run", learnedTopics = "learned_topics", rejectedHashes = "rejected_hashes", negativeTopics = "negative_topics" }
     public init(config: CollectorConfig = CollectorConfig()) {
-        self.config = config; items = []; health = []; runs = []; seen = []; pageHashes = [:]; learnedTopics = []; rejectedHashes = []
+        self.config = config; items = []; health = []; runs = []; seen = []; pageHashes = [:]; learnedTopics = []; rejectedHashes = []; negativeTopics = []
     }
     public init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
@@ -187,6 +188,7 @@ public struct CollectorState: Codable, Sendable, Hashable {
         lastRun = try c.decodeIfPresent(Date.self, forKey: .lastRun)
         learnedTopics = try c.decodeIfPresent([String].self, forKey: .learnedTopics) ?? []
         rejectedHashes = try c.decodeIfPresent([String].self, forKey: .rejectedHashes) ?? []
+        negativeTopics = try c.decodeIfPresent([String].self, forKey: .negativeTopics) ?? []
     }
 
     public var pending: [CollectedItem] { items.filter { $0.status == "pending" }.sorted { $0.overallConfidence > $1.overallConfidence } }
@@ -267,16 +269,24 @@ public enum CollectorScoring {
         return (0, "Older than \(maxAgeDays) days")
     }
 
-    /// Fills the item's scores and reasons. `learned`: +0.1 per preferred topic hit, −0.2 when it looks like something rejected before.
-    public static func score(_ item: inout CollectedItem, cosine: Double?, health: SourceHealthRecord, userAdded: Bool, learnedTopics: [String], rejectedBefore: Bool, maxAgeDays: Int, now: Date = Date()) {
+    /// Fills the item's scores and reasons. `learned`: +0.1 per preferred topic hit, −0.2 when it looks like something rejected
+    /// before, −0.1 per topic of something rejected before (at most two), `fit`: the answer model's own 0…1 grade of a
+    /// borderline item, averaged with the cosine relevance.
+    public static func score(_ item: inout CollectedItem, cosine: Double?, health: SourceHealthRecord, userAdded: Bool, learnedTopics: [String], rejectedBefore: Bool, maxAgeDays: Int, now: Date = Date(), negativeTopics: [String] = [], fit: (score: Double, reason: String)? = nil) {
         var reasons: [String] = []
         let r = relevance(cosine: cosine); item.relevanceScore = r.score; reasons.append(r.reason)
+        if let fit {
+            item.relevanceScore = ((item.relevanceScore + fit.score) / 2 * 1_000).rounded() / 1_000
+            reasons.append("The model rates the fit \(Int(fit.score * 100)) %: \(fit.reason)")
+        }
         let t = trust(health, userAdded: userAdded); item.sourceTrust = t.score; reasons.append(t.reason)
         let f = freshness(published: item.published, now: now, maxAgeDays: maxAgeDays); item.freshnessScore = f.score; reasons.append(f.reason)
         var bonus = 0.0
         let text = (item.title + " " + item.content).lowercased()
         for topic in learnedTopics where text.contains(topic.lowercased()) { bonus += 0.1; reasons.append("Matches a topic you approved before: \(topic)") }
         if rejectedBefore { bonus -= 0.2; reasons.append("Like something you rejected before") }
+        var negatives = 0
+        for topic in negativeTopics where negatives < 2 && !learnedTopics.contains(topic) && text.contains(topic.lowercased()) { negatives += 1; bonus -= 0.1; reasons.append("About a topic you turned down before: \(topic)") }
         var base = item.relevanceScore * 0.5 + item.sourceTrust * 0.3 + item.freshnessScore * 0.2
         if item.freshnessScore == 0 { base = min(base, 0.35); reasons.append("Capped: too old") }
         item.overallConfidence = max(0, min(1, base + bonus))
@@ -293,6 +303,29 @@ public enum CollectorScoring {
         case .mixed: return item.overallConfidence >= autoApprove ? .store : .queue
         case .showMe: return .queue
         }
+    }
+
+    /// Two titles that say the same thing ("Harbor Lights opens Denver roastery" / "Harbor Lights to open roastery in
+    /// Denver"): four fifths of their content words shared, by stem.
+    public static func nearDuplicate(_ a: String, _ b: String) -> Bool {
+        let wa = Set(AnswerBoundary.terms(of: a)), wb = Set(AnswerBoundary.terms(of: b))
+        guard wa.count >= 3, wb.count >= 3 else { return a.lowercased() == b.lowercased() }
+        let shared = wa.filter { w in wb.contains(w) || (w.count >= 5 && wb.contains { AnswerBoundary.sharesStem($0, w) }) }.count
+        return Double(shared) / Double(min(wa.count, wb.count)) >= 0.8
+    }
+
+    /// The borderline band where one short model grade is worth its two seconds.
+    public static let gradeBand = 0.4...0.7
+    public static let gradesPerRun = 5
+    public static let gradeInstructions = "You judge whether a web item belongs in a research notebook. JSON only."
+    public static func gradePrompt(intent: String, subject: String, title: String, content: String) -> String {
+        "Notebook subject: \(subject.isEmpty ? "(none)" : subject)\nWhat the notebook is for: \(intent)\n\nItem: \(title)\n\(String(content.prefix(1_200)))\n\nDoes this item belong in that notebook? fit is 0 to 100. Reply exactly like: {\"fit\": 65, \"reason\": \"six words at most\"}"
+    }
+    public static func grade(from raw: String?) -> (score: Double, reason: String)? {
+        guard let raw, let obj = JSONObjects.first(in: raw) else { return nil }
+        let fit = (obj["fit"] as? NSNumber)?.doubleValue ?? (obj["fit"] as? String).flatMap { Double($0) }
+        guard let fit else { return nil }
+        return (min(1, max(0, fit / 100)), ((obj["reason"] as? String) ?? "").trimmingCharacters(in: .whitespacesAndNewlines))
     }
 
     /// True when the item matches a keyword (or there are none to match) and touches no excluded topic.

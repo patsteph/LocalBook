@@ -131,8 +131,9 @@ public enum CuratorBrief {
         public var studio: [String]
         public var insights: [String]
         public var pending: Int                    // Collector items waiting
-        public init(id: String, title: String, totalSources: Int, newSources: [String], collectorSources: [String], questions: [String], gaps: [String], studio: [String], insights: [String], pending: Int) {
-            self.id = id; self.title = title; self.totalSources = totalSources; self.newSources = newSources; self.collectorSources = collectorSources; self.questions = questions; self.gaps = gaps; self.studio = studio; self.insights = insights; self.pending = pending
+        public var sayings: [String]               // "name: the first lines" of the newest sources, so the brief can say what came in, not only that it came
+        public init(id: String, title: String, totalSources: Int, newSources: [String], collectorSources: [String], questions: [String], gaps: [String], studio: [String], insights: [String], pending: Int, sayings: [String] = []) {
+            self.id = id; self.title = title; self.totalSources = totalSources; self.newSources = newSources; self.collectorSources = collectorSources; self.questions = questions; self.gaps = gaps; self.studio = studio; self.insights = insights; self.pending = pending; self.sayings = sayings
         }
         public var active: Bool { !newSources.isEmpty || !questions.isEmpty || !studio.isEmpty || !insights.isEmpty || pending > 0 }
     }
@@ -148,6 +149,7 @@ public enum CuratorBrief {
             out += "## \(n.title) (\(n.totalSources) sources in all)\n"
             if !n.newSources.isEmpty { out += "- New sources (\(n.newSources.count)): " + n.newSources.prefix(8).map { "\"\($0)\"" }.joined(separator: ", ") + (n.newSources.count > 8 ? ", …" : "") + "\n" }
             if !n.collectorSources.isEmpty { out += "- Of those, added by the Collector: " + n.collectorSources.prefix(6).map { "\"\($0)\"" }.joined(separator: ", ") + "\n" }
+            for s in n.sayings.prefix(3) { out += "- What a new source says: " + s + "\n" }
             if !n.questions.isEmpty { out += "- Questions asked (\(n.questions.count)): " + n.questions.prefix(6).map { "\"\($0)\"" }.joined(separator: "; ") + "\n" }
             if !n.gaps.isEmpty { out += "- Questions the notebook could not answer: " + n.gaps.prefix(4).map { "\"\($0)\"" }.joined(separator: "; ") + "\n" }
             if !n.studio.isEmpty { out += "- Studio: " + n.studio.prefix(6).joined(separator: ", ") + "\n" }
@@ -175,6 +177,7 @@ public enum CuratorBrief {
         - Keep paragraphs very short (1-2 sentences). No dense walls of text. Be highly scannable. Blank lines between sections.
         - Use the notebook and source names exactly as given. Use only numbers that appear in the data; never compute or round.
         - Do not invent dates, people or events. If the window was quiet, say so briefly and suggest one thing to pick up.
+        - Where the data quotes what a new source says, tell the reader the point it makes (one clause), not just its title.
         """
 
     public static func briefPrompt(profile: CuratorProfile, rawData: String, now: Date = Date(), awayFor: String) -> (instructions: String, prompt: String) {
@@ -271,18 +274,27 @@ public enum CuratorBrief {
         return out
     }
 
-    public static func devilsAdvocatePrompt(profile: CuratorProfile, thesis: String, passages: [(notebook: String, filename: String, text: String)]) -> (instructions: String, prompt: String) {
+    /// The searches behind a devil's advocate: the thesis itself, then the places counter-evidence hides.
+    public static func counterQueries(_ thesis: String) -> [String] {
+        let subject = ResearchPlanner.subject(thesis)
+        guard !subject.isEmpty else { return [thesis] }
+        return [thesis, "problems, risks or downsides of \(subject)", "evidence against \(subject)", "costs, delays, failures or complaints about \(subject)"]
+    }
+
+    public static func devilsAdvocatePrompt(profile: CuratorProfile, thesis: String, passages: [(notebook: String, filename: String, text: String)], conflicts: [ClaimCheck.Conflict] = []) -> (instructions: String, prompt: String) {
         let numbered = passages.enumerated().map { i, p in "[\(i + 1)] (\(p.notebook) · \(p.filename))\n\(String(p.text.prefix(900)))" }.joined(separator: "\n\n")
+        let disagree = conflicts.isEmpty ? "" : "\n" + ClaimCheck.describe(conflicts) + "\n"
         let prompt = """
             Thesis to challenge: "\(thesis)"
 
-            Passages from the user's notebooks:
+            Passages from the user's notebooks (the later ones were found by searching for risks, downsides and evidence against):
             \(numbered)
-
+            \(disagree)
             Play devil's advocate. Write:
-            1. **The strongest case against** the thesis, in 2-4 short paragraphs, grounded in the passages and cited like [1], [2].
-            2. **What the thesis gets right**, in one short paragraph, so the challenge is fair.
-            3. **What would settle it**: 2-3 bullet points naming the evidence that would decide the question.
+            1. **Steelman**: the thesis at its strongest, in two sentences, so the challenge is fair.
+            2. **The strongest case against**, in 2-4 short paragraphs, each built on a passage and cited like [1], [2]. Lead with the most damaging point.
+            3. **Where the sources disagree**, if they do: both figures, both citations.
+            4. **What would settle it**: 2-3 bullet points naming the evidence that would decide the question.
             Use only the passages for facts; where they are silent, say what is missing rather than inventing it. 250-400 words.
             """
         return ("You are \(profile.name), a research curator playing devil's advocate. Personality: \(profile.personality). Be sharp but fair; cite passages by number.", prompt)

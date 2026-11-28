@@ -1,5 +1,6 @@
 import Foundation
 import LocalBookCore
+import MLXLMCommon
 import Observation
 
 /// Runs each notebook's Collector: reads its feeds and watched pages, searches its keywords, scores what it finds
@@ -134,18 +135,32 @@ public final class CollectorEngine {
             }
         }
 
-        // Score, decide, act.
+        // The same story from two feeds is one item.
+        var unique: [(CollectedItem, userAdded: Bool)] = []
+        for pair in found where !unique.contains(where: { CollectorScoring.nearDuplicate($0.0.title, pair.0.title) }) { unique.append(pair) }
+        if unique.count < found.count { skipped += found.count - unique.count }
+        found = unique
+
+        // Score, decide, act. A borderline item (relevance in the middle band) gets one short model grade with a reason.
         status[notebook.id] = "Weighing \(found.count) item\(found.count == 1 ? "" : "s")…"
         var keep = found
         if keep.count > config.maxItemsPerRun * 3 { keep = Array(keep.prefix(config.maxItemsPerRun * 3)) }
         var acted = 0
+        var graded = 0
+        let gemma: ModelContainer? = intentVector == nil || !GPUGuard.canStart ? nil : await AgentText.model(library)
         for pair in keep {
             var item = pair.0
             let userAdded = pair.userAdded
             var cosine: Double?
             if let intentVector, let v = try? await library.documentVector(item.title + "\n" + item.content) { cosine = VectorMath.cosine(intentVector, v) }
+            var fit: (score: Double, reason: String)?
+            if let gemma, let cosine, graded < CollectorScoring.gradesPerRun, CollectorScoring.gradeBand.contains(CollectorScoring.relevance(cosine: cosine).score) {
+                status[notebook.id] = "Asking the model about \(item.title.prefix(40))…"
+                let raw = await AgentText.generate(gemma, instructions: CollectorScoring.gradeInstructions, prompt: CollectorScoring.gradePrompt(intent: config.intentText, subject: config.subject, title: item.title, content: item.content), tokens: 60, temperature: 0.1, label: "collector")
+                fit = CollectorScoring.grade(from: raw); graded += 1
+            }
             CollectorScoring.score(&item, cosine: cosine, health: s.health(of: item.sourceURL), userAdded: userAdded, learnedTopics: s.learnedTopics,
-                                   rejectedBefore: s.rejectedHashes.contains(item.contentHash), maxAgeDays: config.maxAgeDays)
+                                   rejectedBefore: s.rejectedHashes.contains(item.contentHash), maxAgeDays: config.maxAgeDays, negativeTopics: s.negativeTopics, fit: fit)
             let decision = CollectorScoring.decision(for: item, mode: config.approvalMode, minRelevance: intentVector == nil ? 0 : config.minRelevance)
             switch decision {
             case .skip: skipped += 1
@@ -209,6 +224,10 @@ public final class CollectorEngine {
             guard let j = s.items.firstIndex(where: { $0.id == itemId }) else { return }
             s.items[j].status = "rejected"; s.items[j].rejectionReason = reason.isEmpty ? nil : reason
             s.rejectedHashes.append(s.items[j].contentHash); s.rejectedHashes = Array(s.rejectedHashes.suffix(500))
+            // What the user turns down teaches a penalty for its topics (never a filter: a word can mean many things).
+            let item = s.items[j]
+            for w in TextClusters.keywords(for: [item.title + " " + item.content], count: 2) where w.count >= 5 && !s.negativeTopics.contains(w) && !s.learnedTopics.contains(w) { s.negativeTopics.append(w) }
+            s.negativeTopics = Array(s.negativeTopics.suffix(40))
         }
     }
 

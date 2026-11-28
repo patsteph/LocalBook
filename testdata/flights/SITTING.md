@@ -1,8 +1,8 @@
-# Flights 1–9 + visuals close-out: one sitting (2026-11-27)
+# Flights 1–9, research pipeline + visuals close-out: one sitting (2026-11-27, section L added 2026-11-28)
 
-About 85 minutes at the Mac, plus two unattended runs, plus an optional 10 minutes with a second Mac (section K). Everything below is in the Swift Mac app unless it says "old app".
+About 100 minutes at the Mac, plus two unattended runs (and the research bench, unattended, in section L), plus an optional 10 minutes with a second Mac (section K). Everything below is in the Swift Mac app unless it says "old app".
 
-**Before:** `git pull origin dev && git log --oneline -1` (expect the latest dev commit, at or after `e0ec2f3`), rebuild the
+**Before:** `git pull origin dev && git log --oneline -1` (expect the latest dev commit, at or after the research-pipeline commit named in the thread), rebuild the
 Mac app in Xcode. Test files: `testdata/flights/` (this folder) and `testdata/phase3/`. Old app quit unless a step says otherwise
 (both apps listen on port 8000). For section G, a second Terminal: `cd testdata/flights && python3 -m http.server 8765`, left running.
 For section H, a third Terminal: `python3 scripts/flights_mailserver.py testdata/flights/mail` (a throwaway IMAP + SMTP server on this Mac), left running.
@@ -199,7 +199,46 @@ and delete `testdata/flights/mail/outbox/` when done (it is git-ignored).
     schedules on this Mac too** on and back off; the line under it changes each way. **Send back:** anything that did not match, with the
     Mac it happened on.
 
+## L. Research pipeline and the agents' upgrades (15 minutes at the Mac, plus one unattended bench run; Harbor Insights exists from D)
+
+44. **Deep answer.** In Harbor Insights, Ask: `/deep How many employees does Harbor Lights have, and when was it founded?` **Pass:** a step
+    rail appears under the question (Plan → Gather → Check → Write → Verify) with the running step pulsing; under Plan the sub-questions,
+    under Gather one line per sub-question with a passage count, under Check a warning line naming 63 vs 71 and 2014 vs 2015; the answer
+    streams in with `###` sections and a **Where the sources disagree** part that gives both figures with citations; Verify ends with a line
+    like "every citation checked" or "n citations dropped"; the status line starts "Deep answer ·" and names the disagreements. Expect
+    about a minute. Then click a `[n]`: the passage opens. **Send back:** the Check lines and the Verify line.
+45. **Go deeper, follow-ups, two-part questions.** Ask plainly "What is the night-shift wellness program?" **Pass:** three follow-up
+    question buttons appear under the answer within a few seconds; a **Go deeper** button sits beside Copy; clicking it runs step 44's
+    pipeline on the same question. Ask "What happens when a shipment is late, and who handles the credit?" **Pass:** a plain answer that
+    covers both halves (5 percent credit, two days; regional manager and Marcus Lindqvist) in one go.
+46. **Boundary.** `/deep What does the notebook say about the company's espresso machine suppliers?` **Pass:** the rail shows Gather lines
+    "nothing in this notebook" and the one-line refusal, no sources, no invented suppliers.
+47. **Research bench (unattended, about 10 minutes).** Settings › Diagnostics › **Research bench**: notebook Harbor Insights is
+    preselected (8 built-in questions); **Run the bench**, walk away. **Pass:** the header turns green "Deep answer passes the bar" (deep wins
+    or ties every question, catches both planted disagreements, never answers outside the notebook); the table shows plain vs deep for
+    composite, fact coverage, citation accuracy, disagreements caught, unsupported claims, time. **Open blind sheet**: judge each of the 8
+    A/B pairs (A, B or tie) before opening the key file beside it. **Send back:** the summary rows, your 8 blind verdicts, and the key.
+48. **Research agent.** Sidebar › **Collector** › Research, Harbor Lights selected: "cold brew coffee shelf life", **Deep research**, Start.
+    **Pass:** the job card shows the step rail live: Plan lists 3–5 sub-questions; Gather counts pages as each search lands, then
+    "reading n of m pages…", then fit and quality percents appear on the pages one by one; Check names disagreements or "no numbers or dates
+    disagree"; a **Brief** streams in with `###` sections, citations `[n]` that match the numbered pages, "Still open" and "Worth adding";
+    Verify reports the citation check. **Keep as note** → under Notes of Harbor Lights as "Research: cold brew…"; the pages wait in the
+    Queue with percents. Then a quick **Web search** on "Harbor Lights Coffee Denver roastery": Plan and Gather only, Check/Write/Verify
+    shown as skipped, done in under 30 s. (Offline: a problem line, nothing else breaks.) **Send back:** the Check line and how long the
+    deep research took (the rail shows seconds when done).
+49. **The other agents, one check each.** Curator › **Devil's advocate** against "Harbor Lights should open more roasteries": the piece now
+    opens with a **Steelman**, then the case against built on passages found by the risk/downside searches, a "Where the sources disagree"
+    part if any, and citations. **Brief**: the per-notebook sections quote the point a new source makes, not only its title. `@curator who
+    manages the Denver cafe partnership` from Harbor Lights: the best passage first whatever its notebook. Collector › **Collect now** on
+    Harbor Lights (http.server running): an item in the Queue whose reasons include "The model rates the fit n %: …" if any item was in the
+    40–70 % band; two feed stories with the same headline appear once. Dismiss an item, run again: a later item on the same topic carries
+    "About a topic you turned down before: …". Correspondent › Check Mail Now (mail server running): a newsletter whose digest match was
+    below the line but whose words sit in one notebook routes with a reason ending "… best passages are in <notebook>". People › Read now
+    on Rosa: coaching insights all point at something the pages or notes say (an event "person_insights_checked" appears in `events_since`
+    only if some were dropped). Studio › Briefing on Harbor Insights: status shows "Planning the sections…" first and the `##` headings
+    follow one shape; Flashcards: no card carries a figure the notes do not hold. **Send back:** anything that did not match.
+
 ## What to send back, in one message
 
 The step numbers that did not pass with what you saw (one line each), the C4 rate and three differences, the C6 Reveal line,
-the Collector run lines (25), the Correspondent run line (30), the Activity frequency word and the Changes lines (34, 35), the FileVault line (38), and section K's lines if you ran it. Everything else is taken as passed.
+the Collector run lines (25), the Correspondent run line (30), the Activity frequency word and the Changes lines (34, 35), the FileVault line (38), the deep answer's Check and Verify lines (44), the research bench summary rows, blind verdicts and key (47), the deep research's Check line and time (48), and section K's lines if you ran it. Everything else is taken as passed.

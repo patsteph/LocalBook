@@ -952,6 +952,22 @@ public enum PeoplePrompts {
         """
     }
 
+    /// Keeps only the insights the evidence supports (the profile, the notes and the notebook passages the coaching
+    /// prompt saw), by shared words; conversation starters are questions and stay. Returns how many were dropped.
+    public static func evidenceChecked(_ ci: CoachingInsights, evidence: [String]) -> (insights: CoachingInsights, dropped: Int) {
+        var out = ci
+        var dropped = 0
+        func keep(_ list: [String]) -> [String] {
+            list.filter { s in
+                let ok = evidence.contains { CitationCheck.supports($0, sentence: s) }
+                if !ok { dropped += 1 }
+                return ok
+            }
+        }
+        out.strengths = keep(ci.strengths); out.growthAreas = keep(ci.growthAreas); out.topicTrends = keep(ci.topicTrends); out.goalObservations = keep(ci.goalObservations)
+        return (out, dropped)
+    }
+
     public static func readInsights(_ reply: String?, now: Date = Date()) -> CoachingInsights? {
         guard let reply, let obj = JSONObjects.first(in: reply), let data = try? JSONSerialization.data(withJSONObject: obj),
               var ci = try? JSONDecoder().decode(CoachingInsights.self, from: data), !ci.isEmpty else { return nil }

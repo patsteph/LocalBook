@@ -41,7 +41,9 @@ public final class LibraryModel {
     public private(set) var answerSources: [LibraryHit] = []
     public private(set) var answerStatus = ""
     public private(set) var shownQuestion = ""
-    public private(set) var followUps: [String] = []
+    public internal(set) var followUps: [String] = []
+    /// The deep answer's live steps (plan, gather, check, write, verify) while one is being made, and the finished rail after.
+    public internal(set) var deepProgress: ResearchProgress?
     /// The conversation so far (until the app closes): finished turns, oldest first. The turn being written is the
     /// live `shownQuestion` / `answerText` below them. Each turn remembers its notebook.
     public private(set) var history: [AskTurn] = []
@@ -470,6 +472,8 @@ public final class LibraryModel {
     }
 
     public func stopAnswer() { generation?.cancel() }
+    /// Lets an answer made outside this file (the deep answer) be stopped by ⌘. like any other.
+    func trackGeneration(_ task: Task<Void, Never>) { generation = task }
 
     /// The notebook's title as the refusal and the model's instructions name it.
     public func notebookTitle(_ id: String) -> String { notebooks.first { $0.id == id }?.title ?? "this notebook" }
@@ -523,7 +527,7 @@ public final class LibraryModel {
                 EventLog.record("question_asked", notebook: nb, title: shownQuestion, detail: JourneyTurn.preview(answerText, limit: 160))
             }
         }
-        answerText = ""; answerSources = []; answerStatus = ""; followUps = []; hits = []; shownQuestion = ""; liveNotebookId = nil
+        answerText = ""; answerSources = []; answerStatus = ""; followUps = []; hits = []; shownQuestion = ""; liveNotebookId = nil; deepProgress = nil
     }
 
     // MARK: UI-free building blocks (also used by the answer-parity test)
@@ -641,7 +645,10 @@ public final class LibraryModel {
     public func ask() async {
         switch askMode {
         case .mac: await askMac()
-        case .phone: await askOnPhone()
+        case .phone:
+            await askOnPhone()
+            // Three follow-ups under the answer, after it is on screen (one short model call).
+            if !answerText.isEmpty, !AnswerBoundary.isRefusal(answerText) { await suggestFollowUps(question: shownQuestion, answer: answerText) }
         }
     }
 
@@ -801,6 +808,8 @@ public final class LibraryModel {
             answerStatus = "Searching notebook…"
             let t0 = Date()
             var result = try await Signpost.measure("retrieve passages") { try await retrieve(question: question, notebook: scope) }
+            // A two-part question retrieves for each part too, so neither half is starved (ResearchPlanner.parts).
+            if let widened = try? await retrieveParts(question: question, notebook: scope, first: result) { result = widened }
             hits = result.hits
             sourceScoreIsRelevance = false
             answerSources = result.hits
@@ -858,7 +867,11 @@ public final class LibraryModel {
                 defer { awake.end() }
                 do { try await task.value } catch {}
                 NotificationCenter.default.removeObserver(observer)
-                if !answerText.isEmpty { answerText = setup.clean(answerText, info?.stopReason == .length) }
+                if !answerText.isEmpty {
+                    answerText = setup.clean(answerText, info?.stopReason == .length)
+                    // A [n] that does not match passage n is dropped; sentences are never removed here.
+                    answerText = CitationCheck.verify(answerText, passages: current.hits.map(\.text), removeUnsupported: false).text
+                }
                 let cancelled = task.isCancelled
                 line = "Passages in \(Int(findSeconds * 1000)) ms"
                 if let firstWord { line += " · first word \(String(format: "%.1f", firstWord)) s" }

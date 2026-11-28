@@ -1,3 +1,4 @@
+import AppKit
 import LocalBookCore
 import LocalBookEngines
 import SwiftUI
@@ -230,34 +231,14 @@ struct CollectorPane: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 12) {
                 Text("Research").font(.headline)
-                Text("A web search looks across the sites LocalBook can search (the answer model picks which for the topic). A deep dive reads the top pages, scores them for length, links, recency and fit, and summarizes the keepers. Results wait in the Queue.").font(.caption).foregroundStyle(.secondary)
+                Text(researchMode.blurb + " Found pages wait in the Queue; a deep research also writes a cited brief you can keep as a note or a source.").font(.caption).foregroundStyle(.secondary)
                 HStack {
                     TextField("What to research", text: $researchTopic).textFieldStyle(.roundedBorder).onSubmit { startResearch() }
-                    Picker("", selection: $researchMode) { ForEach(ResearchJob.Mode.allCases) { m in Text(m.label).tag(m) } }.frame(width: 130)
+                    Picker("", selection: $researchMode) { ForEach(ResearchJob.Mode.allCases) { m in Text(m.label).tag(m) } }.frame(width: 140)
                     if researchMode == .site { Picker("", selection: $researchSite) { ForEach(SiteSearch.Site.allCases) { s in Text(s.label).tag(s) } }.frame(width: 150) }
                     Button("Start") { startResearch() }.disabled(researchTopic.trimmingCharacters(in: .whitespaces).isEmpty || notebookId == nil)
                 }
-                ForEach(notebookId.map { research.jobs(for: $0) } ?? []) { job in
-                    VStack(alignment: .leading, spacing: 4) {
-                        HStack {
-                            Image(systemName: job.status == .running ? "hourglass" : (job.status == .done ? "checkmark.circle" : (job.status == .failed ? "exclamationmark.triangle" : "clock")))
-                                .foregroundStyle(job.status == .done ? .green : .secondary)
-                            Text(job.topic).font(.callout.weight(.medium)).lineLimit(1)
-                            Text(job.mode.label).font(.caption).foregroundStyle(.secondary)
-                            Spacer()
-                            Text(job.created.formatted(date: .abbreviated, time: .shortened)).font(.caption).foregroundStyle(.secondary)
-                        }
-                        Text(job.progress).font(.caption).foregroundStyle(.secondary)
-                        ForEach(job.results.prefix(6)) { r in
-                            HStack(alignment: .top) {
-                                if let u = URL(string: r.url) { Link(r.title.isEmpty ? r.url : r.title, destination: u).font(.caption).lineLimit(1) }
-                                Spacer()
-                                if r.quality > 0 { Text("\(Int(r.quality * 100)) %").font(.caption2).foregroundStyle(.secondary) }
-                            }
-                        }
-                    }
-                    .padding(10).background(RoundedRectangle(cornerRadius: 8).fill(Color(nsColor: .controlBackgroundColor)))
-                }
+                ForEach(notebookId.map { research.jobs(for: $0) } ?? []) { job in ResearchJobCard(job: job, library: library) }
             }
             .padding(16)
         }
@@ -307,5 +288,100 @@ struct RemovableChips: View {
                 }
             }
         }
+    }
+}
+
+/// One research job: the step rail while it runs and after, the sub-questions, the pages found (quality and fit as
+/// they are graded), the disagreements, and the brief with Keep as note / Add as source.
+struct ResearchJobCard: View {
+    let job: ResearchJob
+    let library: LibraryModel
+    @State private var showBrief = true
+    @State private var showAllResults = false
+    @State private var keeping = false
+    @State private var problem: String?
+    private var research: ResearchEngine { Agents.research }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack {
+                Image(systemName: job.status == .running ? "hourglass" : (job.status == .done ? "checkmark.circle" : (job.status == .failed ? "exclamationmark.triangle" : "clock")))
+                    .foregroundStyle(job.status == .done ? .green : .secondary)
+                Text(job.topic).font(.callout.weight(.medium)).lineLimit(1)
+                Text(job.mode.label).font(.caption).foregroundStyle(.secondary)
+                Spacer()
+                Text(job.created.formatted(date: .abbreviated, time: .shortened)).font(.caption).foregroundStyle(.secondary)
+                if job.status != .running {
+                    Button { research.delete(job.id) } label: { Image(systemName: "xmark") }.buttonStyle(.plain).foregroundStyle(.secondary).help("Remove this job (its queued pages stay in the Queue)")
+                }
+            }
+            Text(job.progress).font(.caption).foregroundStyle(.secondary)
+            if let steps = job.steps { ResearchStepsView(progress: steps, expanded: job.status == .running) }
+            if !job.problems.isEmpty { Text(job.problems.prefix(2).joined(separator: " · ")).font(.caption).foregroundStyle(.orange).lineLimit(2) }
+            results
+            if let conflicts = job.conflicts, !conflicts.isEmpty {
+                VStack(alignment: .leading, spacing: 3) {
+                    Text("Where the pages disagree").font(.caption.weight(.semibold))
+                    ForEach(conflicts) { c in
+                        Text("[\(c.a)] says \(c.valueA), [\(c.b)] says \(c.valueB) about \(c.about)").font(.caption).foregroundStyle(.secondary)
+                    }
+                }
+            }
+            if let brief = job.brief, !brief.isEmpty { briefView(brief) }
+            if let problem { Text(problem).font(.caption).foregroundStyle(.orange) }
+        }
+        .padding(10).background(RoundedRectangle(cornerRadius: 8).fill(Color(nsColor: .controlBackgroundColor)))
+    }
+
+    @ViewBuilder private var results: some View {
+        let shown = showAllResults ? job.results : Array(job.results.prefix(6))
+        ForEach(Array(shown.enumerated()), id: \.element.id) { i, r in
+            HStack(alignment: .top, spacing: 6) {
+                Text("[\(i + 1)]").font(.caption2.monospacedDigit()).foregroundStyle(.secondary).frame(width: 24, alignment: .trailing)
+                VStack(alignment: .leading, spacing: 1) {
+                    if let u = URL(string: r.url) { Link(r.title.isEmpty ? r.url : r.title, destination: u).font(.caption).lineLimit(1) }
+                    if let facts = r.facts, !facts.isEmpty { Text(facts.joined(separator: " · ")).font(.caption2).foregroundStyle(.secondary).lineLimit(2) }
+                }
+                Spacer()
+                Text(r.site).font(.caption2).foregroundStyle(.secondary)
+                if let line = Self.scoreLine(r) { Text(line).font(.caption2.monospacedDigit()).foregroundStyle(.secondary) }
+            }
+        }
+        if job.results.count > 6 {
+            Button(showAllResults ? "Show fewer" : "Show all \(job.results.count)") { showAllResults.toggle() }.font(.caption).buttonStyle(.plain).foregroundStyle(.tint)
+        }
+    }
+
+    private func briefView(_ brief: String) -> some View {
+        VStack(alignment: .leading, spacing: 6) {
+            HStack {
+                Button { showBrief.toggle() } label: { Label("Brief", systemImage: showBrief ? "chevron.down" : "chevron.right").font(.caption.weight(.semibold)) }.buttonStyle(.plain)
+                Spacer()
+                if job.status != .running {
+                    if let kept = job.briefSavedAs { Text("Kept as a \(kept)").font(.caption2).foregroundStyle(.secondary) }
+                    Button("Keep as note") { keep(asSource: false) }.disabled(keeping)
+                    Button("Add as source") { keep(asSource: true) }.disabled(keeping).help("Ask can then cite the brief like any other source")
+                    Button { NSPasteboard.general.clearContents(); NSPasteboard.general.setString(brief, forType: .string) } label: { Image(systemName: "doc.on.doc") }.help("Copy")
+                }
+            }
+            .controlSize(.small)
+            if showBrief {
+                Text(AnswerText.render(brief)).font(.callout).textSelection(.enabled).lineSpacing(2)
+                    .padding(10).frame(maxWidth: .infinity, alignment: .leading)
+                    .background(RoundedRectangle(cornerRadius: 6).fill(Color(nsColor: .textBackgroundColor)))
+            }
+        }
+    }
+
+    static func scoreLine(_ r: ResearchJob.Result) -> String? {
+        var parts: [String] = []
+        if let f = r.fit { parts.append("fit \(Int(f * 100)) %") }
+        if r.quality > 0 { parts.append("quality \(Int(r.quality * 100)) %") }
+        return parts.isEmpty ? nil : parts.joined(separator: " · ")
+    }
+
+    private func keep(asSource: Bool) {
+        keeping = true
+        Task { problem = await research.keepBrief(job.id, asSource: asSource, library: library); keeping = false }
     }
 }

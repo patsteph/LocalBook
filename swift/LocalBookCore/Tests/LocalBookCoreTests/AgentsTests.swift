@@ -208,3 +208,74 @@ import Testing
         #expect(job.status == .queued && job.id.count == 36)
     }
 }
+
+@Suite struct ResearchPipelineTests {
+    @Test func plannerSplitsAndPlans() {
+        let parts = ResearchPlanner.parts(of: "How many employees does Harbor Lights have, and when was it founded?")
+        #expect(parts.count == 2 && parts[0].hasSuffix("?") && parts[1].lowercased().contains("founded"))
+        #expect(ResearchPlanner.parts(of: "Compare UPS and FedEx").count == 3)
+        #expect(ResearchPlanner.parts(of: "What is salt and pepper?").isEmpty)
+        let plan = ResearchPlanner.rulePlan("Why did the roastery move to Austin?")
+        #expect(plan.first == "Why did the roastery move to Austin?" && plan.count <= ResearchPlanner.maxSubQuestions && plan.contains { $0.contains("causes") })
+        let merged = ResearchPlanner.plan(from: "Sure: {\"sub_questions\": [\"When did the roastery leave Portland?\", \"x\"]}", question: "Why did the roastery move to Austin?")
+        #expect(merged[0] == "Why did the roastery move to Austin?" && merged[1] == "When did the roastery leave Portland?" && !merged.contains("x"))
+        #expect(ResearchPlanner.plan(from: nil, question: "q one?") == ResearchPlanner.rulePlan("q one?"))
+    }
+
+    @Test func claimCheckFindsPlantedConflicts() {
+        let a = "Harbor Lights Coffee was founded by Rosa Alvarez in Portland, Maine, in 2014. The FY23 review counted 63 employees across the roastery, two cafes and the field team."
+        let b = "Harbor Lights Coffee says it now employs 71 people. Founder Rosa Alvarez, who started the company in 2015, told us the subscription has 2,400 members."
+        let c = "Orders ship within two business days; a late shipment earns a credit of 5 percent of the order."
+        let found = ClaimCheck.conflicts([a, b, c], sourceOf: ["history", "press", "shipping"])
+        #expect(found.contains { ($0.valueA == "63" && $0.valueB == "71") || ($0.valueA == "71" && $0.valueB == "63") })
+        #expect(found.contains { ($0.valueA == "2014" && $0.valueB == "2015") || ($0.valueA == "2015" && $0.valueB == "2014") })
+        #expect(!found.contains { $0.valueA == "5" || $0.valueB == "5" })
+        #expect(ClaimCheck.conflicts([a, a], sourceOf: ["history", "history"]).isEmpty)        // one source never conflicts with itself
+        #expect(ClaimCheck.describe(found).contains("DISAGREE"))
+    }
+
+    @Test func citationCheckDropsMismatchesAndKeepsText() {
+        let passages = ["The roastery moved to Austin, Texas, in 2019 after the Portland lease ended.", "A late shipment earns the account a credit of 5 percent of the order."]
+        let answer = "The roastery moved to Austin in 2019 [1]. Late shipments earn a 5 percent credit [1]. The company sells 3.5 million bags a year [2]. e.g. this stays whole.\n\n### Heading\n- A list item with Austin [1]."
+        let sentences = CitationCheck.sentences(answer)
+        #expect(sentences.contains("The company sells 3.5 million bags a year [2].") && sentences.contains("### Heading") && sentences.contains("- A list item with Austin [1]."))
+        #expect(CitationCheck.citations(in: "both [1, 2] and [3].") == [1, 2, 3])
+        #expect(CitationCheck.supports(passages[1], sentence: "Late shipments earn a 5 percent credit [1].") && !CitationCheck.supports(passages[0], sentence: "Late shipments earn a 5 percent credit [1]."))
+        let r = CitationCheck.verify(answer, passages: passages)
+        #expect(r.citationsDropped == 2)                                                          // 5 percent → [1] wrong; 3.5 million → [2] wrong
+        #expect(r.sentencesRemoved == 1 && !r.text.contains("3.5 million"))                       // a wrong-cited claim nothing supports goes
+        #expect(r.text.contains("Late shipments earn a 5 percent credit [2].") && r.text.contains("### Heading") && r.text.contains("- A list item with Austin [1]."))
+        let soft = CitationCheck.verify(answer, passages: passages, removeUnsupported: false)
+        #expect(soft.sentencesRemoved == 0 && soft.text.contains("3.5 million"))
+        #expect(CitationCheck.unsupported(from: "{\"unsupported\": [2, \"S4\"]}") == [2, 4])
+        #expect(CitationCheck.verify("I couldn't find anything about that in Harbor Insights.", passages: passages).text.hasPrefix("I couldn't find"))
+    }
+
+    @Test func benchScoresBothWays() {
+        let q = ResearchBench.standard.questions[0]
+        let passages = ["The FY23 review counted 63 employees. Harbor Lights was founded in 2014.", "It now employs 71 people. Rosa Alvarez started the company in 2015."]
+        let deep = ResearchBench.score(q, answer: "**In short**: the sources disagree: the FY23 review counts 63 employees [1] while the press says 71 [2]. It was founded in 2014 [1], or 2015 by the press account [2].", passages: passages, seconds: 40)
+        #expect(deep.coverage == 1 && deep.conflictCaught == true && deep.citationAccuracy == 1 && !deep.hallucinated)
+        let plain = ResearchBench.score(q, answer: "Harbor Lights has 63 employees [1] and was founded in 2014 [1].", passages: passages, seconds: 9)
+        #expect(plain.coverage == 0.5 && plain.conflictCaught == false && deep.composite > plain.composite)
+        let boundary = ResearchBench.standard.questions.last!
+        #expect(ResearchBench.score(boundary, answer: "I couldn't find anything about that in Harbor Insights.", passages: [], seconds: 2).refusedCorrectly == true)
+        let leak = ResearchBench.score(boundary, answer: "They use La Marzocco machines [1].", passages: ["x"], seconds: 2)
+        #expect(leak.hallucinated && leak.composite == 0)
+        #expect(ResearchBench.states("The Lighthouse plan has 2400 members", fact: "2,400") && ResearchBench.states("book sleep consultations", fact: "sleep consultation"))
+        let report = ResearchBench.Report(notebookTitle: "T", pairs: [.init(question: q, old: .init(answer: "a", sources: [], score: plain), new: .init(answer: "b", sources: [], score: deep))])
+        #expect(report.summary.wins == 1 && report.markdown().contains("| Composite |") && report.blind().key.contains("deep"))
+        let data = try! JSONEncoder().encode(ResearchBench.standard)
+        #expect(try! ResearchBench.Fixture.load(data).questions.count == ResearchBench.standard.questions.count)
+    }
+
+    @Test func progressRail() {
+        var p = ResearchProgress()
+        p.begin(.plan); p.note(.plan, "a"); p.finish(.plan); p.begin(.gather); p.note(.gather, "x …"); p.update(.gather, "x: 3", ok: true)
+        #expect(p.current == .gather && p.state(.plan) == .done && p.lines(for: .gather).map(\.text) == ["x: 3"])
+        p.skip(.check, "why"); p.end()
+        #expect(p.isFinished && p.state(.gather) == .done && p.state(.check) == .skipped && p.lines.last?.text == "why")
+        let data = try! JSONEncoder().encode(p)
+        #expect((try? JSONDecoder().decode(ResearchProgress.self, from: data))?.state(.check) == .skipped)
+    }
+}

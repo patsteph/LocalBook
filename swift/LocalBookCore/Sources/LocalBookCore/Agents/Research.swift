@@ -6,7 +6,14 @@ public struct ResearchJob: Codable, Sendable, Hashable, Identifiable {
     public enum Mode: String, Codable, Sendable, CaseIterable, Identifiable {
         case web = "web_search", site = "site_search", deep = "deep_dive"
         public var id: String { rawValue }
-        public var label: String { switch self { case .web: "Web search"; case .site: "Site search"; case .deep: "Deep dive" } }
+        public var label: String { switch self { case .web: "Web search"; case .site: "Site search"; case .deep: "Deep research" } }
+        public var blurb: String {
+            switch self {
+            case .web: "Plans sub-questions, searches the sites that fit, lists what it finds."
+            case .site: "The same, on one site."
+            case .deep: "Plans, searches, reads and grades the top pages, cross-checks them, writes a cited brief and checks it."
+            }
+        }
     }
     public enum Status: String, Codable, Sendable { case queued, running, done, failed }
     public struct Result: Codable, Sendable, Hashable, Identifiable {
@@ -19,7 +26,13 @@ public struct ResearchJob: Codable, Sendable, Hashable, Identifiable {
         public var wordCount: Int
         public var quality: Double
         public var published: String?
-        enum CodingKeys: String, CodingKey { case title, url, snippet, site, summary, wordCount = "word_count", quality, published }
+        /// Deep research: the model's fit grade (0…1), the facts it pulled, the sub-questions (1-based) the page answers.
+        public var fit: Double?
+        public var facts: [String]?
+        public var answers: [Int]?
+        enum CodingKeys: String, CodingKey { case title, url, snippet, site, summary, wordCount = "word_count", quality, published, fit, facts, answers }
+        /// Quality and fit together when both are there, so the list orders by what matters.
+        public var combined: Double { fit.map { 0.5 * $0 + 0.5 * quality } ?? quality }
         public init(title: String, url: String, snippet: String, site: String, summary: String = "", wordCount: Int = 0, quality: Double = 0, published: String? = nil) {
             self.title = title; self.url = url; self.snippet = snippet; self.site = site; self.summary = summary; self.wordCount = wordCount; self.quality = quality; self.published = published
         }
@@ -36,7 +49,13 @@ public struct ResearchJob: Codable, Sendable, Hashable, Identifiable {
     public var created: Date
     public var finished: Date?
     public var queuedToCollector: Int
-    enum CodingKeys: String, CodingKey { case id, topic, notebookId = "notebook_id", mode, site, status, progress, results, problems, created, finished, queuedToCollector = "queued_to_collector" }
+    /// The pipeline's steps and what each found, the sub-questions it planned, the cited brief and the disagreements it named.
+    public var steps: ResearchProgress?
+    public var subQuestions: [String]?
+    public var brief: String?
+    public var conflicts: [ClaimCheck.Conflict]?
+    public var briefSavedAs: String?
+    enum CodingKeys: String, CodingKey { case id, topic, notebookId = "notebook_id", mode, site, status, progress, results, problems, created, finished, queuedToCollector = "queued_to_collector", steps, subQuestions = "sub_questions", brief, conflicts, briefSavedAs = "brief_saved_as" }
     public init(id: String = UUID().uuidString.lowercased(), topic: String, notebookId: String, mode: Mode, site: String? = nil) {
         self.id = id; self.topic = topic; self.notebookId = notebookId; self.mode = mode; self.site = site
         status = .queued; progress = "Queued"; results = []; problems = []; created = Date(); queuedToCollector = 0
@@ -80,6 +99,8 @@ public enum ResearchQuality {
     }
     public static func hits(_ text: String, words: [String]) -> Int { let t = text.lowercased(); return words.filter { t.contains($0) }.count }
 
+    public static let readCap = 8          // pages a deep research reads
+    public static let concurrentReads = 3
     public static func summaryPrompt(topic: String, title: String, text: String) -> String {
         "Summarize this page for someone researching \"\(topic)\": 2-3 sentences on what it says that bears on the topic, then one line \"Why it matters: …\". Use only the page.\n\nTitle: \(title)\n\n\(String(text.prefix(6_000)))"
     }

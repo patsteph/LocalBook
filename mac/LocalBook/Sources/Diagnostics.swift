@@ -107,6 +107,8 @@ struct DiagnosticsSettings: View {
     @State private var golden = VisualGoldenDiagnostics()
     @State private var gate = CitationGateDiagnostics()
     @State private var importingGate = false
+    @State private var bench = ResearchBenchDiagnostics()
+    @State private var importingBench = false
     @State private var importing = false
     @State private var importingDiff = false
 
@@ -122,6 +124,7 @@ struct DiagnosticsSettings: View {
             IngestionDiffSection(diff: diff, library: library, choose: { importingDiff = true })
             CitationGateSection(gate: gate, library: library, choose: { importingGate = true })
             VisualGoldenSection(golden: golden, library: library)
+            ResearchBenchSection(bench: bench, library: library, choose: { importingBench = true })
             Section("Logs") {
                 HStack {
                     Text("The app's event trace (model loads, answers, memory).").font(.callout).foregroundStyle(.secondary)
@@ -140,6 +143,12 @@ struct DiagnosticsSettings: View {
         .fileImporter(isPresented: $importingGate, allowedContentTypes: [.json]) { result in
             if case .success(let url) = result { gate.open(url) }
         }
+        .fileImporter(isPresented: $importingBench, allowedContentTypes: [.json]) { result in
+            if case .success(let url) = result { bench.open(url) }
+        }
+        .alert("Research bench", isPresented: Binding(get: { bench.errorMessage != nil }, set: { if !$0 { bench.errorMessage = nil } })) {
+            Button("OK", role: .cancel) {}
+        } message: { Text(bench.errorMessage ?? "") }
         .alert("Citation gate", isPresented: Binding(get: { gate.errorMessage != nil }, set: { if !$0 { gate.errorMessage = nil } })) {
             Button("OK", role: .cancel) {}
         } message: { Text(gate.errorMessage ?? "") }

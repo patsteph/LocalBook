@@ -148,6 +148,18 @@ public final class StudioEngine {
                 round += 1
             }
         } else {
+            var request = request
+            if kind == .doc {
+                // Outline first (one short call), so the briefing has a shape before a word of it is written.
+                status = "Planning the sections…"
+                let about = subject.isEmpty ? "the notebook “\(notebook.title)”" : "“\(subject)”"
+                if let out = await run("Passages:\n\n\(numbered(passages))\n\nList the 4 to 6 section headings a clear briefing about \(about) should have, in reading order, each under 8 words and each answerable from the passages. Reply exactly like: {\"sections\": [\"…\", \"…\"]}", instructions: "You outline briefings. JSON only.", tokens: 120),
+                   let obj = JSONObjects.first(in: out), let list = obj["sections"] as? [Any] {
+                    let sections = list.compactMap { $0 as? String }.map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }.filter { $0.count > 2 && $0.count < 80 }.prefix(6)
+                    if sections.count >= 3 { request += " Use these sections, in this order, as the “## ” headings: " + sections.map { "“\($0)”" }.joined(separator: ", ") + "." }
+                }
+                progress = 0
+            }
             status = kind == .doc ? "Writing…" : (kind == .visual ? "Drawing…" : "Making the cards…")
             guard let out = await run("Passages:\n\n\(numbered(passages))\n\n\(request)", instructions: instructions, tokens: tokens) else { error = "Stopped."; return nil }
             raw = out
@@ -290,6 +302,12 @@ public final class StudioEngine {
         if kind == .doc {
             body = VisualInline.cleaned(body)      // a picture that draws is kept in its fence; one that does not is dropped
             SoakTrace.log("studio doc: \(VisualInline.hasVisual(body) ? "with" : "without") an inline visual")
+        }
+        if kind == .cards, let data = body.data(using: .utf8), let cs = try? JSONDecoder().decode([StudioCard].self, from: data) {
+            // A card whose answer carries a figure the notes do not hold is not a card about the notes.
+            let kept = cs.filter { Self.grounded($0.back, in: passages) }
+            if kept.count < cs.count { SoakTrace.log("studio cards: dropped \(cs.count - kept.count) card(s) with figures not in the notes") }
+            if !kept.isEmpty, let out = try? JSONEncoder().encode(kept) { body = String(decoding: out, as: UTF8.self) }
         }
         if kind == .quiz, let data = body.data(using: .utf8), var qs = try? JSONDecoder().decode([StudioQuestion].self, from: data) {
             var seen = Set<String>()

@@ -189,7 +189,13 @@ public final class PeopleEngine {
             status[notebook.id] = "Writing coaching insights for \(p.name)…"
             let context = await context(for: p, notebook: notebook, library: library)
             let reply = await AgentText.generate(gemma, instructions: PeoplePrompts.coachingInstructions, prompt: PeoplePrompts.coachingPrompt(p, context: context), tokens: 900, temperature: 0.4, label: "people")
-            if let ci = PeoplePrompts.readInsights(reply) { p.coachingInsights = ci; save(p, in: notebook.id); await indexProfile(p, in: notebook.id, library: library) }
+            if let ci = PeoplePrompts.readInsights(reply) {
+                // Every insight must rest on something that was read: the profile, the notes or a notebook passage.
+                let evidence = [ProfileText.profile(p), ProfileText.notes(p)] + context.passages.map(\.text)
+                let checked = PeoplePrompts.evidenceChecked(ci, evidence: evidence)
+                if checked.dropped > 0 { EventLog.record("person_insights_checked", notebook: notebook.id, title: p.name, detail: "\(checked.dropped) insight\(checked.dropped == 1 ? "" : "s") with no evidence dropped") }
+                p.coachingInsights = checked.insights; save(p, in: notebook.id); await indexProfile(p, in: notebook.id, library: library)
+            }
         }
 
         // What moved.

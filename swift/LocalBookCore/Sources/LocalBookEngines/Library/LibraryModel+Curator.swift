@@ -33,7 +33,13 @@ extension LibraryModel {
             }
         }
         await store.warmUp(notebook: scopeToNotebook)      // leave the notebook on screen loaded, as before the sweep
-        return AcrossNotebooks(hits: CrossNotebook.merge(perNotebook, topK: topK), notebooksSearched: searched, seconds: Date().timeIntervalSince(t0))
+        // The merge is by cosine so notebooks compare fairly; the reranker then orders the merged set once against the
+        // question (its scores are comparable across notebooks for one query), so the best passage wins whatever its notebook.
+        var merged = CrossNotebook.merge(perNotebook, topK: topK * 2)
+        if let reranker, merged.count > 1, let scores = try? await reranker.scores(query: question, passages: merged.map(\.text)) {
+            merged = zip(merged, scores).sorted { $0.1 > $1.1 }.map(\.0)
+        }
+        return AcrossNotebooks(hits: Array(merged.prefix(topK)), notebooksSearched: searched, seconds: Date().timeIntervalSince(t0))
     }
 
     public struct CuratorAnswer: Sendable {

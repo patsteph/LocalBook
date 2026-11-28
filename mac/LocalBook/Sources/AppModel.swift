@@ -313,6 +313,13 @@ final class AppModel {
         Task { await library.askCurator(text) }
     }
 
+    /// `/deep …` or "Go deeper": the five-step research pipeline inside the notebook on screen, in the live area.
+    func askDeep(_ text: String) {
+        let q = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !q.isEmpty else { return }
+        Task { await library.askDeep(q) }
+    }
+
     func syncNow() {
         guard paired else { return }
         if case .syncing = library.syncState { return }
