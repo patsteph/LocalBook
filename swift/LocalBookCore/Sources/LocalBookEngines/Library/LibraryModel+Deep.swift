@@ -108,7 +108,7 @@ extension LibraryModel {
         progress.begin(.write); show()
         let withContext = await withMeetingContext(ordered)
         let context = ResearchBrief.groupedContext(subQuestions: subs, passages: withContext.enumerated().map { (text: $0.element.text, filename: $0.element.filename, foundBy: found[$0.offset].foundBy) })
-        let words = AnswerLength.current.words.map { max(250, $0 * 2) } ?? 450
+        let words = max(250, AnswerLength.current.words * 2)
         let prompt = ResearchBrief.deepPrompt(question: question, subQuestions: subs, context: context, gaps: gaps, conflicts: conflicts, maxWords: words)
         let style = recipe?.systemPrompts["complex"] ?? recipe?.systemPrompts["synthesis"] ?? Self.localInstructions
         let instructions = VoiceModifier.apply(to: AnswerBoundary.instructions(notebook: title) + "\n\n" + style + "\n\nWrite plain markdown: `###` headings, short paragraphs, citations like [2] right after the fact they support. No LaTeX, no tables.", modelId: AnswerModels.chosenId)
@@ -126,7 +126,7 @@ extension LibraryModel {
                 }
             }
         }
-        if track { trackGeneration(Task { _ = try? await work.value }) }
+        if track { trackGeneration(Task<Void, Never> { do { try await work.value } catch {} }) }
         let observer = GPUGuard.protect(work, label: "deep")
         do { try await work.value } catch {}
         NotificationCenter.default.removeObserver(observer)
