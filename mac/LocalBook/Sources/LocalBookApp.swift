@@ -38,7 +38,11 @@ struct LocalBookApp: App {
         }
 
         // The menu bar item that keeps the agents company while the window is closed (Settings › Security).
-        MenuBarExtra("LocalBook", systemImage: "book.closed", isInserted: $keepRunning) {
+        // `isInserted` is a one-way constant on purpose: given the @AppStorage binding itself, SwiftUI (macOS 27.3)
+        // wrote the value back on every scene update, which re-fired the defaults change, re-ran the App body,
+        // reconfigured the item, wrote it back again, and so on; the main thread never left that loop and the
+        // library never opened (2026-11-29). The setting still rules: a change in Settings re-evaluates this body.
+        MenuBarExtra("LocalBook", systemImage: "book.closed", isInserted: .constant(keepRunning)) {
             BackgroundMenu().environment(model)
         }
     }
