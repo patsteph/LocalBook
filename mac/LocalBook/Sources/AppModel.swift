@@ -234,7 +234,10 @@ final class AppModel {
     var readiness: String {
         guard paired else { return "Not paired with a Mac" }
         if case .syncing(let line) = library.syncState { return line }
-        if case .failed = library.syncState { return "Mac not reachable, showing local copy" }
+        if case .failed(let why) = library.syncState {
+            // The library failing to open lands here too (LibraryModel.open); it is not the Mac being away.
+            return why == LibraryModel.problemMacAway ? "Mac not reachable, showing local copy" : "Library problem: \(why)"
+        }
         if case .failed = library.searchState { return "Search model needs attention (Settings › Models)" }
         if case .failed = library.answerModelState { return "Answer model needs attention (Settings › Models)" }
         if library.notebooks.isEmpty { return "Waiting for the first notebook" }

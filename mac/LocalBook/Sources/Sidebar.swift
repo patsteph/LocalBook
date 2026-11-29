@@ -15,12 +15,23 @@ struct Sidebar: View {
     /// touched follows the fold the old app's sidebar shows for it.
     @AppStorage("sidebar.collapsedSections") private var collapsedData = Data()
 
+    /// The sidebar with no notebooks: say what is actually going on, not "syncing" whatever the state. A library
+    /// that failed to open, a sync that failed, and a paired Mac that shares nothing each read differently here.
+    private var emptyLine: String {
+        guard model.paired else { return "Make a notebook and drop files on it, pair with your Mac, or move your library here." }
+        switch model.library.syncState {
+        case .syncing(let line): return "Syncing notebooks… " + line
+        case .failed(let why): return "No notebooks are on this Mac. " + why + " The dot at the bottom and Settings › Library have the details."
+        case .idle: return "No notebooks are on this Mac. The paired Mac shares none, or they have not synced yet: Settings › Sync › Sync Now."
+        }
+    }
+
     var body: some View {
         VStack(spacing: 0) {
             List(selection: $selection) {
                 if model.library.notebooks.isEmpty {
                     Section("Notebooks") {
-                        Text(model.paired ? "Syncing notebooks…" : "Make a notebook and drop files on it, pair with your Mac, or move your library here.")
+                        Text(emptyLine)
                             .font(.callout)
                             .foregroundStyle(.secondary)
                             .padding(.vertical, 4)
