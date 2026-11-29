@@ -92,7 +92,12 @@ extension LibraryModel {
         guard let engine else { visionState = .failed("Search isn't ready yet."); return }
         visionState = .downloading(0)
         do {
-            let loc = try await EmbeddingModelStore.prepareVision { p in Task { @MainActor in self.visionState = .downloading(p) } }
+            let loc = try await EmbeddingModelStore.prepareVision { p in
+                Task { @MainActor in
+                    let next: VisionState = .downloading((p * 100).rounded() / 100)      // whole percents only: each write re-renders the observers
+                    if self.visionState != next { self.visionState = next }
+                }
+            }
             vision = try VisionEncoder(location: loc, engine: engine)
             visionState = .ready
         } catch { visionState = .failed(error.localizedDescription) }

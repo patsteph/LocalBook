@@ -414,7 +414,12 @@ public final class LibraryModel {
             let plain = try await AnswerModels.loadContainer { fraction in
                 Task { @MainActor [weak self] in
                     guard let self, self.answerLoading else { return }
-                    self.answerModelState = fraction >= 1 ? .loading : .downloading(fraction)
+                    // The loader reports progress many times a second. Every write here wakes every view that reads
+                    // the model state (the subtitle, the menu bar item, and through them the main menu), so the
+                    // state changes only when the whole-percent figure does; otherwise the main thread spends the
+                    // whole load rebuilding menus (the 2026-11-29 beach ball).
+                    let next: ModelState = fraction >= 1 ? .loading : .downloading((fraction * 100).rounded() / 100)
+                    if self.answerModelState != next { self.answerModelState = next }
                 }
             }
             if useStoppablePrefill {
