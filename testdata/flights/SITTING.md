@@ -1,11 +1,13 @@
 # Flights 1–9, research pipeline + visuals close-out: one sitting (2026-11-27, section L added 2026-11-28)
 
-About 100 minutes at the Mac, plus two unattended runs (and the research bench, unattended, in section L), plus an optional 10 minutes with a second Mac (section K). Everything below is in the Swift Mac app unless it says "old app".
+About 100 minutes at the Mac, plus two unattended runs (and the research bench, unattended, in section L), plus an optional 10 minutes with a second Mac (section K). Everything below is in the Swift Mac app unless it says "old app". Section L first: it moved the furniture.
 
 **Before:** `git pull origin dev && git log --oneline -1` (expect the latest dev commit, at or after 0decfcc, CI green), rebuild the
 Mac app in Xcode. Test files: `testdata/flights/` (this folder) and `testdata/phase3/`. Old app quit unless a step says otherwise
 (both apps listen on port 8000). For section G, a second Terminal: `cd testdata/flights && python3 -m http.server 8765`, left running.
 For section H, a third Terminal: `python3 scripts/flights_mailserver.py testdata/flights/mail` (a throwaway IMAP + SMTP server on this Mac), left running.
+
+Steps below that say "Sidebar › Studio / Insights / Canvas / Constellation / Collector / People" now mean the pill of that name along the top of the content pane, for the selected notebook.
 
 ## A. Unattended first (10 minutes of clicks, then walk away)
 
@@ -237,6 +239,18 @@ and delete `testdata/flights/mail/outbox/` when done (it is git-ignored).
     on Rosa: coaching insights all point at something the pages or notes say (an event "person_insights_checked" appears in `events_since`
     only if some were dropped). Studio › Briefing on Harbor Insights: status shows "Planning the sections…" first and the `##` headings
     follow one shape; Flashcards: no card carries a figure the notes do not hold. **Send back:** anything that did not match.
+
+## L. Flight 11: the sidebar and the notebook's views (3 minutes; do this first, it changes where everything is)
+
+44. The sidebar shows your notebooks (sections fold) and one **Agents** group with Curator and Correspondent; click the group's
+    header: it folds and stays folded after a relaunch. **Pass:** nothing else is in the sidebar.
+45. Select Harbor Lights. Along the top of the content: **Ask · Sources · Studio · Notes · Insights · Canvas · More**. Click Studio,
+    then select Harbor Insights in the sidebar. **Pass:** you are still in Studio, now for Harbor Insights (the title changes, no
+    notebook picker anywhere in the pane). ⌥⌘4 shows Insights; **More** › People shows People, and "People" appears as a pill while
+    it is on screen. The toolbar's Sources button toggles between Sources and Ask.
+46. Window › **Curator in New Window**: the Curator opens in its own window; the main window keeps its notebook. **Pass**, then
+    close it. Look over the window in light and in dark (System Settings › Appearance): **send back** any hard line or fixed-color
+    surface you still see, with the pane it is in.
 
 ## What to send back, in one message
 

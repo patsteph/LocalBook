@@ -99,10 +99,6 @@ struct StudioPane: View {
     private var shelf: some View {
         VStack(spacing: 0) {
             VStack(alignment: .leading, spacing: 10) {
-                Picker("Notebook", selection: $notebookId) {
-                    ForEach(library.notebooks) { Text($0.title).tag(Optional($0.id)) }
-                }
-                .labelsHidden()
                 LazyVGrid(columns: [GridItem(.flexible(), spacing: 8), GridItem(.flexible(), spacing: 8), GridItem(.flexible(), spacing: 8)], spacing: 8) {
                     ForEach(StudioItem.Kind.allCases) { kind in
                         Button { making = kind } label: {

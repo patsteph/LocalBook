@@ -56,10 +56,57 @@ final class AppModel {
         /// The Correspondent (⌥⌘9) and the People profiler (⌥⌘0).
         case correspondent
         case people
+
+        /// The view this destination names, when it is one of the notebook's views rather than a sidebar row.
+        var notebookView: NotebookView? {
+            switch self {
+            case .sources: .sources; case .studio: .studio; case .meetings: .meetings; case .notes: .notes; case .insights: .insights
+            case .canvas: .canvas; case .constellation: .constellation; case .collector: .collector; case .people: .people
+            case .notebook, .source, .curator, .correspondent: nil
+            }
+        }
     }
+
+    /// The views of the selected notebook: the strip at the top of the content pane (flight 11, 2026-11-29). Every
+    /// one is about the notebook on screen; switching notebooks keeps the view.
+    enum NotebookView: String, CaseIterable, Identifiable {
+        case ask, sources, studio, notes, meetings, insights, canvas, constellation, collector, people
+        var id: String { rawValue }
+        var label: String {
+            switch self {
+            case .ask: "Ask"; case .sources: "Sources"; case .studio: "Studio"; case .notes: "Notes"; case .meetings: "Meetings"
+            case .insights: "Insights"; case .canvas: "Canvas"; case .constellation: "Constellation"; case .collector: "Collector"; case .people: "People"
+            }
+        }
+        var symbol: String {
+            switch self {
+            case .ask: "bubble.left.and.text.bubble.right"; case .sources: "doc.text.magnifyingglass"; case .studio: "sparkles"; case .notes: "note.text"
+            case .meetings: "waveform"; case .insights: "lightbulb"; case .canvas: "map"; case .constellation: "sparkle"; case .collector: "binoculars"; case .people: "person.2"
+            }
+        }
+        /// The six that sit in the strip; the rest are under More (and surface as a pill while chosen).
+        static let pinned: [NotebookView] = [.ask, .sources, .studio, .notes, .insights, .canvas]
+        var shortcut: KeyShortcut? {
+            switch self {
+            case .ask: nil; case .sources: Shortcuts.showSources; case .studio: Shortcuts.showStudio; case .notes: nil; case .meetings: Shortcuts.showMeetings
+            case .insights: Shortcuts.showInsights; case .canvas: Shortcuts.showCanvas; case .constellation: Shortcuts.showConstellation
+            case .collector: Shortcuts.showCollector; case .people: Shortcuts.showPeople
+            }
+        }
+    }
+
+    /// Which view of the selected notebook the content pane shows.
+    var view: NotebookView = .ask
 
     var selection: Destination? {
         didSet {
+            // The old place-destinations (Studio, Insights, …) are views of the notebook now: setting one changes the
+            // view and keeps the notebook selected, so every "Show Studio"-style caller still works.
+            if let v = selection?.notebookView {
+                view = v
+                selection = currentNotebookId.map { .notebook($0) }
+                return
+            }
             let id: String
             switch selection {
             case .notebook(let n)?: id = n
@@ -70,6 +117,13 @@ final class AppModel {
             library.scopeToNotebook = id
             UserDefaults.standard.set(id, forKey: "lastNotebook")
         }
+    }
+
+    /// Show a view of the notebook on screen (the strip, the View menu, the shortcuts).
+    func show(_ v: NotebookView) {
+        view = v
+        if case .notebook = selection { return }
+        if let id = currentNotebookId { selection = .notebook(id) }
     }
 
     /// The Mac's sections with their ids (the synced list carries names only), for "Move to Section".

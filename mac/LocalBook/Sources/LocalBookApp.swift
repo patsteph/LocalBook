@@ -32,6 +32,12 @@ struct LocalBookApp: App {
         }
         .defaultSize(width: 820, height: 640)
 
+        // The two agents you leave running can live in their own window (Window › Curator / Correspondent in New Window).
+        WindowGroup("Curator", id: "curator") { CuratorPane().environment(model) }
+            .defaultSize(width: 860, height: 640)
+        WindowGroup("Correspondent", id: "correspondent") { CorrespondentPane().environment(model) }
+            .defaultSize(width: 860, height: 640)
+
         Settings {
             SettingsView()
                 .environment(model)

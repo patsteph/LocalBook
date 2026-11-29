@@ -115,6 +115,13 @@ Patrick's decision (2026-11-27): both paths built in; which one the user has is 
 | Studio | Briefing written in one go; cards unchecked | Briefing: outline first (one short call), then written to it; flashcards whose answer carries a figure the notes do not hold are dropped |
 | Quality bench | None | `ResearchBench` (Core) + Settings › Diagnostics › Research bench: 8 questions over Harbor Insights with planted facts and disagreements, plain vs deep, scored on fact coverage, citation accuracy, disagreements caught, unsupported claims, boundary and time, with a blind A/B sheet and key. Bar: deep wins or ties every question, catches every planted disagreement, never answers outside the notebook. Fixture: `testdata/flights/research-bench.json` |
 
+### Flight 11: the sidebar and the notebook's views — built 2026-11-29 after Patrick's review, untested
+
+| Row | Gap | Swift approach |
+|---|---|---|
+| 78 Sidebar / navigation | Flights 3 to 7 added Library and Agents rows and a notebook picker per pane, against the design profile | Sidebar = notebooks (sections fold) + one folding Agents group (Curator, Correspondent). `AppModel.NotebookView` is the view of the selected notebook (Ask, Sources, Studio, Notes, Insights, Canvas; More: Meetings, Constellation, Collector, People), shown by `NotebookViewStrip` along the top of `NotebookContent`; switching notebooks keeps the view; the pickers in Studio, Insights and People are gone (the panes already followed `scopeToNotebook`). Setting an old place-destination still works: `selection.didSet` turns it into a view. Curator and Correspondent also open in their own window. Design profile updated first, as its last section demands |
+| Look | Hard rules between regions | The strip and the sidebar's status line sit on padding, not rules; pills are capsules on the quaternary fill. Light and dark were already the system's (no `preferredColorScheme` anywhere) |
+
 ### Later, with a second Mac on hand
 
 The 2026-10-23 sync checklist with three Macs (now runnable on the Swift app: sitting section K), health portal and updates (77), the Tauri shell duties (79), the scripts (80), image generation UI (48).

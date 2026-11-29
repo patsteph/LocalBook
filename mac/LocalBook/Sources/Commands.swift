@@ -7,6 +7,8 @@ import SwiftUI
 /// guide and the app never drift. Items whose feature arrives in a later phase are disabled
 /// until then; enabling one is the last line of that feature's work.
 struct LocalBookCommands: Commands {
+    @Environment(\.openWindow) private var openWindow
+
     private func make(_ kind: StudioItem.Kind) {
         NotificationCenter.default.post(name: .makeStudio, object: kind.rawValue)
     }
@@ -130,6 +132,8 @@ struct LocalBookCommands: Commands {
         CommandGroup(after: .windowArrangement) {
             Button("Open in New Window") { NotificationCenter.default.post(name: .detachItem, object: nil) }
                 .keyboardShortcut(Shortcuts.openInNewWindow.keys)
+            Button("Curator in New Window") { openWindow(id: "curator") }
+            Button("Correspondent in New Window") { openWindow(id: "correspondent") }
         }
 
         // Help

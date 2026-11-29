@@ -58,9 +58,6 @@ struct PeoplePane: View {
             }
             Spacer()
             Picker("", selection: $tab) { ForEach(Tab.allCases, id: \.self) { Text($0.rawValue).tag($0) } }.pickerStyle(.segmented).frame(width: 160)
-            Picker("Notebook", selection: Binding(get: { notebookId ?? "" }, set: { notebookId = $0.isEmpty ? nil : $0; selected = nil })) {
-                ForEach(library.notebooks) { nb in Text(nb.title).tag(nb.id) }
-            }.labelsHidden().frame(width: 180)
             Button { Task { if let notebook { await people.collectAll(notebook: notebook, library: library) } } } label: { Label("Read profiles now", systemImage: "arrow.down.circle") }
                 .disabled(config.members.isEmpty || !people.running.isEmpty)
         }

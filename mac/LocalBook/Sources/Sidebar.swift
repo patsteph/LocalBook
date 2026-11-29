@@ -2,7 +2,7 @@ import LocalBookCore
 import LocalBookEngines
 import SwiftUI
 
-/// Notebooks in the desktop app's order with its sections and colors, then the three cross-notebook places. Every
+/// Notebooks in the desktop app's order with its sections and colors, then the two agents that work across notebooks. Every
 /// action the desktop sidebar has is in the context menus; each is made here at once and queued for the paired Mac (the system of record
 /// until Phase 3) and syncs back. Sources live behind the toolbar's Sources button, not here.
 struct Sidebar: View {
@@ -50,25 +50,17 @@ struct Sidebar: View {
                         }
                     }
                 }
-                // The two fixed groups fold like the notebook sections (Patrick, 2026-11-29), remembered across launches.
-                Section(isExpanded: groupExpanded("Library")) {
-                    Label("Studio", systemImage: "sparkles").tag(AppModel.Destination.studio)
-                    Label("Insights", systemImage: "lightbulb").tag(AppModel.Destination.insights)
-                    Label("Canvas", systemImage: "map").tag(AppModel.Destination.canvas)
-                    Label("Constellation", systemImage: "sparkles").tag(AppModel.Destination.constellation)
-                } header: { Text("Library") }
+                // The two agents that work across notebooks. Everything about one notebook is a view of it (the
+                // strip at the top of the content pane), as the design profile has it (flight 11, 2026-11-29).
                 Section(isExpanded: groupExpanded("Agents")) {
                     Label("Curator", systemImage: "wand.and.stars").tag(AppModel.Destination.curator)
-                    Label("Collector", systemImage: "binoculars").tag(AppModel.Destination.collector)
+                        .help(Shortcuts.showCurator.help("The Curator: briefs, patterns and digests across every notebook"))
                     Label("Correspondent", systemImage: "envelope").tag(AppModel.Destination.correspondent)
-                    Label("People", systemImage: "person.2").tag(AppModel.Destination.people)
-                    Label("Meetings", systemImage: "waveform").tag(AppModel.Destination.meetings)
-                    Label("Notes", systemImage: "note.text").tag(AppModel.Destination.notes)
+                        .help(Shortcuts.showCorrespondent.help("The Correspondent: your inboxes, routed into notebooks"))
                 } header: { Text("Agents") }
             }
             .listStyle(.sidebar)
-            Divider()
-            SyncStatusDot().padding(.horizontal, 12).padding(.vertical, 6)
+            SyncStatusDot().padding(.horizontal, 12).padding(.vertical, 8)      // no rule above it: the list simply ends
         }
         .task { await loadSummaries() }
         .onChange(of: expanded) { _, now in Task { await loadTopics(now) } }

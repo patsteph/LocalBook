@@ -18,32 +18,14 @@ struct MainWindow: View {
         } detail: {
             Group {
                 switch model.selection {
-                case .notebook, nil:
-                    AskView()
                 case .source(let key):
                     SourceScreen(key: key).id(key)
-                case .sources:
-                    SourcesPane()
-                case .studio:
-                    StudioPane()
-                case .meetings:
-                    MeetingsPane()
-                case .notes:
-                    NotesPane()
-                case .insights:
-                    InsightsPane()
-                case .canvas:
-                    CanvasPane()
-                case .constellation:
-                    ConstellationPane()
                 case .curator:
                     CuratorPane()
-                case .collector:
-                    CollectorPane()
                 case .correspondent:
                     CorrespondentPane()
-                case .people:
-                    PeoplePane()
+                default:
+                    NotebookContent()        // the selected notebook, in the view the strip names
                 }
             }
             .acceptsDrops(for: model.currentNotebookId)
@@ -63,7 +45,7 @@ struct MainWindow: View {
             ToolbarItemGroup(placement: .primaryAction) {
                 if model.currentNotebookId != nil {
                     Button {
-                        model.selection = model.selection == .sources ? .notebook(model.currentNotebookId!) : .sources
+                        model.show(model.view == .sources ? .ask : .sources)
                     } label: {
                         Label("Sources", systemImage: "doc.text.magnifyingglass")
                     }
@@ -126,30 +108,30 @@ struct MainWindow: View {
         case .pairWithMac: model.showPairing = true
         case .importLibrary: model.showImport = true
         case .focusComposer: model.showAsk()
-        case .showSources: if model.currentNotebookId != nil { model.selection = .sources }
-        case .showStudio: model.selection = .studio
-        case .showInsights: model.selection = .insights
-        case .showCanvas: model.selection = .canvas
-        case .showConstellation: model.selection = .constellation
+        case .showSources: if model.currentNotebookId != nil { model.show(.sources) }
+        case .showStudio: model.show(.studio)
+        case .showInsights: model.show(.insights)
+        case .showCanvas: model.show(.canvas)
+        case .showConstellation: model.show(.constellation)
         case .showCurator: model.selection = .curator
-        case .showCollector: model.selection = .collector
+        case .showCollector: model.show(.collector)
         case .showCorrespondent: model.selection = .correspondent
-        case .showPeople: model.selection = .people
-        case .peopleAction: model.selection = .people; model.peopleRequest = (note.object as? String) == "collect" ? .collect : .show
+        case .showPeople: model.show(.people)
+        case .peopleAction: model.show(.people); model.peopleRequest = (note.object as? String) == "collect" ? .collect : .show
         case .correspondentAction: model.selection = .correspondent; model.correspondentRequest = (note.object as? String) == "check" ? .checkMail : .show
         case .curatorAction: model.selection = .curator; model.curatorRequest = CuratorPiece.Kind(rawValue: note.object as? String ?? "")
         case .collectorAction:
-            model.selection = .collector
+            model.show(.collector)
             if let s = note.object as? String { model.collectorRequest = s == "collect" ? .collect : (s.hasPrefix("research:") ? .research(String(s.dropFirst(9))) : .show) }
-        case .makeInsight: model.selection = .insights; model.insightRequest = Insight.Kind(rawValue: note.object as? String ?? "")
-        case .writingAssistant: model.selection = .insights; model.writingRequest = true
-        case .showMeetings, .startMeetingRecording: model.selection = .meetings
+        case .makeInsight: model.show(.insights); model.insightRequest = Insight.Kind(rawValue: note.object as? String ?? "")
+        case .writingAssistant: model.show(.insights); model.writingRequest = true
+        case .showMeetings, .startMeetingRecording: model.show(.meetings)
         case .newNote:
             // The menu and the intents post it bare (or with text to start from); the Notes pane answers only the
             // forwarded request, sent once the pane is on screen.
             guard !(note.object is NewNoteRequest), model.currentNotebookId != nil else { return }
             let request = NewNoteRequest(text: note.object as? String)
-            model.selection = .notes
+            model.show(.notes)
             Task { @MainActor in NotificationCenter.default.post(name: .newNote, object: request) }
         case .askQuestion:
             if let q = note.object as? String, !q.isEmpty { model.pendingQuestion = q; model.showAsk() }

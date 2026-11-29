@@ -19,7 +19,13 @@ One window, one idea: **ask a notebook**. The sidebar is the library, the middle
 
 ## Sidebar (left, 200 to 320 pt)
 
-Notebooks in the desktop app's order with its sections and colors (the rule the phone follows), then **Library**: Studio, Meetings, Notes. Right-click gives New Note, Sync, Rename, Keep local / Sync everywhere, Delete. Drag files or URLs onto a notebook to add sources. A sync dot per notebook; "Mac not reachable, showing local copy" as one quiet line, never a modal. Search field at the top filters notebooks; ⌘⇧F finds across the selected notebook's sources.
+Notebooks in the desktop app's order with its sections and colors (the rule the phone follows), then one folding **Agents** group with the two agents that work across notebooks: Curator and Correspondent. Nothing else: the sidebar is the hierarchy, as in Mail and Notes. Right-click gives New Note, Sync, Rename, Keep local / Sync everywhere, Delete. Drag files or URLs onto a notebook to add sources. A sync dot per notebook; "Mac not reachable, showing local copy" as one quiet line, never a modal. Search field at the top filters notebooks; ⌘⇧F finds across the selected notebook's sources.
+
+*Revised 2026-11-29 (flight 11), after flights 3 to 7 had grown the sidebar into Library and Agents rows with a notebook picker in every pane. Patrick's review: groups must fold, everything must follow the selected notebook, and not everything belongs in one sidebar. The rule from "What it is not" applies: the map changes here first.*
+
+## The notebook's views (a strip along the top of the content pane)
+
+Everything about one notebook is a **view** of it, chosen from a strip of soft pills along the top of the content pane: Ask, Sources, Studio, Notes, Insights, Canvas, and under **More**: Meetings, Constellation, Collector, People (a view picked from More shows as a pill while it is on screen). Switching notebooks keeps the view; no pane has a notebook picker of its own. The View menu and ⌥⌘1 to ⌥⌘0 name the same views. Curator and Correspondent open from the sidebar, or in their own window (Window › Curator / Correspondent in New Window), since they are the two you leave running.
 
 ## Content (middle)
 
@@ -38,7 +44,7 @@ Left to right: sidebar toggle (system), notebook picker (when the sidebar is hid
 | LocalBook | About, Settings… (⌘,), Services, Hide, Quit |
 | File | New Notebook… (⌘N), New Note (⇧⌘N), Add Sources… (⌘O), Add Web Page… (⇧⌘L), Watch Folder…, Close (⌘W), Export Notebook… (⇧⌘E), Print… |
 | Edit | System: Undo, Redo, Cut, Copy, Paste, Select All, Find (⌘F in a source or note), Spelling, Dictation, Emoji |
-| View | Show/Hide Sidebar (⌃⌘S), Show Sources (⌥⌘1), Show Studio (⌥⌘2), Show Meetings (⌥⌘3), Show Inspector (⌥⌘I), Enter Full Screen |
+| View | Show/Hide Sidebar (⌃⌘S), the notebook's views Show Sources (⌥⌘1) … Show People (⌥⌘0), Show Inspector (⌥⌘I), Enter Full Screen |
 | Notebook | Ask (⌘L), Stop Answer (⌘.), Sync Now (⌘R), Pair with a Mac…, Read Answer Aloud (⌥⌘R), Keep Local / Sync Everywhere |
 | Studio | Briefing (⌃⌘1), Quiz (⌃⌘2), Flashcards (⌃⌘3), Audio Overview (⌃⌘4), Visual (⌃⌘5), Video Explainer, Image…, Canvas, Constellation |
 | Record | Start Meeting Recording (⇧⌘R), Voice Note (⇧⌘V) |
@@ -56,6 +62,8 @@ Every item exists in the app from Phase 0, disabled until its feature lands. No 
 Drag and drop in (files, URLs, text onto a notebook) and out (sources, Studio items, answers as text or Markdown). Services ("Ask LocalBook about selection"). Share sheet on every item. Quick Look for sources and Studio items. Core Spotlight indexing of notebooks and sources. App Intents and a Shortcuts gallery (Ask, Start Recording, Make a Briefing). Focus-aware notifications for finished Studio items and briefings. Open at login as a menu bar presence is **not** adopted: the app is a document tool, not a utility. Updates via Sparkle or the App Store (Phase 4 decides).
 
 ## Look
+
+No hard edges: cards and pills are rounded (capsules for pills, 10 to 14 pt radii for cards), filled with the system's quaternary or material fills rather than drawn with borders, and the panes meet without rules where padding will do (the strip, the sidebar's status line). Light and dark follow the system; the app sets no appearance of its own and uses no fixed colors for surfaces (the Constellation's night sky is the one deliberate dark surface).
 
 System appearance plus the existing accent themes as a Settings choice; no custom chrome, no glass on content. System text styles; the conversation at body size with quiet headings. One motion idea (short springs, meaningful only), one tone of voice (plain, encouraging, never alarming). Empty states say the one thing to do next. Dynamic Type (Mac text size) and VoiceOver tested on the Ask screen before Phase 2 closes. The app icon is the phone's chosen "quiet fan" (C3c) in the macOS shape.
 
