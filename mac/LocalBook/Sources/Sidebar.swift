@@ -50,20 +50,21 @@ struct Sidebar: View {
                         }
                     }
                 }
-                Section("Library") {
+                // The two fixed groups fold like the notebook sections (Patrick, 2026-11-29), remembered across launches.
+                Section(isExpanded: groupExpanded("Library")) {
                     Label("Studio", systemImage: "sparkles").tag(AppModel.Destination.studio)
                     Label("Insights", systemImage: "lightbulb").tag(AppModel.Destination.insights)
                     Label("Canvas", systemImage: "map").tag(AppModel.Destination.canvas)
                     Label("Constellation", systemImage: "sparkles").tag(AppModel.Destination.constellation)
-                }
-                Section("Agents") {
+                } header: { Text("Library") }
+                Section(isExpanded: groupExpanded("Agents")) {
                     Label("Curator", systemImage: "wand.and.stars").tag(AppModel.Destination.curator)
                     Label("Collector", systemImage: "binoculars").tag(AppModel.Destination.collector)
                     Label("Correspondent", systemImage: "envelope").tag(AppModel.Destination.correspondent)
                     Label("People", systemImage: "person.2").tag(AppModel.Destination.people)
                     Label("Meetings", systemImage: "waveform").tag(AppModel.Destination.meetings)
                     Label("Notes", systemImage: "note.text").tag(AppModel.Destination.notes)
-                }
+                } header: { Text("Agents") }
             }
             .listStyle(.sidebar)
             Divider()
@@ -82,6 +83,14 @@ struct Sidebar: View {
     }
 
     /// The section header's fold. Clicking the header toggles it; the choice outlives the launch.
+    /// The Library and Agents groups: open unless folded, kept under a name no notebook section can take.
+    private func groupExpanded(_ name: String) -> Binding<Bool> {
+        let key = "group:" + name
+        return Binding(
+            get: { !(collapsed[key] ?? false) },
+            set: { open in var c = collapsed; if c[key] != !open { c[key] = !open; collapsed = c } })
+    }
+
     private func sectionExpanded(_ section: AppModel.NotebookSection) -> Binding<Bool> {
         Binding(
             get: { !(collapsed[section.name] ?? section.notebooks.first?.sectionCollapsed ?? false) },
