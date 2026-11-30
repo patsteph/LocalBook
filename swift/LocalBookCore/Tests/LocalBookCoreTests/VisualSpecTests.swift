@@ -67,8 +67,9 @@ struct VisualSpecTests {
                 let r = VisualSpec.request(layout, about: "the notebook", detail: detail)
                 #expect(r.contains("JSON object"))
                 #expect(r.contains("\"title\""))
-                // Standard and deep pictures ask for a lead line; the overview keeps the model's reply short.
-                #expect(r.contains("\"lead\"") == (detail != .overview), "\(layout.rawValue) \(detail.rawValue)")
+                // Standard and deep pictures ask for a lead line; the overview keeps the model's reply short, and the
+                // mind map centres its title with no room for one.
+                #expect(r.contains("\"lead\"") == (detail != .overview && layout != .mindmap), "\(layout.rawValue) \(detail.rawValue)")
             }
         }
         #expect(VisualSpec.request(.flowchart, about: "x", detail: .deep).contains("\"children\"") && !VisualSpec.request(.flowchart, about: "x").contains("\"children\""))
