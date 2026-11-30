@@ -220,6 +220,78 @@ public final class MacBrowser {
     }
 }
 
+
+extension MacBrowser {
+    /// Where the Mac with this device id is right now: browse `_localbook._tcp` for the advertisement whose TXT `id`
+    /// matches, connect once over IPv4 and read the address and port the path actually went to. Nil when nothing
+    /// with that id answers within `seconds`. Used when the stored address no longer answers: a Mac keeps its
+    /// device id across networks and DHCP leases, its address does not.
+    public nonisolated static func locate(deviceId: String, within seconds: TimeInterval = 4) async -> (host: String, port: Int)? {
+        await withCheckedContinuation { cont in
+            let box = LocateOnce(cont)
+            let browser = NWBrowser(for: .bonjourWithTXTRecord(type: service, domain: nil), using: .tcp)
+            box.browser = browser
+            browser.browseResultsChangedHandler = { results, _ in
+                for r in results {
+                    guard case .bonjour(let txt) = r.metadata, txt["id"] == deviceId else { continue }
+                    box.connect(to: r.endpoint)
+                    return
+                }
+            }
+            browser.stateUpdateHandler = { state in
+                if case .failed = state { box.finish(nil) }
+            }
+            browser.start(queue: .main)
+            DispatchQueue.main.asyncAfter(deadline: .now() + seconds) { box.finish(nil) }
+        }
+    }
+}
+
+/// One answer, from whichever of the browse, the connection or the deadline comes first.
+private final class LocateOnce: @unchecked Sendable {
+    private let lock = NSLock()
+    private var cont: CheckedContinuation<(host: String, port: Int)?, Never>?
+    var browser: NWBrowser?
+    private var conn: NWConnection?
+    private var connecting = false
+    init(_ c: CheckedContinuation<(host: String, port: Int)?, Never>) { cont = c }
+
+    func connect(to endpoint: NWEndpoint) {
+        lock.lock()
+        if connecting || cont == nil { lock.unlock(); return }
+        connecting = true
+        lock.unlock()
+        let params = NWParameters.tcp
+        if let ip = params.defaultProtocolStack.internetProtocol as? NWProtocolIP.Options { ip.version = .v4 }
+        let c = NWConnection(to: endpoint, using: params)
+        conn = c
+        c.stateUpdateHandler = { [weak self] state in
+            guard let self else { return }
+            switch state {
+            case .ready:
+                if case let .hostPort(host, port)? = c.currentPath?.remoteEndpoint {
+                    var text = "\(host)"
+                    if let pct = text.firstIndex(of: "%") { text = String(text[..<pct]) }
+                    self.finish((host: text, port: Int(port.rawValue)))
+                } else { self.finish(nil) }
+            case .failed, .cancelled: self.finish(nil)
+            default: break
+            }
+        }
+        c.start(queue: .main)
+    }
+
+    func finish(_ value: (host: String, port: Int)?) {
+        lock.lock()
+        let c = cont; cont = nil
+        lock.unlock()
+        guard let c else { return }
+        browser?.cancel(); browser = nil
+        conn?.cancel(); conn = nil
+        c.resume(returning: value)
+    }
+}
+
 private final class ResumeOnce: @unchecked Sendable {
     private let lock = NSLock()
     private var cont: CheckedContinuation<String?, Never>?
