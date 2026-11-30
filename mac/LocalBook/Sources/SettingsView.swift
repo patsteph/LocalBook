@@ -97,6 +97,7 @@ struct SyncSettings: View {
             Section {
                 if model.paired, let mac = MacLink.paired {
                     LabeledContent("Paired with", value: mac.name)
+                    LabeledContent("Its address", value: "\(mac.host):\(mac.syncPort)")
                     LabeledContent("This Mac", value: PhoneIdentity.deviceName)
                     LabeledContent("Pairing key", value: PhoneIdentity.keyIsHardware ? "Secure Enclave" : "Software")
                 } else {

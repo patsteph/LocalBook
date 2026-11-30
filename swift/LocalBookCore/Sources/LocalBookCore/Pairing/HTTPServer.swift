@@ -70,9 +70,17 @@ public final class HTTPServer: @unchecked Sendable {
         }
         params.allowLocalEndpointReuse = true
         guard let nwPort = NWEndpoint.Port(rawValue: port) else { throw ServerError.port(port, "not a port number") }
-        if loopbackOnly { params.requiredLocalEndpoint = NWEndpoint.hostPort(host: .ipv4(.loopback), port: nwPort) }
         let listener: NWListener
-        do { listener = try NWListener(using: params, on: nwPort) } catch { throw ServerError.port(port, error.localizedDescription) }
+        do {
+            // A loopback listener names its port in the required local endpoint; naming it again in `on:` makes
+            // Network log "Local endpoint has port set, cannot override" at every launch.
+            if loopbackOnly {
+                params.requiredLocalEndpoint = NWEndpoint.hostPort(host: .ipv4(.loopback), port: nwPort)
+                listener = try NWListener(using: params)
+            } else {
+                listener = try NWListener(using: params, on: nwPort)
+            }
+        } catch { throw ServerError.port(port, error.localizedDescription) }
         if let advert {
             listener.service = NWListener.Service(name: advert.name, type: advert.type, txtRecord: NWTXTRecord(advert.txt))
         }

@@ -127,6 +127,26 @@ public enum MacLink {
     /// a sync or a flush of queued changes, so that away from that Mac the app knows in seconds, not after the
     /// two-minute timeout a real call allows for a slow notebook.
     public static func reachable(_ mac: PairedMac, timeout: TimeInterval = 5) async -> Bool {
+        if await hello(mac, timeout: timeout) { return true }
+        // The stored address is the one the Mac had when it was paired. After a new DHCP lease or a different
+        // network it points at nothing (the hello times out instead of being refused), so look the Mac up again
+        // by its device id, which it keeps, and remember where it is now.
+        guard let found = await MacBrowser.locate(deviceId: mac.deviceId),
+              found.host != mac.host || found.port != mac.syncPort else { return false }
+        var moved = mac
+        moved.host = found.host
+        moved.syncPort = found.port
+        guard await hello(moved, timeout: timeout) else { return false }
+        if var stored = paired, stored.deviceId == mac.deviceId {
+            stored.host = found.host; stored.syncPort = found.port
+            paired = stored
+        }
+        SoakTrace.log("link: \(mac.name) moved from \(mac.host):\(mac.syncPort) to \(found.host):\(found.port)")
+        return true
+    }
+
+    /// One signed hello: true when the Mac answered at all, even with a refusal.
+    private static func hello(_ mac: PairedMac, timeout: TimeInterval) async -> Bool {
         do { _ = try await signedCall(mac, path: "/phone/hello", body: Data("{}".utf8), timeout: timeout); return true }
         catch MacLinkError.http { return true }                 // it answered, even if it did not like the hello
         catch { return false }

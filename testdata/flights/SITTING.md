@@ -2,9 +2,9 @@
 
 About 100 minutes at the Mac, plus two unattended runs (and the research bench, unattended, in section L), plus an optional 10 minutes with a second Mac (section K). Everything below is in the Swift Mac app unless it says "old app". Section L first: it moved the furniture.
 
-**Before:** `git pull origin dev && git log --oneline -1` (expect the latest dev commit, at or after c95b2f2, CI green), rebuild the
+**Before:** `git pull origin dev && git log --oneline -1` (expect the latest dev commit, at or after b05eba4, CI green), rebuild the
 Mac app in Xcode. Test files: `testdata/flights/` (this folder) and `testdata/phase3/`. Old app quit unless a step says otherwise
-(both apps listen on port 8000). For section G, a second Terminal: `cd testdata/flights && python3 -m http.server 8765`, left running.
+(both apps listen on port 8000). With the old app quit, the sidebar's status dot is orange, "Mac not reachable", and the window subtitle says "showing local copy": that is the expected state while this Mac is still paired to the old app, and everything in the sitting works from the local copy. When the old app is running, the status goes green within a few seconds even if this Mac's network address changed since pairing (the app looks the old app up again by its device id). For section G, a second Terminal: `cd testdata/flights && python3 -m http.server 8765`, left running.
 For section H, a third Terminal: `python3 scripts/flights_mailserver.py testdata/flights/mail` (a throwaway IMAP + SMTP server on this Mac), left running.
 
 Steps below that say "Sidebar › Studio / Insights / Canvas / Constellation / Collector / People" now mean the pill of that name along the top of the content pane, for the selected notebook.
