@@ -116,6 +116,9 @@ public struct VisualSpec: Codable, Hashable, Sendable {
 
     public var layout: Layout
     public var title: String
+    /// One sentence under the title that says what the picture shows (standard and deep pictures ask for it); empty
+    /// draws nothing. The old app's templates carried a subtitle, and the pairs it won had one.
+    public var lead: String = ""
     public var items: [Item] = []          // branches, steps, events, groups or key points
     public var stats: [Item] = []          // figures (value + title as the label)
     public var columns: [String] = []      // comparison: the options; quadrant: the two axes
@@ -140,6 +143,7 @@ public struct VisualSpec: Codable, Hashable, Sendable {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         layout = try c.decode(Layout.self, forKey: .layout)
         title = try c.decodeIfPresent(String.self, forKey: .title) ?? ""
+        lead = try c.decodeIfPresent(String.self, forKey: .lead) ?? ""
         items = try c.decodeIfPresent([Item].self, forKey: .items) ?? []
         stats = try c.decodeIfPresent([Item].self, forKey: .stats) ?? []
         columns = try c.decodeIfPresent([String].self, forKey: .columns) ?? []
@@ -206,10 +210,17 @@ public struct VisualSpec: Codable, Hashable, Sendable {
             return "3"
         }
         var spec = VisualSpec(layout: layout, title: text(o["title"]))
+        // The lead is one sentence; a model that writes a paragraph gets its first sentence drawn.
+        let lead = text(o["lead"] ?? o["subtitle"] ?? o["summary"] ?? o["caption"])
+        if !lead.isEmpty, lead.count <= 220 {
+            spec.lead = lead.components(separatedBy: ". ").first.map { $0.hasSuffix(".") || $0 == lead ? $0 : $0 + "." } ?? lead
+        }
         switch layout.shape {
         case .sequence:
             let list = anyList(["items", "steps", "events", "stages", "phases", "groups"])
-            spec.items = list.map { Item(title: titled($0), detail: detailed($0), value: text($0["when"] ?? $0["value"] ?? $0["date"])) }
+            // Steps may carry sub-steps (a deep flowchart asks for them): drawn as small lines inside the card.
+            spec.items = list.map { Item(title: titled($0), detail: detailed($0), value: text($0["when"] ?? $0["value"] ?? $0["date"]),
+                                         children: Array(strings($0["children"] ?? $0["substeps"] ?? $0["sub_steps"] ?? $0["points"]).prefix(3))) }
         case .groups:
             // Models often write "items" whatever the prompt calls them: take the first list whose entries have children.
             let lists = ["groups", "branches", "questions", "items", "steps", "decisions", "nodes"].map(objects).filter { !$0.isEmpty }
@@ -544,59 +555,62 @@ public struct VisualSpec: Codable, Hashable, Sendable {
         let d = detail
         let sentence = d.pick("a few words", "one short sentence", "one or two sentences")
         let n = d.pick("4 or 5", "5 to 8", "8 to 12")
+        // Standard and deep pictures carry a lead line under the title, as the old app's templates did.
+        let subtitle = d == .overview ? "" : "\"lead\": one sentence of at most 16 words that says what the picture shows, "
         let lead = "Reply with ONLY a JSON object:"
         switch layout {
         case .flowchart:
-            return "Make a flowchart of the main process or sequence in \(about). \(lead) {\"title\": at most 6 words, \"items\": [\(n) steps in order {\"title\": at most 6 words, \"detail\": \(sentence)}]}."
+            let sub = d == .deep ? ", \"children\": [2 or 3 sub-steps, branches or loops of at most 7 words each]" : ""
+            return "Make a flowchart of the main process or sequence in \(about). \(lead) {\"title\": at most 6 words, \(subtitle)\"items\": [\(n) steps in order {\"title\": at most 6 words, \"detail\": \(sentence)\(sub)}]}."
         case .timeline:
-            return "Make a timeline for \(about). \(lead) {\"title\": at most 6 words, \"items\": [\(n) events in order {\"when\": the date or stage, \"title\": at most 6 words, \"detail\": \(sentence)}]}."
+            return "Make a timeline for \(about). \(lead) {\"title\": at most 6 words, \(subtitle)\"items\": [\(n) events in order {\"when\": the date or stage, \"title\": at most 6 words, \"detail\": \(sentence)}]}."
         case .cycle:
             let k = d.pick("4", "5 or 6", "6 to 8")
-            return "Show the repeating cycle in \(about). \(lead) {\"title\": at most 6 words, \"items\": [\(k) stages in order, the last leading back to the first {\"title\": at most 5 words, \"detail\": \(sentence)}]}."
+            return "Show the repeating cycle in \(about). \(lead) {\"title\": at most 6 words, \(subtitle)\"items\": [\(k) stages in order, the last leading back to the first {\"title\": at most 5 words, \"detail\": \(sentence)}]}."
         case .pyramid:
             let k = d.pick("3 or 4", "4 or 5", "5 to 7")
-            return "Show the layers or levels in \(about), from the foundation up. \(lead) {\"title\": at most 6 words, \"items\": [\(k) layers from the base to the top {\"title\": at most 5 words, \"detail\": \(sentence)}]}."
+            return "Show the layers or levels in \(about), from the foundation up. \(lead) {\"title\": at most 6 words, \(subtitle)\"items\": [\(k) layers from the base to the top {\"title\": at most 5 words, \"detail\": \(sentence)}]}."
         case .rankedList:
-            return "Rank the most important things in \(about). \(lead) {\"title\": at most 6 words, \"items\": [\(n) entries from first to last {\"title\": at most 6 words, \"value\": a score, figure or one-word rating if the passages give one, \"detail\": why it ranks here, \(sentence)}]}."
+            return "Rank the most important things in \(about). \(lead) {\"title\": at most 6 words, \(subtitle)\"items\": [\(n) entries from first to last {\"title\": at most 6 words, \"value\": a score, figure or one-word rating if the passages give one, \"detail\": why it ranks here, \(sentence)}]}."
         case .mindmap:
             let g = d.pick("4 or 5", "5 or 6", "7 or 8"), k = d.pick("1 or 2", "2 to 4", "4 to 6"), w = d.pick("6", "8", "12")
             return "Make a mind map of \(about). \(lead) {\"title\": the central topic in at most 6 words, \"groups\": [\(g) branches {\"title\": 1 to 4 words, \"children\": [\(k) short phrases of at most \(w) words]}]}."
         case .tree:
             let g = d.pick("3 or 4", "4 or 5", "5 to 7"), k = d.pick("2 or 3", "2 to 4", "3 to 5")
-            return "Show the hierarchy in \(about): the parts and what each contains. \(lead) {\"title\": the whole, at most 5 words, \"groups\": [\(g) parts {\"title\": at most 4 words, \"children\": [\(k) sub-parts of at most 5 words each]}]}."
+            return "Show the hierarchy in \(about): the parts and what each contains. \(lead) {\"title\": the whole, at most 5 words, \(subtitle)\"groups\": [\(g) parts {\"title\": at most 4 words, \"children\": [\(k) sub-parts of at most 5 words each]}]}."
         case .clusters:
             let g = d.pick("3 or 4", "4 to 6", "6 to 8"), k = d.pick("2 or 3", "3 or 4", "4 to 6")
-            return "Group the concepts in \(about) by theme. \(lead) {\"title\": at most 6 words, \"groups\": [\(g) themes {\"title\": at most 4 words, \"children\": [\(k) concepts of at most 6 words each]}]}."
+            return "Group the concepts in \(about) by theme. \(lead) {\"title\": at most 6 words, \(subtitle)\"groups\": [\(g) themes {\"title\": at most 4 words, \"children\": [\(k) concepts of at most 6 words each]}]}."
         case .swimlane:
             let g = d.pick("2 or 3", "3 or 4", "4 or 5"), k = d.pick("2 or 3", "3 or 4", "4 to 6")
-            return "Show who does what in the process in \(about). \(lead) {\"title\": at most 6 words, \"groups\": [\(g) people, teams or systems {\"title\": the actor, at most 3 words, \"children\": [\(k) steps that actor does, in order, at most 7 words each]}]}."
+            return "Show who does what in the process in \(about). \(lead) {\"title\": at most 6 words, \(subtitle)\"groups\": [\(g) people, teams or systems {\"title\": the actor, at most 3 words, \"children\": [\(k) steps that actor does, in order, at most 7 words each]}]}."
         case .decisionTree:
             let g = d.pick("2 or 3", "3 or 4", "4 to 6")
-            return "Make a decision guide for \(about): the yes-or-no questions a reader asks about their own situation, in the order they should ask them, and what to do for each answer. \(lead) {\"title\": at most 6 words, \"questions\": [\(g) questions in order {\"question\": a yes-or-no question ending in a question mark, at most 10 words, \"yes\": what to do when the answer is yes, at most 8 words, \"no\": what to do when the answer is no, or \"Ask the next question\", at most 8 words}]}. For example, for choosing a car: {\"title\": \"Which car to buy\", \"questions\": [{\"question\": \"Do you drive more than 50 miles a day?\", \"yes\": \"Choose the hybrid\", \"no\": \"Ask the next question\"}]}. Every answer is advice in words: no ticks, crosses, scores or tables."
+            return "Make a decision guide for \(about): the yes-or-no questions a reader asks about their own situation, in the order they should ask them, and what to do for each answer. \(lead) {\"title\": at most 6 words, \(subtitle)\"questions\": [\(g) questions in order {\"question\": a yes-or-no question ending in a question mark, at most 10 words, \"yes\": what to do when the answer is yes, at most 8 words, \"no\": what to do when the answer is no, or \"Ask the next question\", at most 8 words}]}. For example, for choosing a car: {\"title\": \"Which car to buy\", \"questions\": [{\"question\": \"Do you drive more than 50 miles a day?\", \"yes\": \"Choose the hybrid\", \"no\": \"Ask the next question\"}]}. Every answer is advice in words: no ticks, crosses, scores or tables."
         case .prosCons:
             let k = d.pick("2 or 3", "3 or 4", "4 to 6")
-            return "Weigh \(about). \(lead) {\"title\": the thing weighed, at most 6 words, \"groups\": [exactly 2 groups: {\"title\": \"Pros\", \"children\": [\(k) arguments for, at most 10 words each]}, {\"title\": \"Cons\", \"children\": [\(k) arguments against, at most 10 words each]}]}."
+            return "Weigh \(about). \(lead) {\"title\": the thing weighed, at most 6 words, \(subtitle)\"groups\": [exactly 2 groups: {\"title\": \"Pros\", \"children\": [\(k) arguments for, at most 10 words each]}, {\"title\": \"Cons\", \"children\": [\(k) arguments against, at most 10 words each]}]}."
         case .beforeAfter:
             let k = d.pick("2 or 3", "3 or 4", "4 to 6")
-            return "Show the change in \(about). \(lead) {\"title\": at most 6 words, \"groups\": [exactly 2 groups: {\"title\": \"Before\", \"children\": [\(k) points about how it was, at most 10 words each]}, {\"title\": \"After\", \"children\": [\(k) matching points about how it is now, at most 10 words each]}]}."
+            return "Show the change in \(about). \(lead) {\"title\": at most 6 words, \(subtitle)\"groups\": [exactly 2 groups: {\"title\": \"Before\", \"children\": [\(k) points about how it was, at most 10 words each]}, {\"title\": \"After\", \"children\": [\(k) matching points about how it is now, at most 10 words each]}]}."
         case .valueProposition:
             let k = d.pick("1 or 2", "2 or 3", "3 or 4")
-            return "State the central offer or idea in \(about) and what supports it. \(lead) {\"title\": the offer in at most 8 words, \"groups\": [3 benefits {\"title\": at most 4 words, \"children\": [\(k) supporting facts of at most 10 words each]}]}."
+            return "State the central offer or idea in \(about) and what supports it. \(lead) {\"title\": the offer in at most 8 words, \(subtitle)\"groups\": [3 benefits {\"title\": at most 4 words, \"children\": [\(k) supporting facts of at most 10 words each]}]}."
         case .comparison:
             let r = d.pick("3 or 4", "4 to 6", "7 to 10")
-            return "Make a comparison table for \(about). \(lead) {\"title\": at most 6 words, \"columns\": [2 or 3 names of the things compared], \"rows\": [\(r) items {\"label\": the aspect compared, \"cells\": [one short phrase per column, in column order]}]}."
+            return "Make a comparison table for \(about). \(lead) {\"title\": at most 6 words, \(subtitle)\"columns\": [2 or 3 names of the things compared], \"rows\": [\(r) items {\"label\": the aspect compared, \"cells\": [one short phrase per column, in column order]}]}."
         case .quadrant:
             let k = d.pick("4 to 6", "6 to 9", "9 to 14")
             let named = axes.flatMap { $0.count >= 2 ? $0 : nil }
             let which = named.map { "The axes are \($0[0]) (horizontal) and \($0[1]) (vertical): use exactly those. " } ?? ""
             let axesField = named.map { "[\"\($0[0])\", \"\($0[1])\"]" } ?? "[the horizontal axis, the vertical axis, one or two words each]"
-            return "Sort the items in \(about) into the four cells of two axes. \(which)\(lead) {\"title\": at most 6 words, \"axes\": \(axesField), \"cells\": [exactly 4 cells {\"cell\": \"low <horizontal axis>, low <vertical axis>\", \"items\": [names of at most 4 words]}, then the same for \"high …, low …\", \"low …, high …\" and \"high …, high …\"]}, with \(k) names in all, each in one cell only. The names are the concepts, methods, tools or ideas the passages name; the lists must not be empty. For example, for chores: {\"title\": \"Chores worth doing\", \"axes\": [\"Effort\", \"Impact\"], \"cells\": [{\"cell\": \"low effort, low impact\", \"items\": [\"Dusting\"]}, {\"cell\": \"high effort, low impact\", \"items\": [\"Repainting the shed\"]}, {\"cell\": \"low effort, high impact\", \"items\": [\"Paying the bills\", \"Locking up\"]}, {\"cell\": \"high effort, high impact\", \"items\": [\"Fixing the roof\"]}]}."
+            return "Sort the items in \(about) into the four cells of two axes. \(which)\(lead) {\"title\": at most 6 words, \(subtitle)\"axes\": \(axesField), \"cells\": [exactly 4 cells {\"cell\": \"low <horizontal axis>, low <vertical axis>\", \"items\": [names of at most 4 words]}, then the same for \"high …, low …\", \"low …, high …\" and \"high …, high …\"]}, with \(k) names in all, each in one cell only. The names are the concepts, methods, tools or ideas the passages name; the lists must not be empty. For example, for chores: {\"title\": \"Chores worth doing\", \"axes\": [\"Effort\", \"Impact\"], \"cells\": [{\"cell\": \"low effort, low impact\", \"items\": [\"Dusting\"]}, {\"cell\": \"high effort, low impact\", \"items\": [\"Repainting the shed\"]}, {\"cell\": \"low effort, high impact\", \"items\": [\"Paying the bills\", \"Locking up\"]}, {\"cell\": \"high effort, high impact\", \"items\": [\"Fixing the roof\"]}]}."
         case .infographic:
             let st = d.pick("3", "3 or 4", "4 to 6"), p = d.pick("2 or 3", "3 to 5", "5 to 8")
-            return "Make an infographic for \(about). \(lead) {\"title\": a punchy headline of at most 8 words, \"stats\": [\(st) items {\"value\": a figure, number or short fact taken from the passages, \"label\": at most 5 words}], \"points\": [\(p) items {\"title\": at most 5 words, \"detail\": \(sentence)}]}."
+            return "Make an infographic for \(about). \(lead) {\"title\": a punchy headline of at most 8 words, \(subtitle)\"stats\": [\(st) items {\"value\": a figure, number or short fact taken from the passages, \"label\": at most 5 words}], \"points\": [\(p) items {\"title\": at most 5 words, \"detail\": \(sentence)}]}."
         case .statCallouts:
             let st = d.pick("3 or 4", "4 to 6", "6 to 8")
-            return "Pull out the numbers that matter most in \(about). \(lead) {\"title\": a punchy headline of at most 8 words, \"stats\": [\(st) items {\"value\": the figure as written in the passages, \"label\": what it measures, at most 6 words}], \"points\": []}."
+            return "Pull out the numbers that matter most in \(about). \(lead) {\"title\": a punchy headline of at most 8 words, \(subtitle)\"stats\": [\(st) items {\"value\": the figure as written in the passages, \"label\": what it measures, at most 6 words}], \"points\": []}."
         }
     }
 }
@@ -650,9 +664,18 @@ public struct VisualSceneView: View {
     }
 
     private static func font(_ style: VisualTextStyle) -> Font {
+        // The same face `VisualText` measured with, so the lines fit the boxes they were broken for.
+        if let name = VisualText.namedFace(style) { return .custom(name, fixedSize: style.size) }
         let w: Font.Weight = switch style.weight { case .regular: .regular; case .semibold: .semibold; case .bold: .bold; case .heavy: .heavy }
         let design: Font.Design = style.rounded ? .rounded : (style.design == .serif ? .serif : (style.design == .rounded ? .rounded : .default))
         return .system(size: style.size, weight: w, design: design)
+    }
+
+    /// `hero` scaled to cover `r` (the long side cropped), so the picture never letterboxes.
+    private static func cover(_ hero: CGImage, _ r: CGRect) -> CGRect {
+        let k = max(r.width / CGFloat(hero.width), r.height / CGFloat(hero.height))
+        let w = CGFloat(hero.width) * k, h = CGFloat(hero.height) * k
+        return CGRect(x: r.midX - w / 2, y: r.midY - h / 2, width: w, height: h)
     }
 
     public var body: some View {
@@ -713,16 +736,22 @@ public struct VisualSceneView: View {
                     case .image(let r, let radius):
                         let p = Path(roundedRect: r, cornerRadius: radius)
                         if let hero {
-                            // Fill the box, cropping the long side, so the picture never letterboxes.
-                            let k = max(r.width / CGFloat(hero.width), r.height / CGFloat(hero.height))
-                            let w = CGFloat(hero.width) * k, h = CGFloat(hero.height) * k
-                            let fit = CGRect(x: r.midX - w / 2, y: r.midY - h / 2, width: w, height: h)
                             ctx.drawLayer { layer in
                                 layer.clip(to: p)
-                                layer.draw(Image(decorative: hero, scale: 1), in: fit)
+                                layer.draw(Image(decorative: hero, scale: 1), in: Self.cover(hero, r))
                             }
                         } else {
                             ctx.fill(p, with: .color(color(.accent(4))))
+                        }
+                    case .ground:
+                        // The whole page is the picture, under the theme's veil; without a picture the background stands.
+                        if let hero {
+                            let page = CGRect(origin: .zero, size: scene.size)
+                            ctx.drawLayer { layer in
+                                layer.clip(to: Path(page))
+                                layer.draw(Image(decorative: hero, scale: 1), in: Self.cover(hero, page))
+                            }
+                            ctx.fill(Path(page), with: .color(color(.veil)))
                         }
                     }
                 }

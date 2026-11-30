@@ -291,7 +291,8 @@ struct VisualSceneTests {
 
     @Test("every theme answers every role in both appearances and reads at WCAG contrast")
     func theme() {
-        #expect(VisualTheme.all.count == 4 && Set(VisualTheme.all.map(\.id)).count == 4)
+        #expect(VisualTheme.all.count == 6 && Set(VisualTheme.all.map(\.id)).count == 6)
+        #expect(VisualTheme.painted.map(\.id) == ["sketch", "whiteboard", "photo"])
         for theme in VisualTheme.all {
             for dark in [false, true] {
                 for role in [VisualRole.ink, .quiet, .surface, .rule, .background, .onAccent, .scrim, .onImage, .accent(0), .accent(7), .tint(-1)] {
@@ -371,11 +372,11 @@ struct VisualSceneTests {
         var plain = try spec(offer, .valueProposition)
         #expect(VisualHero.prompt(for: plain).contains("flat vector") && VisualHero.prompt(for: plain).contains("No text"))
         plain.theme = "sketch"
-        #expect(VisualHero.prompt(for: plain).contains("watercolour"))
+        #expect(VisualHero.prompt(for: plain).contains("pencil"))
         let brief = VisualHero.enrichment(for: plain)
         #expect(brief.prompt.contains("One engine") && brief.prompt.contains("Faster") && brief.instructions.contains("60 words"))
         let cleaned = try #require(VisualHero.enriched("```\n“A lone lighthouse of stacked gears on a calm sea at dawn, warm light on brass.”\n\nSecond paragraph.", for: plain))
-        #expect(cleaned.hasPrefix("A lone lighthouse") && !cleaned.contains("Second") && cleaned.contains("watercolour") && cleaned.contains("No text"))
+        #expect(cleaned.hasPrefix("A lone lighthouse") && !cleaned.contains("Second") && cleaned.contains("pencil") && cleaned.contains("No text"))
         #expect(VisualHero.enriched("ok", for: plain) == nil)
         #expect(VisualHero.refinePrompt(for: plain).contains("Keep the composition"))
 
@@ -399,5 +400,62 @@ struct VisualSceneTests {
         #expect(VisualTheme.sketch.matched(to: ["#zz"]) == VisualTheme.sketch && VisualTheme.sketch.matched(to: nil) == VisualTheme.sketch)
         var one = plain; one.palette = ["#ff0000"]
         #expect(one.dressing == VisualTheme.sketch)
+    }
+
+    @Test("the hand-drawn themes waver every outline and line, paint the page behind every form, and still fit")
+    func styles() throws {
+        let steps = (1...6).map { #"{"title": "Step \#($0)", "detail": "What happens in step \#($0), in one sentence.", "children": ["If it fails, back to step 1", "Else carry on"]}"# }
+        let s = try spec(#"{"title": "How it works", "lead": "Six steps from a raw file to an answer, with the loop that catches a bad read.", "items": [\#(steps.joined(separator: ","))]}"#, .flowchart)
+        #expect(s.lead.hasPrefix("Six steps") && s.items[0].children.count == 2)
+        for theme in [VisualTheme.whiteboard, .sketch] {
+            let scene = VisualLayout.scene(for: s.dressed(in: theme))
+            // Cards keep their frames (the lint sees the same picture) and no card carries a renderer outline.
+            #expect(scene.nodes.contains { if case .card(_, _, let stroke, _, _) = $0 { stroke == nil } else { false } })
+            #expect(!scene.nodes.contains { if case .card(_, _, let stroke, _, _) = $0 { stroke != nil } else { false } })
+            // Every card has a wavering outline: a stroke of many short segments.
+            let outlines = scene.nodes.filter { if case .stroke(let segs, _, _, _) = $0 { segs.count > 20 } else { false } }
+            #expect(outlines.count >= 6, "\(theme.id): \(outlines.count)")
+            #expect(VisualLint.check(scene).filter { $0.kind != .tiny }.isEmpty, "\(theme.id): \(VisualLint.check(scene))")
+            #expect(VisualLayout.scene(for: s.dressed(in: theme)) == scene, "the waver is deterministic")
+            #expect(texts(scene).contains { $0.lines.first?.hasPrefix("Six steps") == true }, "the lead line is drawn")
+            #expect(texts(scene).contains { $0.lines.first?.hasPrefix("– If it fails") == true }, "sub-steps are drawn")
+        }
+        // The Clean picture has no waver and no ground.
+        let clean = VisualLayout.scene(for: s)
+        #expect(!clean.nodes.contains { if case .stroke(let segs, _, _, _) = $0 { segs.count > 20 } else { false } })
+        #expect(!clean.nodes.contains { $0 == .ground })
+        // A painted theme puts the ground first when the item has a picture, and never otherwise.
+        for theme in VisualTheme.painted {
+            var painted = s.dressed(in: theme); painted.hero = "x.png"
+            let scene = VisualLayout.scene(for: painted)
+            #expect(scene.nodes.first == .ground, Comment(rawValue: theme.id))
+            #expect(!VisualLayout.scene(for: s.dressed(in: theme)).nodes.contains { $0 == .ground })
+            #expect(VisualLint.check(scene).filter { $0.kind != .tiny }.isEmpty, "\(theme.id): \(VisualLint.check(scene))")
+            let svg = VisualSVG.render(scene, theme: theme, hero: Data([0x89, 0x50, 0x4e, 0x47]))
+            #expect(svg.contains("preserveAspectRatio='xMidYMid slice'/>") && svg.contains("fill-opacity"), Comment(rawValue: theme.id))
+            #expect(!VisualSVG.render(scene, theme: theme).contains("<image"), "no file on this device: the background stands")
+            #expect(VisualHero.wants(painted) && VisualHero.wants(s.dressed(in: theme)), "every form is painted in \(theme.id)")
+        }
+        #expect(!VisualHero.wants(s) && VisualHero.wants(s.drawn(as: .infographic)))
+        // The whiteboard is painted from the theme's own sentence, not the subject; the others paint the subject.
+        let board = s.dressed(in: .whiteboard), photo = s.dressed(in: .photo), pencil = s.dressed(in: .sketch)
+        #expect(!VisualHero.wantsScene(board) && VisualHero.wantsScene(photo) && VisualHero.wantsScene(pencil) && VisualHero.wantsScene(s))
+        #expect(VisualHero.prompt(for: board).contains("whiteboard") && !VisualHero.prompt(for: board).contains("How it works"))
+        #expect(VisualHero.prompt(for: photo).contains("A wide picture of How it works") && VisualHero.prompt(for: photo).contains("photograph"))
+        #expect(VisualHero.prompt(for: pencil).contains("pencil") && VisualHero.prompt(for: pencil).contains("uncluttered"))
+        #expect(VisualHero.refinePrompt(for: photo).contains("photograph") && VisualHero.refinePrompt(for: pencil).contains("drawing") && VisualHero.refinePrompt(for: s).contains("gradients"))
+        #expect(VisualHero.enrichment(for: photo).instructions.contains("photographer") && VisualHero.enrichment(for: photo).prompt.contains("full-page"))
+        // The infographic's band on a painted page is a title card in the theme's ink, not a scrim.
+        var info = try spec(#"{"title": "By the numbers", "lead": "Three figures.", "stats": [{"value": "17", "label": "forms"}, {"value": "6", "label": "themes"}], "points": []}"#, .infographic).dressed(in: .photo)
+        info.hero = "x.png"
+        let infoScene = VisualLayout.scene(for: info)
+        #expect(!infoScene.nodes.contains { if case .card(_, let fill, _, _, _) = $0 { fill == .scrim } else { false } })
+        #expect(texts(infoScene).contains { $0.lines == ["Three figures."] && $0.style.role == .quiet })
+        // The marker and hand faces measure and draw by name; the system designs have none.
+        #expect(VisualText.namedFace(VisualTextStyle(size: 20, weight: .bold)) == nil)
+        var marker = VisualTextStyle(size: 20, weight: .bold); marker.design = .marker
+        var hand = VisualTextStyle(size: 20); hand.design = .hand
+        #expect(VisualText.namedFace(marker) == "MarkerFelt-Wide" && VisualText.namedFace(hand) == "Noteworthy-Light")
+        #expect(VisualText.wrap("Words on a whiteboard, written with a marker", style: marker, width: 200).lines.count >= 2)
     }
 }

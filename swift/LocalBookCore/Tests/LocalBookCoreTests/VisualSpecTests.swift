@@ -67,8 +67,15 @@ struct VisualSpecTests {
                 let r = VisualSpec.request(layout, about: "the notebook", detail: detail)
                 #expect(r.contains("JSON object"))
                 #expect(r.contains("\"title\""))
+                // Standard and deep pictures ask for a lead line; the overview keeps the model's reply short.
+                #expect(r.contains("\"lead\"") == (detail != .overview), "\(layout.rawValue) \(detail.rawValue)")
             }
         }
+        #expect(VisualSpec.request(.flowchart, about: "x", detail: .deep).contains("\"children\"") && !VisualSpec.request(.flowchart, about: "x").contains("\"children\""))
+        // The lead is read under its usual names and cut to its first sentence; sub-steps come in as children.
+        let led = VisualSpec.parse(#"{"title": "t", "subtitle": "What the picture shows. And a second sentence.", "steps": [{"title": "One", "substeps": ["a", "b", "c", "d"]}]}"#, layout: .flowchart)
+        #expect(led?.lead == "What the picture shows." && led?.items.first?.children == ["a", "b", "c"])
+        #expect(VisualSpec.parse(#"{"title": "t", "steps": [{"title": "One"}]}"#, layout: .flowchart)?.lead == "")
     }
 
     @Test("a slide renders at 2K in 16:9")

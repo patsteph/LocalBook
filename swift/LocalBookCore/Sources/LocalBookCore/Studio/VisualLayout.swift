@@ -15,6 +15,7 @@ public enum VisualLayout {
             last = b.scene
             if b.fits { break }
         }
+        if spec.dressing.handDrawn { last = VisualHand.redraw(last, theme: spec.dressing) }
         return last
     }
 
@@ -55,13 +56,25 @@ struct Builder {
         scene.scale = s
     }
 
+    /// The lead line's type: quiet, a step under the heading size.
+    var leadStyle: VisualTextStyle { .init(size: 22 * s, role: .quiet) }
+
     mutating func build() {
         var y = pad
+        // A theme that paints the whole page puts the picture first, under its veil, when the item has one.
+        if theme.ground.isPainted, spec.hero != nil { scene.add(.ground) }
         // The mind map centres its title; an infographic with a backdrop writes it on the picture.
-        if spec.layout != .mindmap, !spec.title.isEmpty, !(spec.layout == .infographic && spec.hero != nil) {
-            y += place(spec.title, titleStyle, x: pad, y: y, width: W - 2 * pad) + 30 * s
+        let banner = spec.layout == .infographic && spec.hero != nil
+        if spec.layout != .mindmap, !spec.title.isEmpty, !banner {
+            y += place(spec.title, titleStyle, x: pad, y: y, width: W - 2 * pad)
+            // The lead, one sentence in quiet type, right under the title; forms with a hero band carry it in the band.
+            if !spec.lead.isEmpty, spec.layout != .valueProposition {
+                y += 10 * s
+                y += place(spec.lead, leadStyle, x: pad, y: y, width: W - 2 * pad, maxLines: 2)
+            }
+            y += 30 * s
         }
-        if spec.layout == .infographic, spec.hero != nil {
+        if banner {
             y = heroBand(top: y, height: 190 * s, titleSize: 44 * s) + 28 * s
         }
         let bottom: CGFloat
@@ -141,6 +154,9 @@ struct Builder {
 
     // MARK: flowchart — numbered cards left to right, rows snaking down
 
+    /// Sub-steps inside a flowchart card: small, in the step's own colour.
+    var subStyle: VisualTextStyle { .init(size: 17 * s, weight: .semibold, role: .ink) }
+
     mutating func flowchart(top: CGFloat) -> CGFloat {
         let rows = VisualLayout.rows(spec.items.count, maxPerRow: 4)
         let per = rows.first?.count ?? 1
@@ -151,14 +167,17 @@ struct Builder {
         var previous: CGPoint?                       // the bottom centre of the last card of the row above
         for row in rows {
             // Measure every card in the row first so they share one height.
-            var cards: [(i: Int, title: VisualTextBlock?, detail: VisualTextBlock?, height: CGFloat)] = []
+            var cards: [(i: Int, title: VisualTextBlock?, detail: VisualTextBlock?, subs: [VisualTextBlock], height: CGFloat)] = []
             for i in row {
                 let textX = inner + badge * 2 + 12 * s
                 let t = block(spec.items[i].title, headingStyle, x: 0, y: 0, width: cardW - textX - inner)
                 let th = max(badge * 2, t?.frame.height ?? 0)
                 let d = block(spec.items[i].detail, bodyStyle, x: 0, y: 0, width: cardW - 2 * inner)
                 let dh = d.map { $0.frame.height + 10 * s } ?? 0
-                cards.append((i, t, d, inner + th + dh + inner))
+                // Sub-steps (a deep flowchart's branches and loops), each a short line with a dash, under the detail.
+                let subs = spec.items[i].children.compactMap { block("– " + $0, subStyle, x: 0, y: 0, width: cardW - 2 * inner, maxLines: 2) }
+                let sh = subs.reduce(0) { $0 + $1.frame.height + 4 * s }
+                cards.append((i, t, d, subs, inner + th + dh + sh + inner))
             }
             let h = cards.map(\.height).max() ?? 0
             var x = pad
@@ -173,7 +192,8 @@ struct Builder {
                 var ty = y + inner
                 if var t = c.title { t.frame.origin = CGPoint(x: textX, y: ty + max(0, (badge * 2 - t.frame.height) / 2)); scene.add(.text(t)) }
                 ty += max(badge * 2, c.title?.frame.height ?? 0) + 10 * s
-                if var d = c.detail { d.frame.origin = CGPoint(x: x + inner, y: ty); scene.add(.text(d)) }
+                if var d = c.detail { d.frame.origin = CGPoint(x: x + inner, y: ty); scene.add(.text(d)); ty += d.frame.height + 10 * s }
+                for var sub in c.subs { sub.frame.origin = CGPoint(x: x + inner, y: ty); scene.add(.text(sub)); ty += sub.frame.height + 4 * s }
                 if n > 0 { arrow(from: CGPoint(x: x - arrowGap + 8 * s, y: centre.y), to: CGPoint(x: x - 8 * s, y: centre.y)) }
                 if n == 0, let p = previous { elbow(from: p, to: CGPoint(x: x + cardW / 2, y: y - 6 * s), via: y - rowGap / 2) }
                 if n == cards.count - 1 { previous = CGPoint(x: x + cardW / 2, y: y + h + 6 * s) }

@@ -259,14 +259,18 @@ public final class StudioEngine {
             // The backdrop, for the forms that carry one, when this device has an image model ready. Painted last, so a
             // refill never wastes a picture; a failure leaves the band, never the item.
             let id = UUID().uuidString
-            if VisualHero.wants(spec.layout), let imagery = Self.imagery, imagery.state.isReady {
-                // The answer model writes the art direction first: one concrete scene beats a title as a prompt.
-                status = "Briefing the illustrator…"
-                let brief = VisualHero.enrichment(for: spec)
-                let written = await run(brief.prompt, instructions: brief.instructions, tokens: brief.tokens)
-                let prompt = written.flatMap { VisualHero.enriched($0, for: spec) } ?? VisualHero.prompt(for: spec)
-                SoakTrace.log("studio visual: art direction \(written == nil || prompt == VisualHero.prompt(for: spec) ? "from the template" : "by the model"): “\(prompt.prefix(160))”")
-                status = "Painting the backdrop…"
+            if VisualHero.wants(spec), let imagery = Self.imagery, imagery.state.isReady {
+                // The answer model writes the art direction first: one concrete scene beats a title as a prompt. A
+                // whiteboard is not about the subject, so it is painted from the theme's own sentence.
+                var prompt = VisualHero.prompt(for: spec)
+                if VisualHero.wantsScene(spec) {
+                    status = "Briefing the illustrator…"
+                    let brief = VisualHero.enrichment(for: spec)
+                    let written = await run(brief.prompt, instructions: brief.instructions, tokens: brief.tokens)
+                    if let written, let p = VisualHero.enriched(written, for: spec) { prompt = p }
+                    SoakTrace.log("studio visual: art direction \(prompt == VisualHero.prompt(for: spec) ? "from the template" : "by the model") for the \(spec.dressing.name) theme: “\(prompt.prefix(160))”")
+                }
+                status = spec.dressing.ground.isPainted ? "Painting the page…" : "Painting the backdrop…"
                 let start = Date()
                 do {
                     let seed = VisualHero.seed(for: spec)
@@ -280,7 +284,8 @@ public final class StudioEngine {
                     let name = VisualHero.fileName(forItem: id)
                     let bytes = try VisualHero.save(picture, as: name)
                     spec.hero = name
-                    spec.palette = VisualHero.palette(from: picture)
+                    // The theme's accents take the picture's colours where that reads as one piece (not a whiteboard's markers).
+                    spec.palette = spec.dressing.matchesPalette ? VisualHero.palette(from: picture) : nil
                     if spec.palette?.count ?? 0 < 2 { spec.palette = nil }
                     SoakTrace.log("studio visual: backdrop by \(imagery.name) in \(String(format: "%.1f", Date().timeIntervalSince(start))) s (\(bytes / 1024) KB), palette \(spec.palette ?? [])")
                 } catch {

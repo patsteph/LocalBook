@@ -9,7 +9,24 @@ import AppKit
 /// Measures and wraps words with the font the picture is drawn in, so a card is as tall as its words and a line
 /// never runs past its box. Core Text on both platforms; no view is needed, so the layout runs anywhere.
 public enum VisualText {
+    /// The named face a hand-drawn theme measures and draws with: Marker Felt for the whiteboard, Noteworthy for the
+    /// sketch, each in a heavier cut for headings. Both ship with macOS and iOS. nil for the system designs.
+    static func namedFace(_ style: VisualTextStyle) -> String? {
+        guard !style.rounded else { return nil }
+        let heavy = style.weight != .regular
+        switch style.design {
+        case .marker: return heavy ? "MarkerFelt-Wide" : "MarkerFelt-Thin"
+        case .hand: return heavy ? "Noteworthy-Bold" : "Noteworthy-Light"
+        default: return nil
+        }
+    }
+
     static func font(_ style: VisualTextStyle) -> CTFont {
+        if let name = namedFace(style) {
+            let f = CTFontCreateWithName(name as CFString, style.size, nil)
+            // A Mac without the face gets a stand-in with the same name; the renderers then fall back the same way.
+            return f
+        }
         #if canImport(UIKit)
         let weight: UIFont.Weight = switch style.weight { case .regular: .regular; case .semibold: .semibold; case .bold: .bold; case .heavy: .heavy }
         let base = UIFont.systemFont(ofSize: style.size, weight: weight)

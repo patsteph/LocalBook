@@ -27,6 +27,12 @@ public enum VisualSVG {
                 } else {
                     out.append("<rect x='\(f(r.minX))' y='\(f(r.minY))' width='\(f(r.width))' height='\(f(r.height))' rx='\(f(radius))' fill='\(c(.accent(4)))'/>")
                 }
+            case .ground:
+                if let hero {
+                    out.append("<image href='data:image/png;base64,\(hero.base64EncodedString())' x='0' y='0' width='\(f(w))' height='\(f(h))' preserveAspectRatio='xMidYMid slice'/>")
+                    let v = theme.color(.veil, dark: dark)
+                    if v.a > 0 { out.append("<rect width='\(f(w))' height='\(f(h))' fill='\(v.hex)' fill-opacity='\(f(CGFloat(v.a)))'/>") }
+                }
             case .card(let r, let fill, let stroke, let radius, _):
                 var s = "<rect x='\(f(r.minX))' y='\(f(r.minY))' width='\(f(r.width))' height='\(f(r.height))' rx='\(f(radius))' fill='\(c(fill))'\(alpha(fill))"
                 if let stroke { s += " stroke='\(c(stroke))' stroke-width='\(f(2 * theme.strokeScale))'" }

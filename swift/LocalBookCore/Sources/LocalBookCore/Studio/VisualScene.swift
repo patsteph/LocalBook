@@ -36,6 +36,9 @@ public enum VisualRole: Sendable, Hashable {
     /// Over a painted backdrop: a dark veil so white words read on any picture, and the white itself. The same in
     /// every theme and appearance, because the picture under them is not the theme's.
     case scrim, onImage
+    /// Over a full-page painted ground: the theme's veil, so the picture fades behind the words (Photo darkens it,
+    /// Sketch pulls it towards the paper). Clear in themes without a ground.
+    case veil
     /// The nth accent (wraps round the theme's palette) and its pale tint.
     case accent(Int), tint(Int)
 }
@@ -91,6 +94,9 @@ public enum VisualNode: Sendable, Equatable {
     case symbol(VisualIcon, CGRect, role: VisualRole)
     /// The item's painted backdrop, filling the box (cropped, corners rounded); a tinted band when the item has none.
     case image(CGRect, radius: CGFloat)
+    /// The item's painted backdrop behind the whole picture (Whiteboard, Sketch, Photo), under the theme's veil; the
+    /// first node when it is there. Nothing is drawn for it when the item has no picture on this device.
+    case ground
 }
 
 /// The tokens a picture is dressed with: colours by role for light and dark, a type face, radii, strokes and the
@@ -126,8 +132,20 @@ public struct VisualTheme: Sendable, Equatable, Identifiable {
         /// How strong an accent's tint is on this background.
         public var tintAlpha: Double
     }
-    /// The type face: the system face, a serif (Editorial) or the rounded face (Sketch).
-    public enum Design: Sendable, Equatable { case system, serif, rounded }
+    /// The type face: the system face, a serif (Editorial), the rounded face, a felt marker (Whiteboard: Marker Felt)
+    /// or handwriting (Sketch: Noteworthy). The last two are faces every Mac and iPhone ships with.
+    public enum Design: Sendable, Equatable { case system, serif, rounded, marker, hand }
+
+    /// What stands behind the picture: nothing (the hero forms carry a band), or a painting of the subject or of a
+    /// surface behind every form. Only the Mac paints; where the picture is missing the theme draws without it.
+    public enum Ground: Sendable, Equatable {
+        case none
+        /// A painting of the subject in the theme's medium (Sketch, Photo): the answer model writes the scene.
+        case scene
+        /// A painting of a surface that is not about the subject (Whiteboard: an empty board); no scene is written.
+        case surface
+        public var isPainted: Bool { self != .none }
+    }
 
     public var id: String
     public var name: String
@@ -150,6 +168,16 @@ public struct VisualTheme: Sendable, Equatable, Identifiable {
     public var svgFontFamily = "-apple-system, 'SF Pro Text', 'Helvetica Neue', Helvetica, Arial, sans-serif"
     /// The SF Symbol for each meaning; anything missing falls back to `VisualTheme.defaultIcons`.
     public var icons: [VisualIcon: String] = [:]
+    /// What the image model paints behind the picture, if anything.
+    public var ground: Ground = .none
+    /// The colour laid over a painted ground so the words read; nil leaves the picture as painted.
+    public var veil: RGB? = nil
+    /// Card outlines and straight lines drawn with a hand's small waver (Whiteboard, Sketch), in every renderer.
+    public var handDrawn = false
+    /// The theme's first accents take the colours of the painted picture (Photo); a whiteboard's markers keep theirs.
+    public var matchesPalette = true
+    /// The medium the image model is asked for: one sentence that every prompt for this theme carries.
+    public var art = "Modern flat vector illustration: soft gradients, rounded geometric shapes, a muted palette with one or two accent colours, light and airy."
 
     public static let defaultIcons: [VisualIcon: String] = [.point: "sparkle", .benefit: "star.fill", .pro: "checkmark.circle.fill", .con: "xmark.circle.fill", .before: "circle.fill", .after: "circle.fill"]
     public func symbol(for icon: VisualIcon) -> String { icons[icon] ?? Self.defaultIcons[icon] ?? "circle.fill" }
@@ -165,6 +193,7 @@ public struct VisualTheme: Sendable, Equatable, Identifiable {
         case .onAccent: return set.onAccent
         case .scrim: return RGB(0x000000, alpha: 0.45)
         case .onImage: return RGB(0xffffff)
+        case .veil: return veil ?? RGB(0x000000, alpha: 0)
         case .accent(let i): return set.accents[((i % set.accents.count) + set.accents.count) % set.accents.count]
         case .tint(let i):
             var c = set.accents[((i % set.accents.count) + set.accents.count) % set.accents.count]
@@ -213,8 +242,11 @@ public struct VisualTheme: Sendable, Equatable, Identifiable {
         return out
     }
 
-    /// Every theme, in picker order; Clean is the house default until Patrick names another.
-    public static let all: [VisualTheme] = [.clean, .editorial, .deck, .sketch]
+    /// Every theme, in picker order; Clean is the house default until Patrick names another. The last three paint
+    /// the whole page (on a Mac with an image model) and draw by hand.
+    public static let all: [VisualTheme] = [.clean, .editorial, .deck, .sketch, .whiteboard, .photo]
+    /// The themes whose ground the image model paints.
+    public static var painted: [VisualTheme] { all.filter { $0.ground.isPainted } }
     /// The theme with this id, or Clean for nil and for ids from a later version.
     public static func named(_ id: String?) -> VisualTheme { all.first { $0.id == id } ?? .clean }
 
@@ -244,7 +276,8 @@ public struct VisualTheme: Sendable, Equatable, Identifiable {
                   tintAlpha: 0.22),
         design: .serif, radiusScale: 0.25, strokeScale: 0.8,
         svgFontFamily: "'New York', Georgia, 'Times New Roman', serif",
-        icons: [.point: "diamond.fill", .benefit: "seal.fill", .pro: "plus.circle.fill", .con: "minus.circle.fill"]
+        icons: [.point: "diamond.fill", .benefit: "seal.fill", .pro: "plus.circle.fill", .con: "minus.circle.fill"],
+        art: "Flat editorial illustration in the manner of a quality magazine: limited muted palette, bold simple shapes, subtle paper grain, confident negative space."
     )
 
     /// Dark in both appearances, heavy type, vivid accents and big numbers: a slide for a room.
@@ -259,22 +292,61 @@ public struct VisualTheme: Sendable, Equatable, Identifiable {
                   accents: [RGB(0xffb020), RGB(0x3ddc97), RGB(0x4da3ff), RGB(0xff5c8a), RGB(0xb388ff), RGB(0x2ee6d6)],
                   tintAlpha: 0.24),
         heavyHeadings: true, radiusScale: 0.8, strokeScale: 1.1, shadows: true,
-        icons: [.point: "bolt.fill", .benefit: "star.fill"]
+        icons: [.point: "bolt.fill", .benefit: "star.fill"],
+        art: "Clean isometric illustration on a deep dark background: glowing accent colours, soft volumetric light, crisp geometric forms, a sense of depth."
     )
 
-    /// Rounded type, warm paper, outlined cards and thicker lines: drawn on a whiteboard.
-    public static let sketch = VisualTheme(
-        id: "sketch", name: "Sketch", tagline: "Warm, rounded, drawn by hand",
-        light: Palette(ink: RGB(0x2b2118), quiet: RGB(0x6d5f55), surface: RGB(0xfff7e8), rule: RGB(0xd9c7ae), background: RGB(0xfffbf3),
-                   onAccent: RGB(0x2b2118),
-                   accents: [RGB(0xe76f51), RGB(0x2a9d8f), RGB(0xe9c46a), RGB(0x8ab17d), RGB(0x7b61ff), RGB(0xf4a261)],
-                   tintAlpha: 0.16),
-        dark: Palette(ink: RGB(0xf6ead8), quiet: RGB(0xbfae99), surface: RGB(0x2d2721), rule: RGB(0x56493d), background: RGB(0x1e1a16),
-                  onAccent: RGB(0x1e1a16),
-                  accents: [RGB(0xf08a6e), RGB(0x4db8aa), RGB(0xeccb7a), RGB(0x9fc48f), RGB(0x9d8bff), RGB(0xf7b377)],
-                  tintAlpha: 0.26),
-        design: .rounded, radiusScale: 1.3, strokeScale: 1.4, outlinedCards: true,
-        svgFontFamily: "'SF Pro Rounded', -apple-system, 'Helvetica Neue', Helvetica, Arial, sans-serif",
-        icons: [.point: "pencil.and.scribble", .benefit: "hand.thumbsup.fill", .pro: "hand.thumbsup", .con: "hand.thumbsdown"]
-    )
+    /// A pencil drawing: handwriting, warm paper, outlines with a hand's waver, and on a Mac with an image model a
+    /// graphite sketch of the subject behind the whole page, faded towards the paper. Paper is paper in both
+    /// appearances.
+    public static let sketch: VisualTheme = {
+        let paper = Palette(ink: RGB(0x2b2118), quiet: RGB(0x6d5f55), surface: RGB(0xfff8ec, alpha: 0.88), rule: RGB(0x8c7b6b), background: RGB(0xfaf3e4),
+                            onAccent: RGB(0xffffff),
+                            accents: [RGB(0xc0392b), RGB(0x1f6f8b), RGB(0xb7791f), RGB(0x4f7a3a), RGB(0x6d4c9f), RGB(0xc2622d)],
+                            tintAlpha: 0.18)
+        return VisualTheme(
+            id: "sketch", name: "Sketch", tagline: "Pencil on paper, drawn by hand",
+            light: paper, dark: paper,
+            design: .hand, radiusScale: 0.9, strokeScale: 1.2,
+            svgFontFamily: "Noteworthy, 'Bradley Hand', 'Segoe Print', 'Comic Sans MS', cursive",
+            icons: [.point: "pencil.and.scribble", .benefit: "hand.thumbsup.fill", .pro: "hand.thumbsup", .con: "hand.thumbsdown"],
+            ground: .scene, veil: RGB(0xfaf3e4, alpha: 0.58), handDrawn: true, matchesPalette: false,
+            art: "A graphite pencil sketch on warm cream drawing paper: confident loose linework, cross-hatching for shade, faint construction lines, a little smudging, the paper's grain showing, no colour, soft and uncluttered."
+        )
+    }()
+
+    /// A whiteboard: marker type, marker colours, boxes and arrows with a hand's waver, and on a Mac with an image
+    /// model a photograph of an empty board behind the whole page. The board is white in both appearances.
+    public static let whiteboard: VisualTheme = {
+        let board = Palette(ink: RGB(0x1b2430), quiet: RGB(0x4b5563), surface: RGB(0xffffff, alpha: 0.92), rule: RGB(0x6b7480), background: RGB(0xf7f8f9),
+                            onAccent: RGB(0xffffff),
+                            accents: [RGB(0x1f5fbf), RGB(0xd23f31), RGB(0x2e8b57), RGB(0xd96f12), RGB(0x6f42c1), RGB(0x138496)],
+                            tintAlpha: 0.14)
+        return VisualTheme(
+            id: "whiteboard", name: "Whiteboard", tagline: "Markers on a whiteboard",
+            light: board, dark: board,
+            design: .marker, radiusScale: 0.6, strokeScale: 1.5,
+            svgFontFamily: "'Marker Felt', 'Segoe Print', 'Comic Sans MS', sans-serif",
+            icons: [.point: "circle.fill", .benefit: "star.fill", .pro: "checkmark", .con: "xmark"],
+            ground: .surface, veil: RGB(0xffffff, alpha: 0.22), handDrawn: true, matchesPalette: false,
+            art: "A photograph of a large clean whiteboard filling the whole frame, seen straight on: bright even office light, faint ghosting of old marker, soft reflections, a thin aluminium frame and a marker tray along the bottom edge, one or two small coloured sticky notes near a corner. The board itself empty and white."
+        )
+    }()
+
+    /// A photograph of the subject behind the whole page under a dark veil, frosted dark cards and white type: a
+    /// magazine opener. Dark in both appearances, as Deck is.
+    public static let photo: VisualTheme = {
+        let night = Palette(ink: RGB(0xf7f7f8), quiet: RGB(0xc9c9d1), surface: RGB(0x101216, alpha: 0.74), rule: RGB(0x8a8a96), background: RGB(0x15151b),
+                            onAccent: RGB(0x15151b),
+                            accents: [RGB(0xffb020), RGB(0x3ddc97), RGB(0x4da3ff), RGB(0xff5c8a), RGB(0xb388ff), RGB(0x2ee6d6)],
+                            tintAlpha: 0.30)
+        return VisualTheme(
+            id: "photo", name: "Photo", tagline: "A photograph behind white type",
+            light: night, dark: night,
+            heavyHeadings: true, radiusScale: 0.8, strokeScale: 1.1,
+            icons: [.point: "circle.fill", .benefit: "star.fill"],
+            ground: .scene, veil: RGB(0x000000, alpha: 0.46),
+            art: "A photograph: natural light, a 35 mm lens, shallow depth of field, rich true colours, a cinematic composition with one clear subject and calm, softly blurred surroundings, high detail."
+        )
+    }()
 }

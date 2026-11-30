@@ -2,40 +2,51 @@ import CoreGraphics
 import Foundation
 import ImageIO
 
-/// The painted backdrop some forms carry behind their title: a wide picture made by an image model from the
-/// spec's words, saved beside the item and drawn under vector text (words never go through the image model).
-/// Which forms want one, what the model is told, and where the file lives are all here; whether a picture can
-/// be made at all is the app's business (`StudioEngine.imagery`), and a form without one draws a tinted band.
+/// The painted picture behind a visual: a wide picture made by an image model from the spec's words, saved beside
+/// the item and drawn under vector text (words never go through the image model). In Clean, Editorial and Deck it
+/// is a band behind the title of the two hero forms; in Sketch and Photo it is a painting of the subject behind the
+/// whole page, and in Whiteboard a photograph of an empty board. Which pictures want one, what the model is told,
+/// and where the file lives are all here; whether a picture can be made at all is the app's business
+/// (`StudioEngine.imagery`), and a picture without one draws its band or its plain background.
 public enum VisualHero {
     /// The picture's size in pixels: 16:9, multiples of 16 as diffusion models want.
     public static let width = 1024
     public static let height = 576
 
-    /// The forms that carry a backdrop. Others never ask for one.
+    /// Whether this picture carries a painting: every form in a theme that paints the page; the two hero forms elsewhere.
+    public static func wants(_ spec: VisualSpec) -> Bool {
+        spec.dressing.ground.isPainted || wants(spec.layout)
+    }
+    /// The forms that carry a band in the themes that do not paint the page.
     public static func wants(_ layout: VisualSpec.Layout) -> Bool { layout == .valueProposition || layout == .infographic }
+
+    /// Whether the answer model should write a scene first: not for a ground that is a surface (the whiteboard), whose
+    /// prompt is the theme's own and has nothing to do with the subject.
+    public static func wantsScene(_ spec: VisualSpec) -> Bool { spec.dressing.ground != .surface }
 
     /// The clause every prompt ends with: words never go through the image model (it misspells), the vector text
     /// carries them, and the title sits on the upper part of the picture under a dark veil.
     public static let noWords = "No text, no letters, no words, no numbers, no logos, no watermark. Calm composition with quiet open space across the upper third."
+    /// For a painting behind the whole page: the cards go everywhere, so the picture must be calm everywhere.
+    public static let noWordsAnywhere = "No text, no letters, no words, no numbers, no logos, no watermark. Calm, uncluttered, with soft even areas across the frame where a diagram can be laid over it."
 
-    /// The art direction of each theme: what kind of painting sits behind its cards.
-    public static func direction(forTheme id: String?) -> String {
-        switch id {
-        case "editorial": "Flat editorial illustration in the manner of a quality magazine: limited muted palette, bold simple shapes, subtle paper grain, confident negative space."
-        case "deck": "Clean isometric illustration on a deep dark background: glowing accent colours, soft volumetric light, crisp geometric forms, a sense of depth."
-        case "sketch": "Loose ink drawing with watercolour washes on cream paper: expressive hand-drawn lines, soft colour bleeds, airy and warm."
-        default: "Modern flat vector illustration: soft gradients, rounded geometric shapes, a muted palette with one or two accent colours, light and airy."
-        }
-    }
+    /// The theme's medium: what kind of painting sits behind its cards (`VisualTheme.art`).
+    public static func direction(forTheme id: String?) -> String { VisualTheme.named(id).art }
+
+    /// The clause for this picture's theme.
+    static func closing(for spec: VisualSpec) -> String { spec.dressing.ground.isPainted ? noWordsAnywhere : noWords }
 
     /// What the image model is asked for when the answer model writes no art direction: the title as a subject, the
-    /// first points as hints, in the theme's style, with no words of its own.
+    /// first points as hints, in the theme's style, with no words of its own. A surface ground (the whiteboard) is
+    /// the theme's sentence alone: the board is not about the subject.
     public static func prompt(for spec: VisualSpec) -> String {
+        if spec.dressing.ground == .surface { return direction(forTheme: spec.theme) + " " + noWordsAnywhere }
         let subject = spec.title.trimmingCharacters(in: .whitespacesAndNewlines)
         let hints = spec.items.prefix(3).map(\.title).filter { !$0.isEmpty }.joined(separator: ", ")
-        var p = "A wide illustration about \(subject.isEmpty ? "the subject" : subject)."
+        let what = spec.dressing.ground == .scene ? "A wide picture of" : "A wide illustration about"
+        var p = "\(what) \(subject.isEmpty ? "the subject" : subject)."
         if !hints.isEmpty { p += " It touches on \(hints)." }
-        p += " " + direction(forTheme: spec.theme) + " " + noWords
+        p += " " + direction(forTheme: spec.theme) + " " + closing(for: spec)
         return p
     }
 
@@ -45,8 +56,9 @@ public enum VisualHero {
     public static func enrichment(for spec: VisualSpec) -> (instructions: String, prompt: String, tokens: Int) {
         let subject = spec.title.trimmingCharacters(in: .whitespacesAndNewlines)
         let points = (spec.items + spec.stats).prefix(5).map { $0.title + ($0.detail.isEmpty ? "" : ": " + $0.detail) }.joined(separator: "; ")
-        let instructions = "You are an art director briefing an illustrator. You describe one wordless picture in one paragraph of at most 60 words: the concrete scene or visual metaphor, its main objects, the composition, the light and the colours. Never mention text, letters, labels, charts or diagrams. Reply with the paragraph only."
-        let prompt = "A wide backdrop illustration for a one-page summary titled “\(subject.isEmpty ? "Overview" : subject)”. The page covers: \(points.isEmpty ? "the subject" : points). Style: \(direction(forTheme: spec.theme))"
+        let who = switch spec.dressing.id { case "photo": "a photographer"; case "sketch": "a sketch artist"; default: "an illustrator" }
+        let instructions = "You are an art director briefing \(who). You describe one wordless picture in one paragraph of at most 60 words: the concrete scene or visual metaphor, its main objects, the composition, the light and the colours. Never mention text, letters, labels, charts or diagrams. Reply with the paragraph only."
+        let prompt = "A wide \(spec.dressing.ground.isPainted ? "full-page picture behind" : "backdrop illustration for") a one-page summary titled “\(subject.isEmpty ? "Overview" : subject)”. The page covers: \(points.isEmpty ? "the subject" : points). Style: \(direction(forTheme: spec.theme))"
         return (instructions, prompt, 140)
     }
 
@@ -61,12 +73,18 @@ public enum VisualHero {
             let head = String(t.prefix(500))
             if let dot = head.lastIndex(where: { ".!".contains($0) }) { t = String(head[...dot]) } else { t = head }
         }
-        return t + " " + direction(forTheme: spec.theme) + " " + noWords
+        return t + " " + direction(forTheme: spec.theme) + " " + closing(for: spec)
     }
 
     /// The second pass: the same picture painted again from itself, for finer detail and cleaner shapes.
     public static func refinePrompt(for spec: VisualSpec) -> String {
-        "The same picture, redrawn with finer detail, cleaner shapes, richer lighting and smoother gradients. Keep the composition, the subject and the colours exactly. " + direction(forTheme: spec.theme) + " " + noWords
+        let finer = switch spec.dressing.ground {
+        case .scene where spec.dressing.id == "photo": "The same photograph, sharper and more detailed, with truer light and colour."
+        case .scene: "The same drawing, redrawn with finer, more confident lines and richer shading."
+        case .surface: "The same photograph, sharper, with truer light and a cleaner surface."
+        case .none: "The same picture, redrawn with finer detail, cleaner shapes, richer lighting and smoother gradients."
+        }
+        return finer + " Keep the composition, the subject and the colours exactly. " + direction(forTheme: spec.theme) + " " + closing(for: spec)
     }
 
     /// Up to three colours that carry the picture (the most common saturated, mid-light hues), as `#rrggbb`, for

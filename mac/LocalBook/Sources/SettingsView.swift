@@ -281,7 +281,7 @@ struct LibrarySettings: View {
         switch chosenImagery?.state ?? .absent {
         case .absent: "The weights (about \(imageModel == "klein" ? 6 : 10) GB) download after the answer model is ready."
         case .downloading(let p, let part): "Downloading, \(Int(p * 100)) % (\(part))."
-        case .ready: "Ready. Value propositions and infographics get a painted backdrop under their title; the first takes a minute or two while the model loads."
+        case .ready: "Ready. Value propositions and infographics get a painted backdrop under their title, and the Whiteboard, Sketch and Photo themes paint the whole page; the first takes a minute or two while the model loads."
         case .failed(let why): "The download failed (\(why))."
         }
     }

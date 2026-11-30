@@ -389,15 +389,24 @@ extension Builder {
     mutating func heroBand(top: CGFloat, height: CGFloat, titleSize: CGFloat) -> CGFloat {
         let r = CGRect(x: pad, y: top, width: W - 2 * pad, height: height)
         let painted = spec.hero != nil
-        if painted {
+        // On a page the theme paints whole, the band is a title card on the picture, in the theme's own ink.
+        let onGround = painted && theme.ground.isPainted
+        let role: VisualRole
+        if onGround {
+            scene.add(.card(r, fill: .surface, stroke: nil, radius: radius, hit: nil)); role = .ink
+        } else if painted {
             scene.add(.image(r, radius: radius))
-            scene.add(.card(r, fill: .scrim, stroke: nil, radius: radius, hit: nil))
+            scene.add(.card(r, fill: .scrim, stroke: nil, radius: radius, hit: nil)); role = .onImage
         } else {
-            scene.add(.card(r, fill: .accent(4), stroke: nil, radius: radius, hit: nil))
+            scene.add(.card(r, fill: .accent(4), stroke: nil, radius: radius, hit: nil)); role = .onAccent
         }
-        if let t = block(spec.title, VisualTextStyle(size: titleSize, weight: .bold, role: painted ? .onImage : .onAccent, align: .center), x: pad + 60 * s, y: 0, width: W - 2 * pad - 120 * s, maxLines: 2) {
-            var tt = t; tt.frame.origin.y = top + (height - t.frame.height) / 2; scene.add(.text(tt))
-        }
+        let title = block(spec.title, VisualTextStyle(size: titleSize, weight: .bold, role: role, align: .center), x: pad + 60 * s, y: 0, width: W - 2 * pad - 120 * s, maxLines: 2)
+        let leadStyle = VisualTextStyle(size: 21 * s, role: role == .ink ? .quiet : role, align: .center)
+        let lead = spec.lead.isEmpty ? nil : block(spec.lead, leadStyle, x: pad + 60 * s, y: 0, width: W - 2 * pad - 120 * s, maxLines: 2)
+        let total = (title?.frame.height ?? 0) + (lead.map { $0.frame.height + 10 * s } ?? 0)
+        var y = top + (height - total) / 2
+        if var tt = title { tt.frame.origin.y = y; scene.add(.text(tt)); y += tt.frame.height + 10 * s }
+        if var l = lead { l.frame.origin.y = y; scene.add(.text(l)) }
         return top + height
     }
 
