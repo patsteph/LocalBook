@@ -179,11 +179,8 @@ import Testing
 }
 
 @Suite struct EventLogAndResearchTests {
-    @Test func eventsPageByCursor() {
-        let saved = AppFolders.base
-        AppFolders.base = FileManager.default.temporaryDirectory.appending(path: "lb-events-\(UUID().uuidString)", directoryHint: .isDirectory)
-        defer { try? FileManager.default.removeItem(at: AppFolders.base); AppFolders.base = saved }
-        try? FileManager.default.createDirectory(at: AppFolders.base, withIntermediateDirectories: true)
+    @Test func eventsPageByCursor() { TestFolders.withTemporaryBase("lb-events") { eventsPageByCursorBody() } }
+    private func eventsPageByCursorBody() {
         let t0 = Date(timeIntervalSince1970: 1_764_000_000)
         for i in 0..<5 { EventLog.append(LBEvent(kind: "source_added", notebookId: "nb", title: "s\(i)", at: t0.addingTimeInterval(Double(i)))) }
         let first = EventLog.since(cursor: nil, limit: 2)

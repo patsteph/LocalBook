@@ -113,10 +113,8 @@ import Testing
         #expect(WritingAssistant.Task.allCases.count == 8 && WritingAssistant.Format.allCases.count == 8)
     }
 
-    @Test func storesRoundTrip() {
-        let saved = AppFolders.base
-        AppFolders.base = FileManager.default.temporaryDirectory.appending(path: "lb-insights-\(UUID().uuidString)", directoryHint: .isDirectory)
-        defer { try? FileManager.default.removeItem(at: AppFolders.base); AppFolders.base = saved }
+    @Test func storesRoundTrip() { TestFolders.withTemporaryBase("lb-insights") { storesRoundTripBody() } }
+    private func storesRoundTripBody() {
         let t = TimelineInsight(events: [.init(date: "2023", title: "A", description: "", importance: "high", sortKey: 2023)], timeSpan: "2023", context: "")
         let item = Insight(notebookId: "nb", kind: .timeline, title: "Timeline", body: Insight.encode(t))
         InsightStore.save(item)

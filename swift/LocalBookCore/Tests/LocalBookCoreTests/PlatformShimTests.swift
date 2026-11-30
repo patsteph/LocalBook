@@ -31,9 +31,9 @@ struct PlatformShimTests {
 
     @Test("folders hang off the base and keep the iPhone's names")
     func folders() throws {
-        let saved = AppFolders.base
-        defer { AppFolders.base = saved }
-        AppFolders.base = FileManager.default.temporaryDirectory.appending(path: "LocalBookCoreTests-\(UUID().uuidString)")
+        try TestFolders.withTemporaryBase("LocalBookCoreTests") { try foldersBody() }
+    }
+    private func foldersBody() throws {
         #expect(AppFolders.library.lastPathComponent == "Library")
         #expect(AppFolders.models.lastPathComponent == "LocalBookLab")
         #expect(AppFolders.library.path().hasPrefix(AppFolders.base.path()))
