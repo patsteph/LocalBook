@@ -42,21 +42,33 @@ struct Sidebar: View {
                         }
                     }
                 } else {
-                    ForEach(model.sections) { section in
-                        Section(isExpanded: sectionExpanded(section)) {
-                            ForEach(section.notebooks) { notebook in notebookRow(notebook) }
-                        } header: {
-                            Text(section.name).contextMenu { sectionMenu(section) }
+                    // Every notebook, with the desktop app's sections folded inside one Notebooks group that folds
+                    // too (Patrick, 2026-12-01). A section's fold is remembered as before.
+                    Section(isExpanded: groupExpanded("Notebooks")) {
+                        ForEach(model.sections) { section in
+                            DisclosureGroup(isExpanded: sectionExpanded(section)) {
+                                ForEach(section.notebooks) { notebook in notebookRow(notebook) }
+                            } label: {
+                                Text(section.name).font(.callout.weight(.medium)).foregroundStyle(.secondary)
+                                    .contextMenu { sectionMenu(section) }
+                            }
                         }
-                    }
+                    } header: { Text("Notebooks").contextMenu { Button("New Section…") { model.prompts.text = ""; model.prompts.newSection = true } } }
                 }
-                // The two agents that work across notebooks. Everything about one notebook is a view of it (the
-                // strip at the top of the content pane), as the design profile has it (flight 11, 2026-11-29).
+                // The agents: the two that work across notebooks, then the three that work on the notebook on screen.
+                // The strip above the content holds only what you read or make in a notebook; what runs for you lives
+                // here (Patrick, 2026-12-01).
                 Section(isExpanded: groupExpanded("Agents")) {
                     Label("Curator", systemImage: "wand.and.stars").tag(AppModel.Destination.curator)
                         .help(Shortcuts.showCurator.help("The Curator: briefs, patterns and digests across every notebook"))
                     Label("Correspondent", systemImage: "envelope").tag(AppModel.Destination.correspondent)
                         .help(Shortcuts.showCorrespondent.help("The Correspondent: your inboxes, routed into notebooks"))
+                    Label("Collector", systemImage: "binoculars").tag(AppModel.Destination.collector)
+                        .help(Shortcuts.showCollector.help("The Collector: feeds and sites gathered into the notebook on screen"))
+                    Label("People", systemImage: "person.2").tag(AppModel.Destination.people)
+                        .help(Shortcuts.showPeople.help("The People profiler for the notebook on screen"))
+                    Label("Meetings", systemImage: "waveform").tag(AppModel.Destination.meetings)
+                        .help(Shortcuts.showMeetings.help("Meeting recordings and notes for the notebook on screen"))
                 } header: { Text("Agents") }
             }
             .listStyle(.sidebar)

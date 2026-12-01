@@ -206,10 +206,7 @@ struct CollectorPane: View {
             Section("How it decides") {
                 Picker("Approval", selection: binding(\.approvalMode)) { ForEach(CollectorConfig.ApprovalMode.allCases, id: \.self) { m in Text(m.label).tag(m) } }
                 Picker("Collect", selection: binding(\.frequency)) { ForEach(CollectorConfig.Frequency.allCases, id: \.self) { f in Text(f.rawValue.capitalized).tag(f) } }
-                Stepper("At most \(state.config.maxItemsPerRun) items per run", value: binding(\.maxItemsPerRun), in: 1...50)
-                Stepper("Ignore items older than \(state.config.maxAgeDays) days", value: binding(\.maxAgeDays), in: 1...365)
-                Slider(value: binding(\.minRelevance), in: 0...1, step: 0.05) { Text("Relevance floor \(Int(state.config.minRelevance * 100)) %") }
-                Text("Relevance is how close an item's meaning is to the subject, intent and focus areas above, measured with the search model. Nothing leaves this Mac to decide it.").font(.caption).foregroundStyle(.secondary)
+                Text("Items are ranked by how close their meaning is to the subject, intent and focus areas above, measured with the search model; only the closest few from each run are kept, and stale items are skipped. Nothing leaves this Mac to decide it.").font(.caption).foregroundStyle(.secondary)
             }
         }
         .formStyle(.grouped)

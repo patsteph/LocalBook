@@ -60,9 +60,11 @@ final class AppModel {
         /// The view this destination names, when it is one of the notebook's views rather than a sidebar row.
         var notebookView: NotebookView? {
             switch self {
-            case .sources: .sources; case .studio: .studio; case .meetings: .meetings; case .notes: .notes; case .insights: .insights
-            case .canvas: .canvas; case .constellation: .constellation; case .collector: .collector; case .people: .people
-            case .notebook, .source, .curator, .correspondent: nil
+            case .sources: .sources; case .studio: .studio; case .notes: .notes; case .insights: .insights
+            case .canvas: .canvas; case .constellation: .constellation
+            // Meetings, the Collector and the People profiler are sidebar rows under Agents (Patrick, 2026-12-01), not
+            // views in the strip: they keep the notebook selected but are destinations of their own.
+            case .notebook, .source, .curator, .correspondent, .meetings, .collector, .people: nil
             }
         }
     }
@@ -84,8 +86,13 @@ final class AppModel {
             case .meetings: "waveform"; case .insights: "lightbulb"; case .canvas: "map"; case .constellation: "sparkle"; case .collector: "binoculars"; case .people: "person.2"
             }
         }
-        /// The six that sit in the strip; the rest are under More (and surface as a pill while chosen).
-        static let pinned: [NotebookView] = [.ask, .sources, .studio, .notes, .insights, .canvas]
+        /// The views in the strip, in order. Meetings, Collector and People are not views of the strip: they are
+        /// rows under Agents in the sidebar (`sidebarDestination`).
+        static let pinned: [NotebookView] = [.ask, .sources, .studio, .notes, .insights, .canvas, .constellation]
+        /// The sidebar row this view opens as, for the three that left the strip (2026-12-01).
+        var sidebarDestination: Destination? {
+            switch self { case .meetings: .meetings; case .collector: .collector; case .people: .people; default: nil }
+        }
         var shortcut: KeyShortcut? {
             switch self {
             case .ask: nil; case .sources: Shortcuts.showSources; case .studio: Shortcuts.showStudio; case .notes: nil; case .meetings: Shortcuts.showMeetings
@@ -121,6 +128,7 @@ final class AppModel {
 
     /// Show a view of the notebook on screen (the strip, the View menu, the shortcuts).
     func show(_ v: NotebookView) {
+        if let row = v.sidebarDestination { selection = row; return }
         view = v
         if case .notebook = selection { return }
         if let id = currentNotebookId { selection = .notebook(id) }
@@ -284,6 +292,14 @@ final class AppModel {
     /// The window title: the notebook, or the app when there is none yet.
     var title: String { selectedNotebook?.title ?? "LocalBook" }
 
+    /// Whether the notebook on screen has a conversation yet. Until it does, the Ask view is one box in the middle of
+    /// the window with no strip above it, like a fresh chat; the first question brings the full layout in
+    /// ("Ask, then adjust", Patrick, 2026-12-01).
+    var conversationStarted: Bool {
+        guard let id = currentNotebookId else { return true }
+        return library.answering || !library.shownQuestion.isEmpty || !library.answerText.isEmpty || library.history.contains { $0.notebookId == id }
+    }
+
     /// One calm line about readiness, for the window subtitle.
     var readiness: String {
         guard paired else { return "Not paired with a Mac" }
@@ -414,7 +430,13 @@ final class AppModel {
     }
 
     /// Studio › Briefing, Quiz, …: show the Studio pane and open that kind's make sheet.
-    func make(_ kind: StudioItem.Kind, subject: String = "") {
+    /// How much a requested visual should hold, and whether the sheet should start at once (a finished picture's
+    /// "More detail" asks for the same subject again, deeper, without a second click).
+    var makeDetail: VisualSpec.Detail = .standard
+    var makeNow = false
+
+    func make(_ kind: StudioItem.Kind, subject: String = "", detail: VisualSpec.Detail = .standard, now: Bool = false) {
+        makeDetail = detail; makeNow = now
         selection = .studio
         makeSubject = subject
         makeRequest = kind

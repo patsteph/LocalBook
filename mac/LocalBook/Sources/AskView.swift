@@ -27,7 +27,72 @@ struct AskView: View {
     /// that notebook's turns only (the old app's rule).
     private var turns: [AskTurn] { library.history.filter { $0.notebookId == library.scopeToNotebook } }
 
+    /// Nothing asked yet in this notebook: one box in the middle of the window, nothing else. The first question
+    /// brings the conversation layout in ("Ask, then adjust", Patrick, 2026-12-01).
+    private var fresh: Bool { !library.notebooks.isEmpty && queued == nil && !model.conversationStarted }
+
     var body: some View {
+        Group {
+            if fresh { freshScreen } else { conversationScreen }
+        }
+        .popover(item: $openSource, arrowEdge: .bottom) { ref in
+            SourcePopover(number: ref.number, hit: ref.hits[ref.number - 1])
+        }
+        .onReceive(NotificationCenter.default.publisher(for: .focusComposer)) { _ in composerFocused = true }
+        .onChange(of: model.pendingQuestion, initial: true) { _, q in
+            guard let q else { return }
+            model.pendingQuestion = nil
+            library.query = q
+            send()
+        }
+        .onReceive(NotificationCenter.default.publisher(for: .readAnswerAloud)) { _ in
+            let latest = library.answerText.isEmpty ? (turns.last?.answer ?? "") : library.answerText
+            if !latest.isEmpty { reader.toggle(latest) }
+        }
+        .onDisappear { reader.stop() }
+        .onChange(of: ready) { _, isReady in
+            guard isReady, let q = queued else { return }
+            queued = nil
+            if let ask = CrossNotebook.ask(in: q) { model.askCurator(ask); return }
+            library.query = q
+            Task { await library.ask() }
+        }
+        .onAppear { composerFocused = true }
+    }
+
+    /// The first screen of a notebook: its name, one box, three things to try. The box is the same composer the
+    /// conversation uses (slash actions included), so nothing is learned twice.
+    private var freshScreen: some View {
+        VStack(spacing: 18) {
+            Spacer(minLength: 0)
+            VStack(spacing: 6) {
+                Text(currentTitle).font(.largeTitle.weight(.semibold)).multilineTextAlignment(.center)
+                if let nb = model.selectedNotebook { NotebookSummaryLine(notebook: nb) }
+                if !ready { ReadyBar(library: library) }
+            }
+            composer
+                .clipShape(RoundedRectangle(cornerRadius: 16))
+                .background(.quaternary.opacity(0.5), in: RoundedRectangle(cornerRadius: 16))
+                .overlay(alignment: .topLeading) { slashMenuOverlay.offset(y: -8).scaleEffect(1, anchor: .bottomLeading) }
+            HStack(spacing: 8) {
+                ForEach(["What are the main points?", "What changed most recently?", "Who is mentioned most often?"], id: \.self) { q in
+                    Button(q) { library.query = q; send() }.buttonStyle(.chipQuiet)
+                }
+            }
+            Button { model.show(.sources) } label: {
+                Label("Sources", systemImage: "doc.text.magnifyingglass").font(.callout)
+            }
+            .buttonStyle(.plain).foregroundStyle(.secondary)
+            .help(Shortcuts.showSources.help("Add or read this notebook's sources"))
+            Spacer(minLength: 0)
+            Spacer(minLength: 0)
+        }
+        .frame(maxWidth: 640)
+        .padding(.horizontal, 24)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+    }
+
+    private var conversationScreen: some View {
         VStack(spacing: 0) {
             ScrollViewReader { proxy in
                 ScrollView {
@@ -61,29 +126,6 @@ struct AskView: View {
             Divider()
             composer
         }
-        .popover(item: $openSource, arrowEdge: .bottom) { ref in
-            SourcePopover(number: ref.number, hit: ref.hits[ref.number - 1])
-        }
-        .onReceive(NotificationCenter.default.publisher(for: .focusComposer)) { _ in composerFocused = true }
-        .onChange(of: model.pendingQuestion, initial: true) { _, q in
-            guard let q else { return }
-            model.pendingQuestion = nil
-            library.query = q
-            send()
-        }
-        .onReceive(NotificationCenter.default.publisher(for: .readAnswerAloud)) { _ in
-            let latest = library.answerText.isEmpty ? (turns.last?.answer ?? "") : library.answerText
-            if !latest.isEmpty { reader.toggle(latest) }
-        }
-        .onDisappear { reader.stop() }
-        .onChange(of: ready) { _, isReady in
-            guard isReady, let q = queued else { return }
-            queued = nil
-            if let ask = CrossNotebook.ask(in: q) { model.askCurator(ask); return }
-            library.query = q
-            Task { await library.ask() }
-        }
-        .onAppear { composerFocused = true }
     }
 
     // MARK: conversation

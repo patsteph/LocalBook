@@ -24,6 +24,12 @@ struct MainWindow: View {
                     CuratorPane()
                 case .correspondent:
                     CorrespondentPane()
+                case .meetings:
+                    MeetingsPane()
+                case .collector:
+                    CollectorPane()
+                case .people:
+                    PeoplePane()
                 default:
                     NotebookContent()        // the selected notebook, in the view the strip names
                 }

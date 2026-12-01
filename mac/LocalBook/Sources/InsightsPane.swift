@@ -71,7 +71,7 @@ struct InsightsPane: View {
         VStack(spacing: 0) {
             VStack(alignment: .leading, spacing: 10) {
                 LazyVGrid(columns: [GridItem(.flexible(), spacing: 8), GridItem(.flexible(), spacing: 8), GridItem(.flexible(), spacing: 8)], spacing: 8) {
-                    ForEach(Insight.Kind.allCases) { kind in
+                    ForEach(Insight.Kind.offered) { kind in
                         Button { making = kind } label: {
                             VStack(spacing: 6) {
                                 Image(systemName: kind.symbol).font(.title3).foregroundStyle(kind.tint)
@@ -642,4 +642,11 @@ enum InsightText {
         }
         return out
     }
+}
+
+extension Insight.Kind {
+    /// The insights the pane and the Studio menu offer to make. The knowledge graph and the topics are not among
+    /// them: their home is the Constellation, which draws both in one sky and builds whichever is missing (one place
+    /// per thing, Patrick, 2026-12-01). Graph and topic insights already made still open and read as before.
+    static let offered: [Insight.Kind] = allCases.filter { $0 != .graph && $0 != .topics }
 }

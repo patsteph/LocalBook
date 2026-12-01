@@ -22,26 +22,32 @@ struct SettingsView: View {
     }
 }
 
+/// Settings › General: the voices. Answer length lives on the Ask bar, where it is used (one home per choice); the tone
+/// note in front of every answer is always on, so it is not a setting ("Ask, then adjust", 2026-12-01).
 struct GeneralSettings: View {
-    @AppStorage("answerLength") private var answerLength = "standard"
-    @AppStorage(VoiceModifier.defaultsKey) private var voiceModifier = true
-
     var body: some View {
         Form {
-            Section("Answers") {
-                Picker("Answer length", selection: $answerLength) {
-                    ForEach(AnswerLength.allCases) { Text($0.label).tag($0.rawValue) }
-                }
-                .pickerStyle(.segmented)
-                Text("Short ≈ 200 words, Standard ≈ 350, Detailed ≈ 500. The same setting the iPhone app has.")
-                    .font(.callout).foregroundStyle(.secondary)
-                Toggle("Keep the tone even across models", isOn: $voiceModifier)
-                Text("Puts a two-sentence note about tone in front of every answer's instructions, fitted to the model's family (Gemma tends to hedge, Phi to over-format). Tone only; the notebook rules stay the same.")
-                    .font(.callout).foregroundStyle(.secondary)
-            }
             ReadAloudSettings()
+            StudioVoiceSettings()
         }
         .formStyle(.grouped)
+    }
+}
+
+/// The two podcast hosts and the video narrator, chosen once here and never in a make sheet.
+struct StudioVoiceSettings: View {
+    @AppStorage("studio.voiceA") private var voiceA = "bf_emma"
+    @AppStorage("studio.voiceB") private var voiceB = "bm_george"
+    @AppStorage("studio.narrator") private var narrator = "bf_emma"
+
+    var body: some View {
+        Section("Studio voices") {
+            StudioVoicePicker("Host \(StudioEngine.hostNames[0])", selection: $voiceA)
+            StudioVoicePicker("Host \(StudioEngine.hostNames[1])", selection: $voiceB)
+            StudioVoicePicker("Video narrator", selection: $narrator)
+            Text("Audio overviews are a conversation between the two hosts; video explainers are read by the narrator.")
+                .font(.callout).foregroundStyle(.secondary)
+        }
     }
 }
 
@@ -265,12 +271,10 @@ struct LibrarySettings: View {
     @Environment(AppModel.self) private var model
     @AppStorage(StudioEngine.criticKey) private var visualCritic = false
     @AppStorage(AppModel.imageModelKey) private var imageModel = AppModel.imageModelChoice
-    @AppStorage(StudioEngine.pictureQualityKey) private var pictureQuality = "best"
     @State private var counts = LibraryStore.Counts()
     @State private var folders: [LibraryStore.WatchedFolder] = []
     @State private var busy = false
     @State private var status = ""
-    @State private var rewrite = false
 
     private var library: LibraryModel { model.library }
 
@@ -328,10 +332,9 @@ struct LibrarySettings: View {
                     VStack(alignment: .leading, spacing: 2) {
                         Text("Re-index sources made here")
                         Text("Cuts and embeds the \(counts.localSources) sources this Mac read itself again, with the current search model.").font(.caption).foregroundStyle(.secondary)
-                        Toggle("Also rewrite their summaries and questions (slow)", isOn: $rewrite).font(.caption)
                     }
                     Spacer()
-                    Button("Re-index") { run { let r = await library.reindexLocalSources(enrich: rewrite) { s in status = s }; status = done(r) } }
+                    Button("Re-index") { run { let r = await library.reindexLocalSources(enrich: false) { s in status = s }; status = done(r) } }
                         .disabled(busy || counts.localSources == 0)
                 }
                 HStack {
@@ -373,11 +376,7 @@ struct LibrarySettings: View {
                         Spacer()
                         if case .failed = chosen.state { Button("Try again") { Task { await chosen.prepare() } } }
                     }
-                    Picker("Picture quality", selection: $pictureQuality) {
-                        Text("Best: two passes").tag("best")
-                        Text("Fast: one pass").tag("fast")
-                    }
-                    Text("Best paints the backdrop, then paints it again from itself for finer detail; about twice the time. Either way the answer model writes the art direction first, and the diagram's colours follow the picture.")
+                    Text("The backdrop is painted, then painted again from itself for finer detail. The answer model writes the art direction first, and the diagram's colours follow the picture.")
                         .font(.callout).foregroundStyle(.secondary)
                 } else {
                     Text("No image model: these forms draw a coloured band instead. Nothing is downloaded.").font(.callout).foregroundStyle(.secondary)

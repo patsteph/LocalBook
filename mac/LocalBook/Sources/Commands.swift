@@ -2,10 +2,11 @@ import AppKit
 import LocalBookCore
 import SwiftUI
 
-/// The menu bar. Every action the app will have is here from day one, with its keyboard shortcut from the `Shortcuts`
-/// table (which Help › Keyboard Shortcuts draws and tooltips quote), so the map in `03-mac-design-profile.md`, the
-/// guide and the app never drift. Items whose feature arrives in a later phase are disabled
-/// until then; enabling one is the last line of that feature's work.
+/// The menu bar: File, Edit, View, Notebook, Studio, Agents, Window, Help. Three menus of our own, no more ("Ask, then
+/// adjust", 2026-12-01): recording is a thing you do to a notebook, insights are things you make. Every shortcut comes
+/// from the `Shortcuts` table (which Help › Keyboard Shortcuts draws and tooltips quote), so the map in
+/// `03-mac-design-profile.md`, the guide and the app never drift. No disabled placeholder rows: a menu says what the
+/// app does today.
 struct LocalBookCommands: Commands {
     @Environment(\.openWindow) private var openWindow
 
@@ -44,8 +45,10 @@ struct LocalBookCommands: Commands {
             Button("Read Answer Aloud") { NotificationCenter.default.post(name: .readAnswerAloud, object: nil) }
                 .keyboardShortcut(Shortcuts.readAloud.keys)
             Divider()
-            Button("Keep Local") {}.disabled(true)                                                 // Phase 4
-            Button("Sync Everywhere") {}.disabled(true)                                           // Phase 4
+            Button("Start Meeting Recording") { NotificationCenter.default.post(name: .startMeetingRecording, object: nil) }
+                .keyboardShortcut(Shortcuts.startRecording.keys)
+            Button("Voice Note") { NotificationCenter.default.post(name: .voiceNote, object: nil) }
+                .keyboardShortcut(Shortcuts.voiceNote.keys)
         }
 
         // Studio
@@ -57,17 +60,13 @@ struct LocalBookCommands: Commands {
             Button("Visual") { make(.visual) }.keyboardShortcut(Shortcuts.visual.keys)
             Divider()
             Button("Video Explainer") { make(.video) }
-            Button("Image…") {}.disabled(true)                                                    // Phase 5
-            Button("Canvas") {}.disabled(true)                                                    // Phase 5
-            Button("Constellation") {}.disabled(true)                                             // Phase 5
-        }
-
-        // Insights
-        CommandMenu("Insights") {
-            ForEach(Insight.Kind.allCases) { kind in
-                Button(kind.label) { NotificationCenter.default.post(name: .makeInsight, object: kind.rawValue) }
-            }
             Divider()
+            // Insights are made things too; they share the menu. The knowledge graph and the topics have one home, the Constellation.
+            Menu("Insight") {
+                ForEach(Insight.Kind.offered) { kind in
+                    Button(kind.label) { NotificationCenter.default.post(name: .makeInsight, object: kind.rawValue) }
+                }
+            }
             Button("Writing Assistant…") { NotificationCenter.default.post(name: .writingAssistant, object: nil) }
                 .keyboardShortcut(Shortcuts.writingAssistant.keys)
         }
@@ -87,14 +86,6 @@ struct LocalBookCommands: Commands {
             Divider()
             Button("Read Profiles Now") { NotificationCenter.default.post(name: .peopleAction, object: "collect") }
                 .keyboardShortcut(Shortcuts.readProfiles.keys)
-        }
-
-        // Record
-        CommandMenu("Record") {
-            Button("Start Meeting Recording") { NotificationCenter.default.post(name: .startMeetingRecording, object: nil) }
-                .keyboardShortcut(Shortcuts.startRecording.keys)
-            Button("Voice Note") { NotificationCenter.default.post(name: .voiceNote, object: nil) }
-                .keyboardShortcut(Shortcuts.voiceNote.keys)
         }
 
         // View

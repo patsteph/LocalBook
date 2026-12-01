@@ -39,6 +39,8 @@ struct StudioPane: View {
     @State private var renaming: StudioItem?
     @State private var newName = ""
     @State private var prefill = ""
+    @State private var prefillDetail: VisualSpec.Detail = .standard
+    @State private var autoStart = false
     @State private var sent: Set<String> = StudioSync.sentIds()
 
     private var library: LibraryModel { model.library }
@@ -62,6 +64,7 @@ struct StudioPane: View {
             guard let kind else { return }
             model.makeRequest = nil
             prefill = model.makeSubject; model.makeSubject = ""
+            prefillDetail = model.makeDetail; autoStart = model.makeNow; model.makeDetail = .standard; model.makeNow = false
             if notebook != nil { making = kind }
         }
         .task { reload(); await send(); _ = await StudioPull.pull(); reload() }
@@ -84,9 +87,9 @@ struct StudioPane: View {
             }
             Button("Cancel", role: .cancel) { renaming = nil }
         } message: { Text("Renaming changes the title on this Mac only.") }
-        .sheet(item: $making, onDismiss: { prefill = ""; if let p = pendingOpen { pendingOpen = nil; selected = p.id } }) { kind in
+        .sheet(item: $making, onDismiss: { prefill = ""; prefillDetail = .standard; autoStart = false; if let p = pendingOpen { pendingOpen = nil; selected = p.id } }) { kind in
             if let notebook {
-                MakeSheet(kind: kind, notebook: notebook, library: library, engine: engine, topic: prefill) { made in
+                MakeSheet(kind: kind, notebook: notebook, library: library, engine: engine, topic: prefill, detail: prefillDetail, autoStart: autoStart) { made in
                     reload(); pendingOpen = made
                     Task { await send() }
                 }
@@ -206,7 +209,9 @@ struct StudioPane: View {
     }
 }
 
-/// The setup sheet for one kind: only the options that matter, then Make. While making, it shows the animated screen.
+/// The setup sheet for one kind: a subject and Make, nothing else ("Ask, then adjust", Patrick, 2026-12-01). The engine
+/// chooses the form, the length and the look; what can be adjusted is adjusted on the finished item, where the effect
+/// shows. Voices come from Settings › General. While making, it shows the animated screen.
 private struct MakeSheet: View {
     let kind: StudioItem.Kind
     let notebook: LibraryNotebookInfo
@@ -223,19 +228,20 @@ private struct MakeSheet: View {
     @AppStorage("studio.voiceA") private var voiceA = "bf_emma"
     @AppStorage("studio.voiceB") private var voiceB = "bm_george"
     @AppStorage("studio.narrator") private var narrator = "bf_emma"
-    @State private var notebookOnly = true
-    @State private var layout: VisualSpec.Layout? = nil           // nil: the engine chooses the form
-    @State private var detail: VisualSpec.Detail = .standard
+    /// Answers stay inside the notebook (the product rule); there is no switch for anything else.
+    private let notebookOnly = true
+    private let layout: VisualSpec.Layout? = nil           // the engine chooses the form; a form word in the subject steers it
+    private let detail: VisualSpec.Detail
+    private let autoStart: Bool
+    /// The look the last visual was dressed in: the default for the next one, changed on the picture, never here.
     @AppStorage("studio.visualTheme") private var theme = VisualTheme.clean.id
 
-    init(kind: StudioItem.Kind, notebook: LibraryNotebookInfo, library: LibraryModel, engine: StudioEngine, topic: String = "", onMade: @escaping (StudioItem) -> Void) {
+    init(kind: StudioItem.Kind, notebook: LibraryNotebookInfo, library: LibraryModel, engine: StudioEngine, topic: String = "", detail: VisualSpec.Detail = .standard, autoStart: Bool = false, onMade: @escaping (StudioItem) -> Void) {
         _topic = State(initialValue: topic)
         self.kind = kind; self.notebook = notebook; self.library = library; self.engine = engine; self.onMade = onMade
-        _count = State(initialValue: kind == .quiz ? 5 : (kind == .audio ? 4 : (kind == .video ? 6 : 10)))
+        self.detail = detail; self.autoStart = autoStart
+        _count = State(initialValue: kind == .quiz ? 10 : (kind == .audio ? 4 : (kind == .video ? 6 : 15)))
     }
-
-    private var counts: [Int] { kind == .quiz ? [5, 10, 15, 20] : (kind == .audio ? [2, 4, 7] : (kind == .video ? [4, 6, 8] : [10, 20, 30])) }
-    private func countLabel(_ n: Int) -> String { kind == .audio ? "\(n == 2 ? 3 : (n == 4 ? 5 : 9)) min" : "\(n)" }
 
     var body: some View {
         VStack(spacing: 0) {
@@ -251,37 +257,7 @@ private struct MakeSheet: View {
                             .lineLimit(1...6)
                             .multilineTextAlignment(.leading)
                             .onSubmit { Task { await make() } }
-                        Text("From \(notebook.title).").font(.callout).foregroundStyle(.secondary)
-                    }
-                    if kind == .visual {
-                        VisualFormPicker(layout: $layout)
-                        Text(layout?.hint ?? "The engine picks the form that fits the ask and the notes.")
-                            .font(.callout).foregroundStyle(.secondary)
-                        Picker("Detail", selection: $detail) { ForEach(VisualSpec.Detail.allCases) { Text($0.label).tag($0) } }.pickerStyle(.segmented)
-                        Text(detail == .deep ? "More branches and facts." : (detail == .overview ? "The big picture only." : "A clear, balanced picture."))
-                            .font(.callout).foregroundStyle(.secondary)
-                        VisualThemePicker(theme: $theme).pickerStyle(.menu)
-                        Text(VisualTheme.named(theme).tagline + ".").font(.callout).foregroundStyle(.secondary)
-                    }
-                    if kind != .doc && kind != .visual {
-                        Picker(kind == .quiz ? "Questions" : (kind == .audio ? "Length" : (kind == .video ? "Slides" : "Cards")), selection: $count) {
-                            ForEach(counts, id: \.self) { Text(countLabel($0)).tag($0) }
-                        }
-                        .pickerStyle(.segmented)
-                    }
-                    if kind == .video {
-                        Picker("Look", selection: $videoStyle) { ForEach(VideoStyle.allCases) { Text($0.label).tag($0) } }.pickerStyle(.segmented)
-                        StudioVoicePicker("Voice", selection: $narrator)
-                    }
-                    if kind == .audio {
-                        Picker("Style", selection: $style) { ForEach(AudioStyle.allCases) { Text($0.label).tag($0) } }
-                        StudioVoicePicker(StudioEngine.hostNames[0], selection: $voiceA)
-                        StudioVoicePicker(StudioEngine.hostNames[1], selection: $voiceB)
-                    }
-                    Section {
-                        Toggle("Only from this notebook", isOn: $notebookOnly)
-                        Text(notebookOnly ? "Written from your notes only." : "Starts from your notes and may add general knowledge about the subject.")
-                            .font(.callout).foregroundStyle(.secondary)
+                        Text(kind.makeLine(notebook.title)).font(.callout).foregroundStyle(.secondary)
                     }
                     if let why = engine.error { Text(why).font(.callout).foregroundStyle(.orange) }
                 }
@@ -296,8 +272,9 @@ private struct MakeSheet: View {
                 .padding(14)
             }
         }
-        .frame(width: 480, height: engine.working ? 460 : (kind == .doc ? 300 : (kind == .visual ? 500 : 400)))
+        .frame(width: 480, height: engine.working ? 460 : 280)
         .interactiveDismissDisabled(engine.working)
+        .task { if autoStart, !engine.working { await make() } }
     }
 
     private func make() async {
@@ -779,6 +756,7 @@ struct SVGItemView: NSViewRepresentable {
 /// The visual: the 16:9 slide fitted to the pane, pinch or ⌘-scroll to zoom, double-click to zoom in or fit, share as a 2K image.
 /// "Draw as" redraws the same content as another form of the same shape (no model call) and saves it over the item.
 struct VisualItemView: View {
+    @Environment(AppModel.self) private var model
     @State private var spec: VisualSpec
     @State private var title: String
     private let item: StudioItem?
@@ -834,10 +812,19 @@ struct VisualItemView: View {
                     }
                     .fixedSize().help("The same content as another form")
                 }
-                Menu { ForEach(VisualTheme.all) { t in Button { dress(in: t) } label: { Text(t.name) } } } label: {
+                Menu {
+                    Section("Drawn") { ForEach(VisualTheme.all.filter { !$0.ground.isPainted }) { t in Button { dress(in: t) } label: { Text(t.name) } } }
+                    Section("Painted") { ForEach(VisualTheme.painted) { t in Button { dress(in: t) } label: { Text(t.name) } } }
+                } label: {
                     Label(VisualTheme.named(spec.theme).name, systemImage: "paintpalette")
                 }
-                .fixedSize().help("The same picture in another theme")
+                .fixedSize().help("The same picture in another look; the next visual starts in it")
+                if item != nil {
+                    // Depth is content, so it is made again (one model call) from the same subject; the sheet opens
+                    // straight into the making screen and the deeper picture lands beside this one.
+                    Button { model.make(.visual, subject: subject, detail: .deep, now: true) } label: { Label("More Detail", systemImage: "plus.magnifyingglass") }
+                        .help("The same subject with more branches and facts, as a new visual")
+                }
                 Spacer()
                 if scale > 1.01 {
                     Button { withAnimation(.snappy) { scale = 1; committed = 1 } } label: { Label("Fit", systemImage: "arrow.down.right.and.arrow.up.left") }
@@ -870,8 +857,12 @@ struct VisualItemView: View {
 
     private func dress(in theme: VisualTheme) {
         withAnimation(.snappy) { spec = spec.dressed(in: theme) }
+        UserDefaults.standard.set(theme.id, forKey: "studio.visualTheme")   // the look chosen here is the next visual's default
         save()
     }
+
+    /// The subject this picture was made about, read back from its title.
+    private var subject: String { title.hasPrefix("Visual: ") ? String(title.dropFirst(8)) : title }
 
     private func save() {
         picture = VisualSlide.image(for: spec, fit: 1)
@@ -1078,6 +1069,20 @@ struct StudioVoicePicker: View {
                     }
                 }
             }
+        }
+    }
+}
+
+extension StudioItem.Kind {
+    /// The one line under the subject field: what will be made and from where.
+    func makeLine(_ notebook: String) -> String {
+        switch self {
+        case .doc: "A briefing from \(notebook)."
+        case .quiz: "Ten questions from \(notebook)."
+        case .cards: "Fifteen cards from \(notebook)."
+        case .audio: "A five-minute conversation between two hosts, from \(notebook). Voices: Settings › General."
+        case .video: "Six narrated slides from \(notebook). Voice: Settings › General."
+        case .visual: "The engine picks the form that fits; change it on the picture. From \(notebook)."
         }
     }
 }

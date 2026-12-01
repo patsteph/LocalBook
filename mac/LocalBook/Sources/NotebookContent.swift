@@ -9,7 +9,9 @@ struct NotebookContent: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            if model.currentNotebookId != nil { NotebookViewStrip() }
+            // No strip over a notebook that has not been asked anything yet: the Ask view is then one box in the
+            // middle of the window, and the strip arrives with the first answer ("Ask, then adjust").
+            if model.currentNotebookId != nil, model.view != .ask || model.conversationStarted { NotebookViewStrip() }
             Group {
                 switch model.view {
                 case .ask: AskView()
@@ -29,8 +31,8 @@ struct NotebookContent: View {
     }
 }
 
-/// Soft pills, no rule under them: the six everyday views, and More for the rest (a view chosen from More shows as
-/// a pill while it is on screen, so the strip always says where you are).
+/// Soft pills, no rule under them: the notebook's views. A More menu appears only if a view is ever not pinned (a
+/// view chosen from More shows as a pill while it is on screen, so the strip always says where you are).
 struct NotebookViewStrip: View {
     @Environment(AppModel.self) private var model
 
@@ -39,12 +41,12 @@ struct NotebookViewStrip: View {
         if !v.contains(model.view) { v.append(model.view) }
         return v
     }
-    private var more: [AppModel.NotebookView] { AppModel.NotebookView.allCases.filter { !shown.contains($0) } }
+    private var more: [AppModel.NotebookView] { AppModel.NotebookView.allCases.filter { !shown.contains($0) && $0.sidebarDestination == nil } }
 
     var body: some View {
         HStack(spacing: 4) {
             ForEach(shown) { v in pill(v) }
-            Menu {
+            if !more.isEmpty { Menu {
                 ForEach(more) { v in
                     Button { model.show(v) } label: { Label(v.label, systemImage: v.symbol) }      // the shortcuts live in the View menu
                 }
@@ -52,7 +54,7 @@ struct NotebookViewStrip: View {
                 Label("More", systemImage: "ellipsis").labelStyle(.titleAndIcon)
                     .font(.callout).padding(.horizontal, 10).padding(.vertical, 5)
             }
-            .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize()
+            .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize() }
             Spacer(minLength: 0)
         }
         .padding(.horizontal, 12).padding(.vertical, 8)
