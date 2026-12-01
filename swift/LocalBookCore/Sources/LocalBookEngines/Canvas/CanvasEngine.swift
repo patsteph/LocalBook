@@ -100,8 +100,12 @@ public final class CanvasEngine {
         var nearest: [(title: String, score: Double)] = []
         if let v = vectors[nodeId] {
             let unit = VectorMath.normalized(v)
-            nearest = layout.topics.filter { $0.centroid.count == unit.count }.map { ($0.title, Double(VectorMath.dot(unit, VectorMath.normalized($0.centroid)))) }
-                .sorted { $0.score > $1.score }.prefix(3).map { $0 }
+            for t in layout.topics where t.centroid.count == unit.count {
+                let score: Float = VectorMath.dot(unit, VectorMath.normalized(t.centroid))
+                nearest.append((title: t.title, score: Double(score)))
+            }
+            nearest.sort { $0.score > $1.score }
+            if nearest.count > 3 { nearest.removeLast(nearest.count - 3) }
         }
         assignCards(library: library, naming: nil)
         // A node that joined a card moves into it.
