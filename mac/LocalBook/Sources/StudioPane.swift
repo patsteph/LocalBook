@@ -260,7 +260,7 @@ private struct MakeSheet: View {
                         Picker("Detail", selection: $detail) { ForEach(VisualSpec.Detail.allCases) { Text($0.label).tag($0) } }.pickerStyle(.segmented)
                         Text(detail == .deep ? "More branches and facts." : (detail == .overview ? "The big picture only." : "A clear, balanced picture."))
                             .font(.callout).foregroundStyle(.secondary)
-                        VisualThemePicker(theme: $theme).pickerStyle(.segmented)
+                        VisualThemePicker(theme: $theme).pickerStyle(.menu)
                         Text(VisualTheme.named(theme).tagline + ".").font(.callout).foregroundStyle(.secondary)
                     }
                     if kind != .doc && kind != .visual {

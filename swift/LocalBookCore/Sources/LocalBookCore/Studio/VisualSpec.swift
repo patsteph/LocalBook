@@ -638,8 +638,11 @@ public struct VisualThemePicker: View {
     public init(theme: Binding<String>) { _theme = theme }
 
     public var body: some View {
+        // A menu, like the form: six looks do not fit a row of segments. The drawn looks first, then the three
+        // that paint the whole page with the image model.
         Picker("Theme", selection: $theme) {
-            ForEach(VisualTheme.all) { t in Text(t.name).tag(t.id) }
+            Section("Drawn") { ForEach(VisualTheme.all.filter { !$0.ground.isPainted }) { t in Text(t.name).tag(t.id) } }
+            Section("Painted") { ForEach(VisualTheme.painted) { t in Text(t.name).tag(t.id) } }
         }
     }
 }

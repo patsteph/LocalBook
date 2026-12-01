@@ -96,7 +96,7 @@ struct VisualGoldenSection: View {
                 ForEach(library.notebooks) { nb in Text(nb.title).tag(Optional(nb.id)) }
             }
             Toggle("Let the engine choose each form", isOn: Bindable(golden).chooseForm).disabled(golden.running)
-            VisualThemePicker(theme: Bindable(golden).theme).pickerStyle(.segmented).disabled(golden.running)
+            VisualThemePicker(theme: Bindable(golden).theme).pickerStyle(.menu).disabled(golden.running)
             Toggle("Have the model look over each picture", isOn: Bindable(golden).critic).disabled(golden.running || !library.answerModelSeesImages)
             HStack {
                 Button(golden.running ? "Drawing…" : "Draw the 15") { golden.run(library: library) }
