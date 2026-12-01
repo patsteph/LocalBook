@@ -44,8 +44,13 @@ public enum GPUGate {
         }
     }
 
-    /// Tokens per prompt chunk. Small enough that one chunk finishes in about half a second.
+    /// Tokens per prompt chunk. Small enough that one chunk finishes in about half a second: the phone's GPU takes
+    /// 256; a Mac's takes four times that in the same time, and fewer, larger chunks read a long prompt faster.
+    #if os(macOS)
+    public static let prefillChunk = 1_024
+    #else
     public static let prefillChunk = 256
+    #endif
 }
 
 public final class StoppableLM: Module, LanguageModel, @unchecked Sendable {

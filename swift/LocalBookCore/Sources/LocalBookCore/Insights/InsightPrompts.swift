@@ -11,7 +11,7 @@ public enum InsightPrompts {
     public static let timelineInstructions = """
     You are a timeline extractor. Identify dates and events from the numbered passages of the user's own notes. \
     Output a valid JSON object with this structure: \
-    {"events": [{"date": "date or time period", "title": "short title", "description": "what happened", \
+    {"events": [{"date": "date or time period", "title": "short title", "description": "what happened, one short sentence", \
     "importance": "low/medium/high", "passage": 1}], "time_span": "overall time period", "context": "brief context"}. \
     Rules: extract every date, year, quarter and time period mentioned; include approximate dates when exact ones are \
     unknown; "passage" is the number of the passage the event comes from; rate importance by significance in the \
@@ -20,6 +20,16 @@ public enum InsightPrompts {
 
     public static func timelinePrompt(passages: [String]) -> String {
         "Passages:\n\n" + numbered(passages, limit: 1_400) + "\n\nExtract the timeline."
+    }
+
+    /// Whether a passage can hold a dated event at all: a year, a month name, a quarter, a fiscal year or a decade.
+    /// A timeline skips the passages that have none, which is most of a notebook, and loses nothing by it.
+    public static func mayHoldDate(_ text: String) -> Bool {
+        let s = text.lowercased()
+        if s.firstMatch(of: /(?:^|\D)(1[6-9]\d\d|20\d\d|21\d\d)(?!\d)/) != nil { return true }
+        if s.firstMatch(of: /\b(?:q[1-4]|h[12]|fy\s?'?\d{2})\b/) != nil { return true }
+        if s.firstMatch(of: /\b(?:jan|feb|mar|apr|jun|jul|aug|sept?|oct|nov|dec)\.?(?:\s|$)/) != nil { return true }
+        return DateKey.months.contains { s.contains($0) }
     }
 
     /// Events from one reply, with the passage index resolved to a source when `sources` is given.
@@ -70,7 +80,8 @@ public enum InsightPrompts {
     company (companies and organizations), location (places, cities, countries), product (products, tools, software), \
     concept (the ideas, methods and themes the passages are about), metric (numbers with their meaning). \
     Normalize names ("Chris Norman", not "Chris"); "context" is a brief phrase showing how the entity is used; \
-    "passages" lists the numbers of the passages it appears in. At most 25 entities, the most important first. \(plain)
+    "passages" lists the numbers of the passages it appears in. At most 15 entities, the most important first; \
+    "context" is at most six words. \(plain)
     """
 
     public static func entityPrompt(passages: [String]) -> String {
@@ -144,9 +155,10 @@ public enum InsightPrompts {
 
     public static let claimInstructions = """
     Extract factual claims from the numbered passages of the user's own notes. Each claim is a single, atomic \
-    statement that can be checked: facts, statistics, dates, conclusions, recommendations. Output ONLY a JSON array: \
-    [{"text": "the claim", "type": "factual|statistical|temporal|conclusion", "passage": 1}]. If there are no clear \
-    claims, output []. \(plain)
+    statement that can be checked: facts, statistics, dates, conclusions, recommendations. Prefer claims that carry a \
+    number, a date, a name or a definite statement; at most six per passage, the most checkable first. Output ONLY a \
+    JSON array: [{"text": "the claim", "type": "factual|statistical|temporal|conclusion", "passage": 1}]. If there \
+    are no clear claims, output []. \(plain)
     """
 
     public static func claimPrompt(passages: [String]) -> String { "Passages:\n\n" + numbered(passages, limit: 1_400) + "\n\nExtract the claims." }
@@ -178,6 +190,36 @@ public enum InsightPrompts {
         return .init(claimA: a.text, sourceA: a.filename, claimB: b.text, sourceB: b.filename, type: clean(o["type"]) ?? "factual",
                      severity: ["low", "medium", "high"].contains(clean(o["severity"]) ?? "") ? clean(o["severity"])! : "medium",
                      explanation: clean(o["explanation"]) ?? "", resolutionHint: clean(o["resolution_hint"]))
+    }
+
+    /// Several pairs judged in one reply: what `contradictionInstructions` does, numbered.
+    public static let contradictionsInstructions = """
+    You are given numbered pairs of claims from the user's own notes. For each pair, decide whether the two claims \
+    contradict each other. Output ONLY a JSON array with one object per pair: {"pair": 1, "contradicts": true, \
+    "type": "factual|statistical|temporal|methodological|interpretive", "severity": "low|medium|high", \
+    "explanation": "brief explanation of the contradiction", "resolution_hint": "possible reason for the difference"} \
+    when they contradict, or {"pair": 1, "contradicts": false} when they agree, are unrelated or are compatible. \
+    Two different measures of the same thing (growth in revenue against growth in customers, say) are compatible. \(plain)
+    """
+
+    public static func contradictionsPrompt(pairs: [(Claim, Claim)]) -> String {
+        pairs.enumerated().map { i, p in
+            "Pair \(i + 1)\nClaim 1 (from \"\(p.0.filename)\"): \"\(p.0.text)\"\nClaim 2 (from \"\(p.1.filename)\"): \"\(p.1.text)\""
+        }.joined(separator: "\n\n") + "\n\nJudge each pair."
+    }
+
+    /// The contradictions in one batched reply, each matched to its pair by number.
+    public static func contradictions(from raw: String, pairs: [(Claim, Claim)]) -> [ContradictionsInsight.Item] {
+        var out: [ContradictionsInsight.Item] = []
+        var seen = Set<Int>()
+        for o in JSONObjects.scan(in: raw) {
+            guard let n = (o["pair"] as? Int) ?? Int(clean(o["pair"]) ?? ""), n >= 1, n <= pairs.count, seen.insert(n).inserted, truthy(o["contradicts"]) else { continue }
+            let (a, b) = pairs[n - 1]
+            out.append(.init(claimA: a.text, sourceA: a.filename, claimB: b.text, sourceB: b.filename, type: clean(o["type"]) ?? "factual",
+                             severity: ["low", "medium", "high"].contains(clean(o["severity"]) ?? "") ? clean(o["severity"])! : "medium",
+                             explanation: clean(o["explanation"]) ?? "", resolutionHint: clean(o["resolution_hint"])))
+        }
+        return out
     }
 
     // MARK: comparison
@@ -217,6 +259,32 @@ public enum InsightPrompts {
         let take = clean(o["take"]) ?? "", claims = Array(strings(o["claims"]).prefix(3))
         guard !take.isEmpty || !claims.isEmpty else { return nil }
         return .init(sourceId: sourceId, filename: filename, take: take, claims: claims)
+    }
+
+    /// Several sources' stances in one reply: what `perspectiveInstructions` does, numbered by source.
+    public static let perspectivesInstructions = """
+    You read excerpts from several numbered sources about one topic and report each source's stance. Output ONLY a \
+    JSON array with one object per source: {"source": 1, "take": "one or two sentences: what this source says about \
+    the topic", "claims": ["up to three specific claims it makes, each one sentence"]}. Only what that source's \
+    excerpts say; for a source that does not address the topic, output {"source": 1, "take": "", "claims": []}. \(plain)
+    """
+
+    public static func perspectivesPrompt(topic: String, sources: [(filename: String, excerpts: [String])]) -> String {
+        "TOPIC: \(topic)\n\n" + sources.enumerated().map { i, s in
+            "SOURCE \(i + 1): \(s.filename)\n" + s.excerpts.map { String($0.prefix(1_000)) }.joined(separator: "\n---\n")
+        }.joined(separator: "\n\n=====\n\n")
+    }
+
+    public static func perspectives(from raw: String, sources: [(id: String, filename: String)]) -> [PerspectivesInsight.Perspective] {
+        var out: [PerspectivesInsight.Perspective] = []
+        var seen = Set<Int>()
+        for o in JSONObjects.scan(in: raw) {
+            guard let n = (o["source"] as? Int) ?? Int(clean(o["source"]) ?? ""), n >= 1, n <= sources.count, seen.insert(n).inserted else { continue }
+            let take = clean(o["take"]) ?? "", claims = Array(strings(o["claims"]).prefix(3))
+            guard !take.isEmpty || !claims.isEmpty else { continue }
+            out.append(.init(sourceId: sources[n - 1].id, filename: sources[n - 1].filename, take: take, claims: claims))
+        }
+        return out
     }
 
     public static let consensusInstructions = """

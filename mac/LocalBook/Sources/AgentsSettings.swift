@@ -74,7 +74,9 @@ struct AgentsSettings: View {
             }
             if api.keys.isEmpty { Text("No agent has a key yet.").foregroundStyle(.secondary) }
             VStack(alignment: .leading, spacing: 8) {
-                TextField("Agent name (claude-code, claude-desktop, jocasta…)", text: $newName)
+                LabeledContent("Name") {
+                    TextField("Name", text: $newName, prompt: Text("claude-code, claude-desktop, jocasta…")).labelsHidden()
+                }
                 HStack(spacing: 14) {
                     ForEach(CompanionKeys.scopes, id: \.self) { scope in
                         Toggle(scope, isOn: Binding(get: { scopes.contains(scope) }, set: { on in if on { scopes.insert(scope) } else { scopes.remove(scope) } }))
@@ -87,6 +89,8 @@ struct AgentsSettings: View {
                     Button("Issue Key") { api.issue(newName, scopes: Array(scopes)); newName = "" }
                         .disabled(newName.trimmingCharacters(in: .whitespaces).isEmpty || scopes.isEmpty)
                     if let problem = api.problem { Text(problem).font(.caption).foregroundStyle(.orange) }
+                    else if newName.trimmingCharacters(in: .whitespaces).isEmpty { Text("Type a name for the agent first.").font(.caption).foregroundStyle(.secondary) }
+                    else if scopes.isEmpty { Text("Tick at least one scope.").font(.caption).foregroundStyle(.secondary) }
                 }
             }
         } header: { Text("Agent keys") } footer: {

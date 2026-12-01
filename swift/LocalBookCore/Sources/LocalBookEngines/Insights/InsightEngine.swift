@@ -22,18 +22,23 @@ public final class InsightEngine {
 
     /// How many passages one window holds, and how many windows a whole-notebook read may take (a long notebook is
     /// sampled evenly past that, so a timeline of a 900-passage notebook takes minutes, not an hour).
-    static let window = 8
+    static let window = 10
     static let maxWindows = 24
+    /// Output budget for a window: what each passage can yield, plus the object around it.
+    static func tokens(forPassages n: Int, each: Int, base: Int = 150) -> Int { base + each * max(1, n) }
 
     // MARK: entry points
 
     public func makeTimeline(in notebook: LibraryNotebookInfo, library: LibraryModel) async -> Insight? {
         await run(in: notebook, library: library, what: "timeline") { gemma, store in
-            let windows = Self.windows(try await store.chunkTexts(notebook: notebook.id))
+            // Only the passages that can hold a date go to the model: the rest cannot add an event.
+            let dated = try await store.chunkTexts(notebook: notebook.id).filter { InsightPrompts.mayHoldDate($0.text) }
+            guard !dated.isEmpty else { self.error = "No dates were found in this notebook."; return nil }
+            let windows = Self.windows(dated)
             var parts: [(events: [TimelineInsight.Event], timeSpan: String?, context: String?)] = []
             for (i, w) in windows.enumerated() {
                 self.status = "Reading for dates… part \(i + 1) of \(windows.count)"
-                guard let out = await self.generate(gemma, instructions: InsightPrompts.timelineInstructions, prompt: InsightPrompts.timelinePrompt(passages: w.map(\.text)), tokens: 900) else { return nil }
+                guard let out = await self.generate(gemma, instructions: InsightPrompts.timelineInstructions, prompt: InsightPrompts.timelinePrompt(passages: w.map(\.text)), tokens: Self.tokens(forPassages: w.count, each: 110)) else { return nil }
                 parts.append(InsightPrompts.timelineEvents(from: out, sources: w.map { ($0.sourceId, $0.filename) }))
                 self.progress = Double(i + 1) / Double(windows.count)
             }
@@ -50,7 +55,7 @@ public final class InsightEngine {
             var passagesByKeyPair: [String: String] = [:]
             for (i, w) in windows.enumerated() {
                 self.status = "Finding people, places and things… part \(i + 1) of \(windows.count)"
-                guard let out = await self.generate(gemma, instructions: InsightPrompts.entityInstructions, prompt: InsightPrompts.entityPrompt(passages: w.map(\.text)), tokens: 1_000) else { return nil }
+                guard let out = await self.generate(gemma, instructions: InsightPrompts.entityInstructions, prompt: InsightPrompts.entityPrompt(passages: w.map(\.text)), tokens: Self.tokens(forPassages: w.count, each: 90, base: 250)) else { return nil }
                 let mentions = InsightPrompts.entities(from: out)
                 found.append((mentions, w.map(\.sourceId)))
                 // Remember one passage for each pair that shares one, for the relation prompt.
@@ -71,15 +76,15 @@ public final class InsightEngine {
             let top = graph.edges.prefix(30)
             var relations: [(a: String, b: String, relation: String)] = []
             let names = Dictionary(uniqueKeysWithValues: graph.nodes.map { ($0.id, $0.name) })
-            for (i, batch) in stride(from: 0, to: top.count, by: 10).map({ Array(top[$0..<min($0 + 10, top.count)]) }).enumerated() {
-                self.status = "Naming the connections… \(i + 1) of \((top.count + 9) / 10)"
+            for (i, batch) in stride(from: 0, to: top.count, by: 15).map({ Array(top[$0..<min($0 + 15, top.count)]) }).enumerated() {
+                self.status = "Naming the connections… \(i + 1) of \((top.count + 14) / 15)"
                 let pairs = batch.compactMap { e -> (a: String, b: String, passage: String)? in
                     guard let a = names[e.a], let b = names[e.b] else { return nil }
                     let text = passagesByKeyPair[e.a + "|" + e.b].map { String($0.split(separator: "\n", maxSplits: 1).last ?? "") } ?? ""
                     return (a, b, text)
                 }
                 guard !pairs.isEmpty else { continue }
-                guard let out = await self.generate(gemma, instructions: InsightPrompts.relationInstructions, prompt: InsightPrompts.relationPrompt(pairs: pairs), tokens: 500) else { return nil }
+                guard let out = await self.generate(gemma, instructions: InsightPrompts.relationInstructions, prompt: InsightPrompts.relationPrompt(pairs: pairs), tokens: 40 * pairs.count + 100) else { return nil }
                 relations += InsightPrompts.relations(from: out)
             }
             graph = InsightPrompts.buildGraph(windows: found, relations: relations)
@@ -93,7 +98,7 @@ public final class InsightEngine {
             var claims: [InsightPrompts.Claim] = []
             for (i, w) in windows.enumerated() {
                 self.status = "Listing the claims… part \(i + 1) of \(windows.count)"
-                guard let out = await self.generate(gemma, instructions: InsightPrompts.claimInstructions, prompt: InsightPrompts.claimPrompt(passages: w.map(\.text)), tokens: 900) else { return nil }
+                guard let out = await self.generate(gemma, instructions: InsightPrompts.claimInstructions, prompt: InsightPrompts.claimPrompt(passages: w.map(\.text)), tokens: Self.tokens(forPassages: w.count, each: 150)) else { return nil }
                 claims += InsightPrompts.claims(from: out, sources: w.map { ($0.sourceId, $0.filename) })
                 self.progress = 0.5 * Double(i + 1) / Double(windows.count)
             }
@@ -115,12 +120,15 @@ public final class InsightEngine {
                 return Insight(notebookId: notebook.id, kind: .contradictions, title: "Contradictions · \(notebook.title)",
                                body: Insight.encode(ContradictionsInsight(items: [], claimsChecked: claims.count, pairsChecked: 0)))
             }
+            // Eight pairs a call: one read of the instructions and one reply for eight judgements, not eight.
             var items: [ContradictionsInsight.Item] = []
-            for (n, (i, j, _)) in checks.enumerated() {
-                self.status = "Checking pair \(n + 1) of \(checks.count)…"
-                guard let out = await self.generate(gemma, instructions: InsightPrompts.contradictionInstructions, prompt: InsightPrompts.contradictionPrompt(claims[i], claims[j]), tokens: 220) else { return nil }
-                if let item = InsightPrompts.contradiction(from: out, claims[i], claims[j]) { items.append(item) }
-                self.progress = 0.5 + 0.5 * Double(n + 1) / Double(checks.count)
+            let batches = stride(from: 0, to: checks.count, by: 8).map { Array(checks[$0..<min($0 + 8, checks.count)]) }
+            for (n, batch) in batches.enumerated() {
+                self.status = batches.count == 1 ? "Checking \(batch.count) pairs…" : "Checking pairs… \(n + 1) of \(batches.count)"
+                let pairs = batch.map { (claims[$0.0], claims[$0.1]) }
+                guard let out = await self.generate(gemma, instructions: InsightPrompts.contradictionsInstructions, prompt: InsightPrompts.contradictionsPrompt(pairs: pairs), tokens: 110 * pairs.count + 60) else { return nil }
+                items += InsightPrompts.contradictions(from: out, pairs: pairs)
+                self.progress = 0.5 + 0.5 * Double(n + 1) / Double(batches.count)
             }
             let order = ["high": 0, "medium": 1, "low": 2]
             items.sort { (order[$0.severity] ?? 1) < (order[$1.severity] ?? 1) }
@@ -161,12 +169,18 @@ public final class InsightEngine {
             }
             let sources = bySource.sorted { $0.value.texts.count > $1.value.texts.count || ($0.value.texts.count == $1.value.texts.count && $0.key < $1.key) }.prefix(8)
             guard !sources.isEmpty else { self.error = "Nothing in this notebook speaks to that topic."; return nil }
+            // Four sources a call: their excerpts fit one prompt, and one reply names each stance.
             var perspectives: [PerspectivesInsight.Perspective] = []
-            for (i, (id, e)) in sources.enumerated() {
-                self.status = "\(e.filename)… \(i + 1) of \(sources.count)"
-                guard let out = await self.generate(gemma, instructions: InsightPrompts.perspectiveInstructions, prompt: InsightPrompts.perspectivePrompt(topic: topic, filename: e.filename, excerpts: e.texts), tokens: 400) else { return nil }
-                if let p = InsightPrompts.perspective(from: out, sourceId: id, filename: e.filename) { perspectives.append(p) }
-                self.progress = 0.8 * Double(i + 1) / Double(sources.count)
+            let list = Array(sources)
+            let groups = stride(from: 0, to: list.count, by: 4).map { Array(list[$0..<min($0 + 4, list.count)]) }
+            for (i, group) in groups.enumerated() {
+                self.status = groups.count == 1 ? "Reading what each source says…" : "Reading the sources… \(i + 1) of \(groups.count)"
+                let out = await self.generate(gemma, instructions: InsightPrompts.perspectivesInstructions,
+                                              prompt: InsightPrompts.perspectivesPrompt(topic: topic, sources: group.map { ($0.value.filename, $0.value.texts) }),
+                                              tokens: 170 * group.count + 60)
+                guard let out else { return nil }
+                perspectives += InsightPrompts.perspectives(from: out, sources: group.map { ($0.key, $0.value.filename) })
+                self.progress = 0.8 * Double(i + 1) / Double(groups.count)
             }
             guard !perspectives.isEmpty else { self.error = "No source had a position on that topic."; return nil }
             self.status = "Weighing the sources together…"

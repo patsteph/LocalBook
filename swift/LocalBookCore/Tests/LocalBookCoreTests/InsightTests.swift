@@ -70,6 +70,39 @@ import Testing
         #expect(InsightPrompts.contradictionPrompt(claims[0], b).contains("Claim 2 (from \"b.pdf\")"))
     }
 
+    @Test func batchedContradictionsAndPerspectives() {
+        let a = InsightPrompts.Claim(text: "The company has 63 employees.", type: "statistical", sourceId: "s1", filename: "a.md")
+        let b = InsightPrompts.Claim(text: "Harbor Lights employs 71 people.", type: "statistical", sourceId: "s2", filename: "b.txt")
+        let c = InsightPrompts.Claim(text: "Founded in 2014.", type: "temporal", sourceId: "s1", filename: "a.md")
+        let d = InsightPrompts.Claim(text: "Founded in 2015.", type: "temporal", sourceId: "s2", filename: "b.txt")
+        let pairs = [(a, b), (c, d), (a, d)]
+        let prompt = InsightPrompts.contradictionsPrompt(pairs: pairs)
+        #expect(prompt.contains("Pair 3") && prompt.contains("Claim 2 (from \"b.txt\")"))
+        let raw = """
+        [{"pair": 1, "contradicts": true, "type": "statistical", "severity": "high", "explanation": "63 vs 71"},
+         {"pair": 2, "contradicts": "true", "severity": "huge", "explanation": "2014 vs 2015", "resolution_hint": "incorporation vs first store"},
+         {"pair": 2, "contradicts": true}, {"pair": 3, "contradicts": false}, {"pair": 9, "contradicts": true}]
+        """
+        let items = InsightPrompts.contradictions(from: raw, pairs: pairs)
+        #expect(items.count == 2)
+        #expect(items[0].sourceB == "b.txt" && items[0].severity == "high")
+        #expect(items[1].severity == "medium" && items[1].resolutionHint == "incorporation vs first store")
+
+        let sources = [("s1", "a.md"), ("s2", "b.txt"), ("s3", "c.md")]
+        let p = InsightPrompts.perspectives(from: "[{\"source\": 2, \"take\": \"Says yes.\", \"claims\": [\"one\", \"two\", \"three\", \"four\"]}, {\"source\": 1, \"take\": \"\", \"claims\": []}, {\"source\": \"3\", \"take\": \"Says no.\", \"claims\": []}]", sources: sources)
+        #expect(p.count == 2 && p[0].sourceId == "s2" && p[0].claims.count == 3 && p[1].filename == "c.md")
+        #expect(InsightPrompts.perspectivesPrompt(topic: "growth", sources: [("a.md", ["x"]), ("b.txt", ["y", "z"])]).contains("SOURCE 2: b.txt"))
+    }
+
+    @Test func passagesThatMayHoldDates() {
+        #expect(InsightPrompts.mayHoldDate("Harbor Lights opened its first store in 2014."))
+        #expect(InsightPrompts.mayHoldDate("Revenue rose in Q4 2021 and again in Feb. 2023."))
+        #expect(InsightPrompts.mayHoldDate("The move to Austin happened in March."))
+        #expect(InsightPrompts.mayHoldDate("FY23 was the best year so far."))
+        #expect(!InsightPrompts.mayHoldDate("Shipping is free over 50 dollars; returns within 30 days."))
+        #expect(!InsightPrompts.mayHoldDate("Rosa Alvarez runs the Mountain region from Denver."))
+    }
+
     @Test func comparisonPerspectivesTopics() {
         let c = InsightPrompts.comparison(from: "{\"similarities\": [\"both cover Q3\"], \"differences\": [], \"unique_to_first\": [\"a\"], \"unique_to_second\": [\"b\", 3], \"synthesis\": \"Together…\"}",
                                           sourceA: "s1", titleA: "A", sourceB: "s2", titleB: "B", focus: nil)

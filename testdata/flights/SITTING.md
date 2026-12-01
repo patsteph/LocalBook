@@ -45,13 +45,19 @@ Steps below that say "Sidebar › Studio / Insights / Canvas / Constellation / C
     first line says "Restored on …"; a `Restore-replaced-<stamp>` folder sits beside the library (Settings › Library › Show in Finder).
 11. **Forget** the phrase; **Use a phrase I already have…** with the copied words (accepted), then once more with one word changed
     (refused with the checksum line).
-12. **Open a backup…** › `testdata/flights/old-app-sample.lbbackup`. It asks for the phrase; paste the one in `old-app-sample.phrase.txt`.
+12. (Optional.) **Open a backup…** › `testdata/flights/old-app-sample.lbbackup`. It asks for the phrase; paste the one in `old-app-sample.phrase.txt`.
     **Pass:** "2 files … made … on golden-device" and the line that it is from the old app and cannot be restored here (no Restore button).
+    Why it matters: a backup made by the old app opens with its recovery phrase, so a tester (or you, on a new Mac) can read what is
+    in an old archive and is told plainly that it is not one this app restores, instead of a cryptic failure. Skip it if you have no old archives.
 13. Studio › **Audio overview** on Harbor Lights: pick two American voices (Nova and Adam), 2 segments. **Video**: narrator Lily.
     **Pass:** those voices on the result. Settings › General: turn **Keep the tone even across models** off, ask a question, on, ask again;
     both answers stay inside the notebook.
 
 ## D. Flight 3: Insights (10 minutes, the four from step 3 should be done)
+
+Expected times on the five-file Harbor Insights notebook, from 12/01: Timeline and Topics under 30 s, Knowledge graph about a minute,
+Contradictions one to two minutes (it lists every claim, then judges the look-alike pairs eight at a time), Perspectives about a minute,
+Comparison about 30 s. Each one is a single model call per 10 passages, so a 300-passage notebook takes about 30 times longer than this one.
 
 14. **Timeline**: events in order 2014 → Mar 2015 → Jun 2017 → 2019 → Q4 2021 → Aug 2022 → Feb 2023 → … → Q2 2024, each with its file;
     undated ones (if any) last. **Knowledge graph**: Rosa Alvarez the biggest dot; click it: Harbor Lights Coffee, Portland, Austin,
