@@ -683,19 +683,7 @@ struct ConstellationSceneView: NSViewRepresentable {
         private func fly(to id: String?, in scene: Constellation.Scene) {
             guard let view else { return }
             flownTo = id
-            let (at, from): (SCNVector3, SCNVector3) = {
-                guard let id, let s = scene.star(id) else { return (SCNVector3Zero, Self.home) }
-                // Where the star is now, after any drift of the world.
-                let p = world.convertPosition(SCNVector3(s.x, s.y, s.z), to: nil)
-                let spread = scene.neighbours(of: id).compactMap { scene.star($0) }.map { n in
-                    ((n.x - s.x) * (n.x - s.x) + (n.y - s.y) * (n.y - s.y) + (n.z - s.z) * (n.z - s.z)).squareRoot()
-                }.max() ?? 20
-                let dist = CGFloat(max(28, min(140, spread * 1.6 + s.size * 6)))
-                let len = max(1, (p.x * p.x + p.y * p.y + p.z * p.z).squareRoot())
-                // Pull back along the star's own direction from the centre, so the sky stays behind it.
-                let dir = len < 5 ? SCNVector3(0, 0.15, 1) : SCNVector3(p.x / len, p.y / len, p.z / len)
-                return (p, SCNVector3(p.x + dir.x * dist, p.y + dir.y * dist + 4, p.z + dir.z * dist))
-            }()
+            let (at, from) = flightTarget(id, in: scene)
             SCNTransaction.begin()
             SCNTransaction.animationDuration = 0.9
             SCNTransaction.animationTimingFunction = CAMediaTimingFunction(name: .easeInEaseOut)
@@ -703,6 +691,30 @@ struct ConstellationSceneView: NSViewRepresentable {
             camera.look(at: at)
             SCNTransaction.commit()
             view.defaultCameraController.target = at
+        }
+
+        /// Where the camera looks and stands for a star (or home when there is none), split into small steps for the type checker.
+        private func flightTarget(_ id: String?, in scene: Constellation.Scene) -> (SCNVector3, SCNVector3) {
+            guard let id, let s = scene.star(id) else { return (SCNVector3Zero, Self.home) }
+            // Where the star is now, after any drift of the world.
+            let p = world.convertPosition(SCNVector3(CGFloat(s.x), CGFloat(s.y), CGFloat(s.z)), to: nil)
+            var spread: Float = 20
+            for nid in scene.neighbours(of: id) {
+                guard let n = scene.star(nid) else { continue }
+                let dx: Float = n.x - s.x, dy: Float = n.y - s.y, dz: Float = n.z - s.z
+                let d: Float = (dx * dx + dy * dy + dz * dz).squareRoot()
+                if d > spread { spread = d }
+            }
+            let distF: Float = max(28, min(140, spread * 1.6 + s.size * 6))
+            let dist = CGFloat(distF)
+            let px = CGFloat(p.x), py = CGFloat(p.y), pz = CGFloat(p.z)
+            let len: CGFloat = max(1, (px * px + py * py + pz * pz).squareRoot())
+            // Pull back along the star's own direction from the centre, so the sky stays behind it.
+            let dir: SCNVector3 = len < 5 ? SCNVector3(0, 0.15, 1) : SCNVector3(px / len, py / len, pz / len)
+            let fx: CGFloat = px + CGFloat(dir.x) * dist
+            let fy: CGFloat = py + CGFloat(dir.y) * dist + 4
+            let fz: CGFloat = pz + CGFloat(dir.z) * dist
+            return (p, SCNVector3(fx, fy, fz))
         }
 
         /// Turns the world slowly while nothing is picked.
