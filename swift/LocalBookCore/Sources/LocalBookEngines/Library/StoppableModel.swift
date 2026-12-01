@@ -45,9 +45,12 @@ public enum GPUGate {
     }
 
     /// Tokens per prompt chunk. Small enough that one chunk finishes in about half a second: the phone's GPU takes
-    /// 256; a Mac's takes four times that in the same time, and fewer, larger chunks read a long prompt faster.
+    /// 256; a Mac's takes more in the same time, and fewer, larger chunks read a long prompt faster. The Mac's chunk
+    /// stays under 1,024 on purpose: with a head size of 256 (Gemma), a query of 1,024 tokens or more sends mlx 0.33
+    /// down its M5 "NAX" head-split attention kernel, whose JIT source does not compile (ml-explore/mlx#4832:
+    /// "Unable to build metal library from source … attention_nax_dsplit"), and the app dies building a timeline.
     #if os(macOS)
-    public static let prefillChunk = 1_024
+    public static let prefillChunk = 512
     #else
     public static let prefillChunk = 256
     #endif
