@@ -223,7 +223,7 @@ private struct MakeSheet: View {
                                 Text(layout?.hint ?? "The engine picks the form that fits the ask and the notes.")
                             }
                             Section {
-                                VisualThemePicker(theme: $theme).pickerStyle(.segmented)
+                                VisualThemePicker(theme: $theme).pickerStyle(.menu)
                             } header: { Text("Theme") } footer: { Text(VisualTheme.named(theme).tagline + ".") }
                             Section {
                                 Picker("Detail", selection: $detail) { ForEach(VisualSpec.Detail.allCases) { Text($0.label).tag($0) } }.pickerStyle(.segmented)
