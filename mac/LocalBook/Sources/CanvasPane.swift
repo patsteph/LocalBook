@@ -866,7 +866,7 @@ struct FloatingWindowView: View {
                     if n.refType == "insight" { InsightWindow(id: n.refId ?? "", notebookId: notebookId) }
                     else if let item = StudioStore.all(notebook: notebookId).first(where: { $0.id == n.refId }) { StudioItemDetail(item: item) }
                     else { missing("That Studio item is no longer in the library.") }
-                case CanvasNode.sourceKind: SourceWindow(node: n, notebookId: notebookId, library: library)
+                case CanvasNode.sourceKind: CanvasSourceWindow(node: n, notebookId: notebookId, library: library)
                 case CanvasNode.noteKind: NoteWindow(node: n, engine: engine)
                 default: QuestionWindow(node: n, onAsk: onAsk)
                 }
@@ -897,7 +897,7 @@ struct QuestionWindow: View {
 }
 
 /// A source's full text.
-struct SourceWindow: View {
+struct CanvasSourceWindow: View {
     let node: CanvasNode
     let notebookId: String
     let library: LibraryModel
