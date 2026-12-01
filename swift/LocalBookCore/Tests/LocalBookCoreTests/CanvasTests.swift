@@ -205,3 +205,163 @@ import Testing
         #expect(scene.clusters.allSatisfy { $0.hue >= 0 && $0.hue < 1 })
     }
 }
+
+@Suite struct ConstellationSkyTests {
+    private func graph() -> GraphInsight {
+        func n(_ id: String, _ type: String, _ m: Int, _ s: [String]) -> GraphInsight.Node { .init(id: id, name: id.capitalized, type: type, mentions: m, context: "", sourceIds: s) }
+        return GraphInsight(nodes: [n("rosa", "person", 12, ["s1", "s2"]), n("harbor", "company", 10, ["s1", "s2", "s3"]), n("kokoro", "product", 5, ["s4"]), n("yuki", "person", 2, ["s4"]), n("lonely", "concept", 1, ["s9"])],
+                            edges: [.init(a: "rosa", b: "harbor", relation: "founded", weight: 6), .init(a: "kokoro", b: "yuki", relation: "made by", weight: 2)])
+    }
+    private func topics() -> TopicsInsight {
+        TopicsInsight(topics: [
+            .init(id: "t1", name: "Harbor's founding", keywords: ["harbor", "founding", "rosa", "austin", "coffee", "beans"], chunkCount: 40, sources: ["history.md", "press.md"], sample: "Rosa founded Harbor…", sourceIds: ["s1", "s2"], sourceCounts: ["history.md": 30, "press.md": 10]),
+            .init(id: "t2", name: "Coffee sourcing", keywords: ["coffee", "beans", "farms", "harbor", "roast"], chunkCount: 12, sources: ["press.md", "farms.md"], sample: "", sourceIds: ["s2", "s3"]),
+            .init(id: "t3", name: "Kokoro speech", keywords: ["kokoro", "voice", "tokyo", "neural"], chunkCount: 9, sources: ["kokoro.pdf"], sample: "", sourceIds: ["s4"]),
+        ], chunksClustered: 61)
+    }
+
+    @Test func topicsBecomeHubsWithKeywordsAndEntities() {
+        let scene = Constellation.scene(.init(graph: graph(), topics: topics()))
+        #expect(scene.topics.count == 3 && scene.topics.allSatisfy(\.isHub))
+        let t1 = scene.star(Constellation.topicStarId("t1"))!
+        let t3 = scene.star(Constellation.topicStarId("t3"))!
+        #expect(t1.size > t3.size)                                             // more passages, bigger star
+        #expect(scene.keywords.filter { $0.topicId == "t1" }.count == 5)       // five key words a theme
+        #expect(scene.star(Constellation.keywordStarId("t1", "harbor"))?.kind == .keyword)
+        // Entities land in the theme whose sources they share; the stray forms a community of its own.
+        #expect(scene.star("rosa")?.topicId == "t1" && scene.star("kokoro")?.topicId == "t3")
+        #expect(scene.star("lonely")?.topicId == nil && scene.star("lonely") != nil)
+        #expect(scene.members(of: "t1").contains { $0.id == "rosa" } && scene.members(of: "t1").contains { $0.kind == .keyword })
+        // Topic ↔ topic links: t1 and t2 share harbor, coffee, beans (three of the top ten).
+        let tt = scene.links.filter { $0.kind == .topic }
+        #expect(tt.count == 1 && tt[0].relation.hasPrefix("share ") && tt[0].relation.contains("coffee"))
+        #expect(t1.connections == 1 && t3.connections == 0)
+        #expect(scene.clusters.count >= 4 && scene.clusters.filter { $0.topicId != nil }.count == 3)
+    }
+
+    @Test func enginePlacementWins() {
+        // The engine says rosa belongs to t2 by meaning; the sky follows it rather than the shared-sources rule.
+        let scene = Constellation.scene(.init(graph: graph(), topics: topics(), entityTopic: ["rosa": "t2"]))
+        #expect(scene.star("rosa")?.topicId == "t2")
+        let unknown = Constellation.scene(.init(graph: graph(), topics: topics(), entityTopic: ["rosa": "nope"]))
+        #expect(unknown.star("rosa")?.topicId == "t1")                        // an unknown topic id falls back
+    }
+
+    @Test func topicLinksBySharedSources() {
+        var t = topics().topics
+        t[1].keywords = ["farms", "roast", "water"]                             // no shared words with t1 any more
+        let links = Constellation.topicLinks(t)
+        #expect(links.count == 0)                                              // t1/t2 share only s2
+        t[1].sourceIds = ["s1", "s2"]
+        #expect(Constellation.topicLinks(t).count == 1 && Constellation.topicLinks(t)[0].relation == "2 shared sources")
+    }
+
+    @Test func sourceFilterKeepsOnlyThatSky() {
+        let only = Constellation.scene(.init(graph: graph(), topics: topics(), limitTo: "s4"))
+        #expect(only.topics.map(\.name) == ["Kokoro speech"])
+        #expect(Set(only.entities.map(\.id)) == ["kokoro", "yuki"])
+        let topicsOnly = Constellation.scene(.init(topics: topics()))
+        #expect(topicsOnly.topics.count == 3 && topicsOnly.entities.isEmpty && topicsOnly.keywords.count == 14)
+    }
+
+    @Test func explorationQuestionsParse() {
+        let raw = """
+        Here are some questions:
+        1. How did Rosa fund Harbor's first roastery?
+        - What role did Austin play in the founding?
+        * Not a question
+        Why did the founders choose coffee over tea, and what did it cost them?
+        Short?
+        5. Which farms supplied the first beans?
+        6. One more that should be cut by the limit?
+        """
+        let q = InsightPrompts.questions(from: raw)
+        #expect(q.count == 4)
+        #expect(q[0] == "How did Rosa fund Harbor's first roastery?" && q[1] == "What role did Austin play in the founding?")
+        #expect(!q.contains("Short?") && !q.contains { $0.contains("Not a question") })
+        let prompt = InsightPrompts.questionPrompt(topic: "Harbor", keywords: ["coffee"], samples: ["x"], asked: ["Who founded it?"])
+        #expect(prompt.contains("Harbor") && prompt.contains("Who founded it?"))
+    }
+}
+
+@Suite struct CanvasPresentationTests {
+    private func iso(_ daysAgo: Double) -> String { ISO8601DateFormatter().string(from: Date().addingTimeInterval(-daysAgo * 86_400)) }
+    private func chip(_ id: String, card: String?, x: Double, y: Double, refType: String = "exploration_query", kind: String = CanvasNode.chatKind, created: String? = nil) -> CanvasNode {
+        CanvasNode(id: id, kind: kind, refType: refType, refId: id, title: id, snapshot: .init(payload: id), x: x, y: y, topicId: card, createdAt: created)
+    }
+    private func layout() -> CanvasLayout {
+        let card = CanvasNode(id: "card", kind: CanvasNode.topicKind, title: "Founding", snapshot: .init(payload: ""), x: 0, y: 0, width: 720, height: 300)
+        let nodes = [card,
+                     chip("q1", card: "card", x: 24, y: 60, created: iso(1)),
+                     chip("q2", card: "card", x: 260, y: 60, created: iso(10)),
+                     chip("a1", card: "card", x: 24, y: 172, refType: "audio", kind: CanvasNode.artifactKind, created: iso(60)),
+                     chip("s1", card: nil, x: 900, y: 0, refType: "source", kind: CanvasNode.sourceKind),
+                     chip("lone", card: "other", x: 1200, y: 0, created: iso(2))]
+        let edges = [CanvasEdge(id: "e1", source: "q1", target: "s1", state: "provenance"), CanvasEdge(id: "e2", source: "q2", target: "lone", state: "user"),
+                     CanvasEdge(id: "e3", source: "q1", target: "q2", state: "researched", meta: ["insight": "both lean on the 2014 memo"])]
+        return CanvasLayout(nodes: nodes, edges: edges, topics: [CanvasTopic(id: "card", title: "Founding", centroid: [1, 0], members: 3)])
+    }
+
+    @Test func ranksReadInTimeOrder() {
+        let r = CanvasPresentation.ranks(layout())
+        #expect(r["q1"]?.index == 1 && r["q2"]?.index == 2 && r["a1"]?.index == 3 && r["a1"]?.total == 3)
+        #expect(r["s1"] == nil && r["lone"] == nil)                           // a card of one, or no card, gets no number
+    }
+
+    @Test func compositionCountsKinds() {
+        let c = CanvasPresentation.composition(layout())["card"]!
+        #expect(c.first?.refType == "exploration_query" && c.first?.count == 2)
+        #expect(c.contains { $0.refType == "audio" && $0.count == 1 })
+    }
+
+    @Test func recencyFadesWithAge() {
+        #expect(CanvasPresentation.recency(nil) == 1)
+        #expect(CanvasPresentation.recency(iso(0)) > 0.98)
+        let mid = CanvasPresentation.recency(iso(20))
+        #expect(mid > 0.7 && mid < 0.75)
+        #expect(CanvasPresentation.recency(iso(400)) == 0.4)
+        #expect(CanvasPresentation.date("2026-11-30T10:15:00.123456Z") != nil)  // Python's six digits
+        #expect(CanvasPresentation.date("2026-11-30T10:15:00Z") != nil && CanvasPresentation.date("yesterday") == nil)
+    }
+
+    @Test func lensesHideWithoutRemoving() {
+        let l = layout()
+        #expect(CanvasPresentation.outsideWindow(l, seconds: nil).isEmpty)
+        #expect(CanvasPresentation.outsideWindow(l, seconds: 7 * 86_400) == ["q2", "a1"])
+        let h = CanvasPresentation.hidden(l, collapsed: ["other"], window: 7 * 86_400)
+        #expect(h.nodes == ["q2", "a1", "lone"])
+        #expect(h.edges == ["e2", "e3"])                                      // e1 touches nothing hidden
+        #expect(l.nodes.count == 6)                                            // nothing was removed
+    }
+
+    @Test func dotsSkipJoinedPairs() {
+        let l = layout()
+        let cands = [CanvasCandidates.Candidate(a: "q1", b: "lone", score: 0.9, signal: "embed"), CanvasCandidates.Candidate(a: "q1", b: "q2", score: 0.8, signal: "concept"), CanvasCandidates.Candidate(a: "s1", b: "lone", score: 0.5, signal: "source")]
+        let d = CanvasPresentation.dots(for: "q1", candidates: cands, edges: l.edges)
+        #expect(d.map(\.b) == ["lone"])                                        // q1–q2 is already a researched edge
+        #expect(CanvasPresentation.dots(for: "lone", candidates: cands, edges: l.edges).map(\.score) == [0.9, 0.5])
+    }
+
+    @Test func pendingCountsWhatIsNotOnTheMap() {
+        let onMap = [CanvasNode(id: CanvasNode.derivedId(refType: "exploration_query", refId: "q1"), kind: CanvasNode.chatKind, refType: "exploration_query", refId: "q1", title: "Who founded Harbor?", snapshot: .init(payload: "")),
+                     CanvasNode(id: "artifact:a1", kind: CanvasNode.artifactKind, refType: "audio", refId: "a1", title: "Podcast", snapshot: .init(payload: ""))]
+        let l = CanvasLayout(nodes: onMap)
+        let turns = [JourneyTurn(id: "q1", notebookId: "nb", question: "Who founded Harbor?", answer: "a", sourcesUsed: [], filenames: []),
+                     JourneyTurn(id: "new", notebookId: "nb", question: "What changed in 2015?", answer: "a", sourcesUsed: [], filenames: []),
+                     JourneyTurn(id: "admin", notebookId: "nb", question: "@collector status", answer: "a", sourcesUsed: [], filenames: [])]
+        #expect(CanvasPresentation.pending(turns: turns, artifactIds: ["a1", "fresh"], layout: l) == 2)   // one new question, one new artifact
+    }
+
+    @Test func edgeLanguageAndCaptions() {
+        #expect(CanvasPresentation.edgeStyles.map(\.state) == CanvasEdge.states)
+        #expect(CanvasPresentation.style(for: "provenance").directed && CanvasPresentation.style(for: "researched").directed && !CanvasPresentation.style(for: "user").directed)
+        #expect(CanvasPresentation.style(for: "unknown").state == "user")
+        let l = layout()
+        #expect(CanvasPresentation.caption(l.edges[0]) == "" && CanvasPresentation.caption(l.edges[2]) == "both lean on the 2014 memo")
+        #expect(CanvasPresentation.caption(CanvasEdge(source: "a", target: "b", state: "tension", meta: ["severity": "high"])) == "high")
+        #expect(CanvasPresentation.look(refType: "audio", studioKind: nil, insightKind: nil).playable && CanvasPresentation.look(refType: "exploration_query", studioKind: nil, insightKind: nil).label == "Question")
+        #expect(CanvasPresentation.look(refType: "insight", studioKind: nil, insightKind: "timeline").label == "Timeline")
+        let slot = CanvasPresentation.nextSlot(in: l.nodes[0], members: l.members(of: "card"))
+        #expect(slot.x == CanvasPopulate.cardPadding && slot.y > 36 + CanvasPopulate.cardPadding)   // fourth slot: row two, column one
+    }
+}

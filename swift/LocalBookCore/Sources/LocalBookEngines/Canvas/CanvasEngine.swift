@@ -62,20 +62,57 @@ public final class CanvasEngine {
         save()
     }
 
+    public func removeNodes(_ ids: [String]) { for id in ids { layout.remove(node: id); vectors[id] = nil }; save() }
+
+    /// A note's text, edited in its window; the first line is its title.
+    public func setNoteText(_ id: String, _ text: String) {
+        guard let i = layout.nodes.firstIndex(where: { $0.id == id }), layout.nodes[i].kind == CanvasNode.noteKind else { return }
+        layout.nodes[i].snapshot.payload = text
+        layout.nodes[i].title = String((text.split(separator: "\n").first.map(String.init) ?? "Note").prefix(60))
+        layout.nodes[i].updatedAt = CanvasStore.stamp()
+        save()
+    }
+
+    /// Where the user left the map (pan and zoom), kept in the document as the old app did.
+    public func saveViewport(_ v: CanvasViewport) { layout.viewport = v; save() }
+
+    /// How many journey turns and Studio items are not on the map yet (the Refresh button's badge).
+    public func pendingCount(notebook: String) -> Int {
+        let ids = StudioStore.all(notebook: notebook).map(\.id) + InsightStore.all(notebook: notebook).map(\.id)
+        return CanvasPresentation.pending(turns: JourneyStore.turns(notebook: notebook), artifactIds: ids, layout: layout)
+    }
+
     public func grade(_ nodeId: String, _ grade: CanvasRecall.Grade) {
         layout.recall[nodeId] = CanvasRecall.graded(layout.recall[nodeId], grade)
         save()
     }
     public var due: [CanvasNode] { CanvasRecall.due(layout) }
 
+    public struct ElicitResult: Sendable { public var joined: String?; public var nearest: [(title: String, score: Double)] }
+
     /// The user's answer to "what were you exploring here?" on an orphan: kept on the node, and the node tries the
-    /// cards again with the intent folded into its meaning.
-    public func elicit(_ nodeId: String, intent: String, library: LibraryModel) async {
-        guard let i = layout.nodes.firstIndex(where: { $0.id == nodeId }) else { return }
+    /// cards again with the intent folded into its meaning. Says which card it joined and which were nearest.
+    @discardableResult
+    public func elicit(_ nodeId: String, intent: String, library: LibraryModel) async -> ElicitResult {
+        guard let i = layout.nodes.firstIndex(where: { $0.id == nodeId }) else { return ElicitResult(joined: nil, nearest: []) }
         layout.nodes[i].intent = intent
         if let v = try? await library.documentVector(intent + "\n" + layout.nodes[i].snapshot.payload) { vectors[nodeId] = v }
+        var nearest: [(title: String, score: Double)] = []
+        if let v = vectors[nodeId] {
+            let unit = VectorMath.normalized(v)
+            nearest = layout.topics.filter { $0.centroid.count == unit.count }.map { ($0.title, Double(VectorMath.dot(unit, VectorMath.normalized($0.centroid)))) }
+                .sorted { $0.score > $1.score }.prefix(3).map { $0 }
+        }
         assignCards(library: library, naming: nil)
+        // A node that joined a card moves into it.
+        if let n = layout.node(nodeId), let t = n.topicId, let card = layout.node(t) {
+            let slot = CanvasPresentation.nextSlot(in: card, members: layout.members(of: t).filter { $0.id != nodeId })
+            layout.move(nodeId, x: slot.x, y: slot.y)
+            placeNewMembers()
+        }
         save()
+        let joined = layout.node(nodeId)?.topicId.flatMap { t in layout.topics.first { $0.id == t }?.title }
+        return ElicitResult(joined: joined, nearest: nearest)
     }
 
     public func tidy() { layout = CanvasPopulate.arrange(layout); save() }

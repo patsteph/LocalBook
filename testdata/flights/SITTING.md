@@ -258,7 +258,35 @@ and delete `testdata/flights/mail/outbox/` when done (it is git-ignored).
     close it. Look over the window in light and in dark (System Settings › Appearance): **send back** any hard line or fixed-color
     surface you still see, with the pane it is in.
 
+## M. Flight 12: the Constellation and the Canvas at the old app's depth (10 minutes; Harbor Lights has sources and questions from A–D)
+
+47. Harbor Lights › **Constellation** (⌥⌘6). If the sky is empty it builds itself (three or more sources; the toolbar says
+    "Finding the themes…" then "Finding the people, places and things…" then "Placing the stars…"). **Pass:** big stars are the
+    notebook's themes, each with a tight ring of small key-word stars and named people/places/things on wider rings; the toolbar
+    counts "N themes · M things · K key words · L links"; the sky turns slowly; lines join themes that share key words. Flip
+    System Settings › Appearance: the sky follows light and dark. Click a theme star: the camera flies to it, the rest dims, the
+    inspector shows passages/sources/connected themes, the **key words** (click two, then **Ask about 2** → the Ask pane opens
+    with "Tell me about X and how it relates to Y"), **Sources** with passage counts (click one → the source window), **Connected
+    themes**, **Named here** chips, and **Questions to explore** (four arrive from the model; ↻ writes new ones; click one → asks
+    it). **Full view** flies home. Click a named thing: its connections, sources, "In theme …". The **Journey** tab (nothing
+    picked): your recent questions with "n % sure", sources read and file chips; "Explored most" lists files. Insights (⌥⌘4) no
+    longer offers Topics or Knowledge graph. **Send back:** the counts line and the four questions for one theme.
+48. Harbor Lights › **Canvas** (⌥⌘5), **Build the map** (or Refresh; the button says "Refresh · n new" when the journey has
+    things not yet on the map). **Pass:** cards arrive **folded**, each saying what it holds with coloured kind icons and counts;
+    double-click a card (or ▸) to open it; **Cards › Expand all**. Chips carry a coloured kind label (Question slate, Podcast
+    green, Quiz amber, Document blue, Source slate…) and "i/n" for their place in the card; older chips are fainter; made-from
+    lines are aqua with arrows; a line you draw is thick violet. Hover a chip's violet right-edge **handle**, drag it onto another
+    chip: a violet line. Amber **dots** on a chip are suggestions; hover for the partner and score, click one: joined. Time lens
+    **7d** hides older threads and shows "−n"; **All** brings them back; the minimap (bottom right) shows the whole map and the
+    view; drag in it to look around; pinch zooms; ⤢ fits. **Double-click a chip**: a floating window with the real thing (a
+    podcast chip plays; a quiz runs; a source reads; a question shows its answer and "Ask again on the map"); open four, a fifth
+    closes the oldest; drag the title bar, the corner resizes, **Esc** closes the top one. Right-click a question › **Perspectives
+    on this…**: a window asks each source and shows consensus and contested (not kept as an insight). Select a chip, press
+    **Delete**: gone (Refresh does not bring an existing thread back; a new one still arrives). Quit and relaunch: the map opens
+    where you left it, at the same zoom. **Send back:** which of these did not happen, and anything that felt heavier than the old
+    canvas.
+
 ## What to send back, in one message
 
 The step numbers that did not pass with what you saw (one line each), the C4 rate and three differences, the C6 Reveal line,
-the Collector run lines (25), the Correspondent run line (30), the Activity frequency word and the Changes lines (34, 35), the FileVault line (38), the deep answer's Check and Verify lines (44), the research bench summary rows, blind verdicts and key (47), the deep research's Check line and time (48), and section K's lines if you ran it. Everything else is taken as passed.
+the Collector run lines (25), the Correspondent run line (30), the Activity frequency word and the Changes lines (34, 35), the FileVault line (38), the deep answer's Check and Verify lines (44), the research bench summary rows, blind verdicts and key (47), the deep research's Check line and time (48), the Constellation counts and questions and the Canvas misses (section M), and section K's lines if you ran it. Everything else is taken as passed.

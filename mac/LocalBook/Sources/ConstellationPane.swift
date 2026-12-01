@@ -4,26 +4,36 @@ import LocalBookEngines
 import SceneKit
 import SwiftUI
 
-/// The Constellation: the notebook's knowledge graph as a star map in SceneKit. Each named thing is a star, sized by
-/// how connected it is; clusters (communities of the graph) have a colour and a patch of sky; the strongest star of a
-/// cluster sits at its centre. Click a star to read what it is, what it is connected to and which sources name it;
-/// pick a source to see only its stars. Drag to orbit, scroll to zoom.
+/// The Constellation: the notebook's themes and the people, places and things named in it, drawn as one sky. Each
+/// theme is a big star with its key words on a tight ring and its named things on wider rings; themes that share key
+/// words or sources are linked. Click a star to fly to it and read about it: a theme shows its passages, sources,
+/// connected themes, named things and four questions to explore; pick a source to see only its stars. The sky drifts
+/// slowly until something is picked. Drag to orbit, scroll to zoom. The two insights it is built from (Themes,
+/// Knowledge graph) live here and nowhere else.
 struct ConstellationPane: View {
     @Environment(AppModel.self) private var model
     @Environment(\.openWindow) private var openWindow
-    @State private var engine = InsightEngine()
+    @Environment(\.colorScheme) private var colorScheme
+    @State private var engine = ConstellationEngine()
     @State private var notebookId: String?
-    @State private var graphItem: Insight?
-    @State private var scene = Constellation.Scene(stars: [], links: [], clusters: [])
     @State private var picked: String?
     @State private var focusCluster: Int?
-    @State private var sourceFilter: String?
     @State private var sources: [LibraryStore.SourceInfo] = []
     @State private var showLabels = true
+    @State private var drift = true
+    @State private var side: Side = .sky
+    @State private var chosenWords: Set<String> = []
+    @State private var questions: [String] = []
+    @State private var questionsFor: String?
+    @State private var loadingQuestions = false
+    @State private var turns: [JourneyTurn] = []
+
+    private enum Side: String, CaseIterable { case sky = "Sky", journey = "Journey" }
 
     private var library: LibraryModel { model.library }
     private var notebook: LibraryNotebookInfo? { library.notebooks.first { $0.id == notebookId } }
-    private var graph: GraphInsight? { graphItem?.decode(GraphInsight.self) }
+    private var scene: Constellation.Scene { engine.scene }
+    private var dark: Bool { colorScheme == .dark }
 
     var body: some View {
         HSplitView {
@@ -32,45 +42,90 @@ struct ConstellationPane: View {
                 Divider()
                 if scene.stars.isEmpty { empty }
                 else {
-                    ConstellationSceneView(scene: scene, picked: $picked, focusCluster: focusCluster, showLabels: showLabels)
+                    ConstellationSceneView(scene: scene, picked: $picked, focusCluster: focusCluster, showLabels: showLabels, drift: drift && picked == nil && focusCluster == nil, dark: dark)
                 }
             }
             .frame(minWidth: 520, maxWidth: .infinity, maxHeight: .infinity)
-            inspector.frame(minWidth: 260, idealWidth: 300, maxWidth: 380)
+            inspector.frame(minWidth: 280, idealWidth: 320, maxWidth: 400)
         }
         .onAppear { if notebookId == nil || notebook == nil { notebookId = library.scopeToNotebook ?? library.notebooks.first?.id } }
         .onChange(of: library.scopeToNotebook) { _, id in if let id { notebookId = id } }
         .onChange(of: notebookId, initial: true) { _, _ in reload() }
-        .onChange(of: sourceFilter) { _, _ in rebuild() }
+        .onChange(of: picked) { _, id in
+            chosenWords = []
+            if let id, let star = scene.star(id), star.kind == .topic, let tid = star.topicId { loadQuestions(tid) } else { questions = []; questionsFor = nil }
+        }
+        .onChange(of: side) { _, s in if s == .journey, let notebookId { turns = JourneyStore.turns(notebook: notebookId) } }
     }
 
     private func reload() {
         guard let notebookId else { return }
-        graphItem = InsightStore.all(notebook: notebookId).first { $0.kind == .graph }
-        picked = nil; focusCluster = nil; sourceFilter = nil
-        Task { if let store = library.store { sources = await store.sources(notebook: notebookId) } }
-        rebuild()
-    }
-    private func rebuild() {
-        scene = graph.map { Constellation.scene($0, limitTo: sourceFilter) } ?? Constellation.Scene(stars: [], links: [], clusters: [])
-        if let picked, scene.star(picked) == nil { self.picked = nil }
-    }
-    private func build() {
-        guard let notebook else { return }
+        picked = nil; focusCluster = nil; chosenWords = []; questions = []; questionsFor = nil
+        turns = JourneyStore.turns(notebook: notebookId)
         Task {
-            if let made = await engine.makeGraph(in: notebook, library: library) { graphItem = made; rebuild() }
+            if let store = library.store { sources = await store.sources(notebook: notebookId) }
+            await engine.open(notebook: notebookId, library: library)
+            if let nb = notebook { await engine.autoBuildIfNeeded(notebook: nb, sourceCount: sources.count, library: library) }
         }
     }
+    private func build(_ what: ConstellationEngine.Build) {
+        guard let notebook else { return }
+        picked = nil; focusCluster = nil
+        Task { await engine.build(notebook: notebook, library: library, what: what) }
+    }
+    private func loadQuestions(_ topicId: String) {
+        guard let notebook, questionsFor != topicId || questions.isEmpty else { return }
+        questionsFor = topicId; questions = engine.topic(topicId)?.questions ?? []
+        guard questions.isEmpty else { return }
+        loadingQuestions = true
+        Task {
+            let made = await engine.questions(for: topicId, in: notebook, library: library)
+            if questionsFor == topicId { questions = made }
+            loadingQuestions = false
+        }
+    }
+    private func ask(_ q: String) {
+        guard let notebookId else { return }
+        library.query = q
+        model.selection = .notebook(notebookId)
+    }
+    private func openSource(named name: String, or ids: [String]) {
+        guard let notebookId else { return }
+        guard let s = sources.first(where: { $0.name == name }) ?? sources.first(where: { ids.contains($0.id) }) else { return }
+        openWindow(id: "source", value: SourceWindowKey(notebookId: notebookId, sourceId: s.id, name: s.name))
+    }
+    private var clusterHues: [Int: Double] { Dictionary(uniqueKeysWithValues: scene.clusters.map { ($0.id, $0.hue) }) }
+    private func tint(_ cluster: Int) -> Color { Color(hue: clusterHues[cluster] ?? 0, saturation: 0.65, brightness: dark ? 0.95 : 0.7) }
+
+    // MARK: toolbar
+
+    private var status: String { engine.insights.status.isEmpty ? engine.status : engine.insights.status }
 
     private var toolbar: some View {
         HStack(spacing: 10) {
-            Button { build() } label: { Label(graphItem == nil ? "Build the constellation" : "Rebuild", systemImage: "sparkles") }.disabled(engine.working || notebook == nil)
-            if let g = graphItem { Text("\(scene.stars.count) stars · \(scene.links.count) links · \(scene.clusters.count) clusters · made \(g.created.formatted(date: .abbreviated, time: .shortened))").font(.caption).foregroundStyle(.secondary).lineLimit(1) }
+            Menu {
+                Button("Build what's missing") { build(.missing) }
+                Divider()
+                Button("Rebuild the themes") { build(.topics) }
+                Button("Rebuild the people, places and things") { build(.graph) }
+                Button("Rebuild everything") { build(.all) }
+            } label: {
+                Label(engine.isEmpty ? "Build the constellation" : "Rebuild", systemImage: "sparkles")
+            } primaryAction: { build(engine.isEmpty ? .missing : .all) }
+            .disabled(engine.working || notebook == nil)
+            if !engine.isEmpty {
+                Text("\(scene.topics.count) themes · \(scene.entities.count) things · \(scene.keywords.count) key words · \(scene.links.count) links")
+                    .font(.caption).foregroundStyle(.secondary).lineLimit(1)
+            }
             Spacer()
-            if engine.working { ProgressView().controlSize(.small); Text(engine.status).font(.caption).foregroundStyle(.secondary).lineLimit(1) }
-            else if let e = engine.error { Text(e).font(.caption).foregroundStyle(.red).lineLimit(1) }
+            if engine.working { ProgressView().controlSize(.small); Text(status).font(.caption).foregroundStyle(.secondary).lineLimit(1) }
+            else if let e = engine.error { Text(e).font(.caption).foregroundStyle(.red).lineLimit(1).help(e) }
+            if picked != nil || focusCluster != nil {
+                Button { picked = nil; focusCluster = nil } label: { Label("Full view", systemImage: "arrow.counterclockwise") }
+            }
             Toggle(isOn: $showLabels) { Label("Names", systemImage: "textformat") }.toggleStyle(.button)
-            Picker("Source", selection: $sourceFilter) {
+            Toggle(isOn: $drift) { Label("Drift", systemImage: "rotate.3d") }.toggleStyle(.button).help("Turn the sky slowly while nothing is picked")
+            Picker("Source", selection: Binding(get: { engine.sourceFilter }, set: { engine.sourceFilter = $0; picked = nil; focusCluster = nil })) {
                 Text("All sources").tag(String?.none)
                 ForEach(sources) { s in Text(s.name).tag(String?.some(s.id)) }
             }
@@ -83,37 +138,32 @@ struct ConstellationPane: View {
     private var empty: some View {
         VStack(spacing: 10) {
             Image(systemName: "sparkles").font(.system(size: 36)).foregroundStyle(.secondary)
-            Text(graphItem == nil ? "No constellation yet" : "Nothing to show").font(.title3)
-            Text(graphItem == nil ? "Build it from the people, places and things named in \(notebook?.title ?? "this notebook"). It is the knowledge graph from Insights, drawn as a sky."
-                                   : "No star of this graph comes from that source.").font(.callout).foregroundStyle(.secondary).multilineTextAlignment(.center).frame(maxWidth: 440)
-            if graphItem == nil { Button("Build the constellation") { build() }.disabled(engine.working || notebook == nil) }
+            Text(engine.isEmpty ? (engine.working ? "Building the constellation" : "No constellation yet") : "Nothing to show").font(.title3)
+            if engine.working { ProgressView().controlSize(.small); Text(status).font(.callout).foregroundStyle(.secondary) }
+            else {
+                Text(engine.isEmpty ? "It finds the themes in \(notebook?.title ?? "this notebook") and the people, places and things they name, and draws them as a sky. It builds itself once a notebook has three sources."
+                                    : "No star comes from that source.").font(.callout).foregroundStyle(.secondary).multilineTextAlignment(.center).frame(maxWidth: 440)
+                if engine.isEmpty { Button("Build the constellation") { build(.missing) }.disabled(notebook == nil) }
+            }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .background(Color.black.opacity(0.85))
+        .background(dark ? Color(red: 0.04, green: 0.04, blue: 0.08) : Color(nsColor: .windowBackgroundColor))
     }
+
+    // MARK: inspector
 
     private var inspector: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 12) {
-                if let id = picked, let star = scene.star(id) { starDetail(star) }
-                else {
-                    Text(notebook?.title ?? "Constellation").font(.headline)
-                    Text("Click a star to read about it. Clusters:").font(.caption).foregroundStyle(.secondary)
-                    ForEach(scene.clusters) { c in
-                        Button {
-                            focusCluster = focusCluster == c.id ? nil : c.id
-                        } label: {
-                            HStack(spacing: 8) {
-                                Circle().fill(Color(hue: c.hue, saturation: 0.65, brightness: 0.95)).frame(width: 10, height: 10)
-                                Text(c.name).font(.callout).lineLimit(1)
-                                Spacer()
-                                Text("\(c.members.count)").font(.caption).foregroundStyle(.secondary)
-                            }
-                            .padding(.vertical, 3).padding(.horizontal, 6)
-                            .background(RoundedRectangle(cornerRadius: 6).fill(focusCluster == c.id ? Color.accentColor.opacity(0.15) : .clear))
-                        }
-                        .buttonStyle(.plain)
+                if let id = picked, let star = scene.star(id) {
+                    switch star.kind {
+                    case .topic: topicDetail(star)
+                    case .entity: entityDetail(star)
+                    case .keyword: keywordDetail(star)
                     }
+                } else {
+                    Picker("", selection: $side) { ForEach(Side.allCases, id: \.self) { Text($0.rawValue).tag($0) } }.pickerStyle(.segmented).labelsHidden()
+                    if side == .sky { skySide } else { journeySide }
                 }
             }
             .padding(12)
@@ -121,17 +171,233 @@ struct ConstellationPane: View {
         .background(Color(nsColor: .windowBackgroundColor))
     }
 
-    @ViewBuilder private func starDetail(_ s: Constellation.Star) -> some View {
+    private var skySide: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Text(notebook?.title ?? "Constellation").font(.headline)
+            if let t = engine.topics { Text("Themes made \(t.created.formatted(date: .abbreviated, time: .shortened))").font(.caption2).foregroundStyle(.secondary) }
+            if let g = engine.graph { Text("People, places and things made \(g.created.formatted(date: .abbreviated, time: .shortened))").font(.caption2).foregroundStyle(.secondary) }
+            if scene.clusters.isEmpty {
+                Text("Build the constellation to see the notebook's themes here.").font(.caption).foregroundStyle(.secondary)
+            } else {
+                Text("Click a star to fly to it. Click a theme below to light up its patch of sky.").font(.caption).foregroundStyle(.secondary)
+                ForEach(scene.clusters) { c in clusterRow(c) }
+            }
+        }
+    }
+
+    private func clusterRow(_ c: Constellation.Cluster) -> some View {
+        Button {
+            if let tid = c.topicId { picked = Constellation.topicStarId(tid); focusCluster = nil }
+            else { focusCluster = focusCluster == c.id ? nil : c.id; picked = nil }
+        } label: {
+            HStack(spacing: 8) {
+                Circle().fill(tint(c.id)).frame(width: 10, height: 10)
+                VStack(alignment: .leading, spacing: 1) {
+                    Text(c.name).font(.callout).lineLimit(1)
+                    if let tid = c.topicId, let t = engine.topic(tid) {
+                        Text("\(t.chunkCount) passages · \(t.sources.count) source\(t.sources.count == 1 ? "" : "s") · \(scene.members(of: tid).filter { $0.kind == .entity }.count) named").font(.caption2).foregroundStyle(.secondary).lineLimit(1)
+                    }
+                }
+                Spacer()
+                Text("\(c.members.count)").font(.caption).foregroundStyle(.secondary)
+            }
+            .padding(.vertical, 4).padding(.horizontal, 6)
+            .background(RoundedRectangle(cornerRadius: 6).fill(focusCluster == c.id ? Color.accentColor.opacity(0.15) : .clear))
+        }
+        .buttonStyle(.plain)
+    }
+
+    private var recent: [JourneyTurn] { turns.filter { CanvasPopulate.isLearning($0.question) }.sorted { $0.timestamp > $1.timestamp } }
+    private var exploredMost: [(name: String, count: Int)] {
+        var counts: [String: Int] = [:]
+        for t in recent { for f in t.filenames { counts[f, default: 0] += 1 } }
+        return counts.map { (name: $0.key, count: $0.value) }.sorted { $0.count != $1.count ? $0.count > $1.count : $0.name < $1.name }.prefix(6).map { $0 }
+    }
+
+    private var journeySide: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Text("Your journey").font(.headline)
+            if recent.isEmpty {
+                Text("Questions you ask in this notebook appear here, with how sure the answer was and what it read.").font(.caption).foregroundStyle(.secondary)
+            } else {
+                Text("\(recent.count) question\(recent.count == 1 ? "" : "s") asked · \(Set(recent.flatMap(\.filenames)).count) source\(Set(recent.flatMap(\.filenames)).count == 1 ? "" : "s") read").font(.caption).foregroundStyle(.secondary)
+                if !exploredMost.isEmpty {
+                    Text("Explored most").font(.subheadline.weight(.semibold))
+                    WrapLayout(spacing: 4) {
+                        ForEach(exploredMost, id: \.name) { e in
+                            Button { openSource(named: e.name, or: []) } label: {
+                                Text("\(e.name) · \(e.count)").font(.caption2).lineLimit(1).padding(.horizontal, 6).padding(.vertical, 2).background(Color.accentColor.opacity(0.12), in: Capsule())
+                            }.buttonStyle(.plain)
+                        }
+                    }
+                }
+                Text("Recent questions").font(.subheadline.weight(.semibold))
+                ForEach(recent.prefix(20)) { t in journeyRow(t) }
+            }
+        }
+    }
+
+    private func journeyRow(_ t: JourneyTurn) -> some View {
+        VStack(alignment: .leading, spacing: 3) {
+            Button { ask(t.question) } label: { Text(t.question).font(.callout).multilineTextAlignment(.leading).lineLimit(3) }.buttonStyle(.plain).help("Ask again")
+            HStack(spacing: 6) {
+                Text(t.timestamp.formatted(.relative(presentation: .named))).font(.caption2).foregroundStyle(.secondary)
+                Text("·").font(.caption2).foregroundStyle(.secondary)
+                Text("\(Int((t.confidence * 100).rounded()))% sure").font(.caption2).foregroundStyle(t.confidence < 0.5 ? .orange : .secondary)
+                Text("·").font(.caption2).foregroundStyle(.secondary)
+                Text("\(t.sourcesUsed.count) source\(t.sourcesUsed.count == 1 ? "" : "s")").font(.caption2).foregroundStyle(.secondary)
+            }
+            if !t.filenames.isEmpty {
+                WrapLayout(spacing: 4) {
+                    ForEach(t.filenames.prefix(4), id: \.self) { f in
+                        Text(f).font(.caption2).lineLimit(1).padding(.horizontal, 5).padding(.vertical, 1).background(Color.secondary.opacity(0.12), in: Capsule())
+                    }
+                }
+            }
+        }
+        .padding(.vertical, 2)
+    }
+
+    // MARK: a theme
+
+    @ViewBuilder private func topicDetail(_ s: Constellation.Star) -> some View {
+        detailHeader(s, kind: "Theme")
+        if let tid = s.topicId, let t = engine.topic(tid) {
+            let themes = scene.links.filter { $0.kind == .topic && ($0.a == s.id || $0.b == s.id) }
+            Text("\(t.chunkCount) passages · \(t.sources.count) source\(t.sources.count == 1 ? "" : "s") · \(themes.count) connected theme\(themes.count == 1 ? "" : "s")").font(.caption).foregroundStyle(.secondary)
+            if !t.sample.isEmpty { Text(t.sample).font(.callout).foregroundStyle(.secondary).lineLimit(6) }
+            topicKeywords(t)
+            topicSources(t)
+            topicThemes(s, links: themes)
+            topicEntities(tid)
+            topicQuestions(tid)
+            HStack {
+                Button("Ask about this theme") { ask("What do my sources say about \(t.name)?") }
+                Button("Keep as finding") {
+                    guard let notebookId else { return }
+                    FindingsStore.save(Finding(notebookId: notebookId, kind: .highlight, title: t.name, text: t.sample.isEmpty ? t.keywords.joined(separator: ", ") : t.sample, refs: t.sourceIds ?? []))
+                    NotificationCenter.default.post(name: .findingsChanged, object: nil)
+                }
+            }
+            .controlSize(.small)
+        }
+    }
+
+    @ViewBuilder private func detailHeader(_ s: Constellation.Star, kind: String) -> some View {
         HStack {
-            Circle().fill(Color(hue: scene.clusters.first { $0.id == s.cluster }?.hue ?? 0, saturation: 0.65, brightness: 0.95)).frame(width: 12, height: 12)
-            Text(s.type.capitalized).font(.caption).foregroundStyle(.secondary)
+            Circle().fill(tint(s.cluster)).frame(width: 12, height: 12)
+            Text(kind).font(.caption).foregroundStyle(.secondary)
             Spacer()
-            Button { picked = nil } label: { Image(systemName: "xmark.circle") }.buttonStyle(.borderless)
+            Button { picked = nil } label: { Image(systemName: "xmark.circle") }.buttonStyle(.borderless).help("Back to the full sky")
         }
         Text(s.name).font(.title3.weight(.semibold))
+    }
+
+    @ViewBuilder private func topicKeywords(_ t: TopicsInsight.Topic) -> some View {
+        HStack {
+            Text("Key words").font(.subheadline.weight(.semibold))
+            Spacer()
+            if !chosenWords.isEmpty {
+                Button("Ask about \(chosenWords.count)") {
+                    let words = t.keywords.filter { chosenWords.contains($0) }
+                    ask(words.count == 1 ? "Tell me about \(words[0])" : "Tell me about \(words[0]) and how it relates to \(words.dropFirst().joined(separator: ", "))")
+                }.controlSize(.mini)
+            }
+        }
+        Text("Click words to pick them, then ask how they relate.").font(.caption2).foregroundStyle(.secondary)
+        WrapLayout(spacing: 4) {
+            ForEach(t.keywords.prefix(20), id: \.self) { w in
+                Button { if chosenWords.contains(w) { chosenWords.remove(w) } else { chosenWords.insert(w) } } label: {
+                    Text(w).font(.caption).padding(.horizontal, 7).padding(.vertical, 3)
+                        .background(chosenWords.contains(w) ? Color.accentColor.opacity(0.35) : Color.accentColor.opacity(0.12), in: Capsule())
+                }.buttonStyle(.plain)
+            }
+        }
+    }
+
+    @ViewBuilder private func topicSources(_ t: TopicsInsight.Topic) -> some View {
+        let counts = (t.sourceCounts ?? Dictionary(uniqueKeysWithValues: t.sources.map { ($0, 0) })).sorted { $0.value != $1.value ? $0.value > $1.value : $0.key < $1.key }
+        if !counts.isEmpty {
+            Text("Sources").font(.subheadline.weight(.semibold))
+            ForEach(counts.prefix(8), id: \.key) { name, n in
+                Button { openSource(named: name, or: t.sourceIds ?? []) } label: {
+                    HStack {
+                        Label(name, systemImage: "doc").font(.callout).lineLimit(1)
+                        Spacer()
+                        if n > 0 { Text("\(n) passage\(n == 1 ? "" : "s")").font(.caption).foregroundStyle(.secondary) }
+                    }
+                }.buttonStyle(.plain)
+            }
+        }
+    }
+
+    @ViewBuilder private func topicThemes(_ s: Constellation.Star, links: [Constellation.Link]) -> some View {
+        if !links.isEmpty {
+            Text("Connected themes").font(.subheadline.weight(.semibold))
+            ForEach(links.sorted { $0.weight > $1.weight }) { l in
+                let other = l.a == s.id ? l.b : l.a
+                Button { picked = other } label: {
+                    HStack {
+                        Text(scene.star(other)?.name ?? other).font(.callout).lineLimit(1)
+                        Spacer()
+                        Text(l.relation).font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                    }
+                }.buttonStyle(.plain)
+            }
+        }
+    }
+
+    @ViewBuilder private func topicEntities(_ tid: String) -> some View {
+        let named = scene.members(of: tid).filter { $0.kind == .entity }.sorted { $0.connections != $1.connections ? $0.connections > $1.connections : $0.mentions > $1.mentions }
+        if !named.isEmpty {
+            Text("Named here").font(.subheadline.weight(.semibold))
+            WrapLayout(spacing: 4) {
+                ForEach(named.prefix(24)) { e in
+                    Button { picked = e.id } label: {
+                        Text(e.name).font(.caption).padding(.horizontal, 7).padding(.vertical, 3).background(Color.secondary.opacity(0.12), in: Capsule())
+                    }.buttonStyle(.plain).help(e.type.capitalized + (e.context.isEmpty ? "" : " · " + e.context))
+                }
+            }
+        }
+    }
+
+    @ViewBuilder private func topicQuestions(_ tid: String) -> some View {
+        HStack {
+            Text("Questions to explore").font(.subheadline.weight(.semibold))
+            Spacer()
+            if loadingQuestions { ProgressView().controlSize(.mini) }
+            else {
+                Button { engine.forgetQuestions(for: tid); questions = []; questionsFor = nil; loadQuestions(tid) } label: { Image(systemName: "arrow.clockwise") }
+                    .buttonStyle(.borderless).help("Write new questions").disabled(notebook == nil || library.gemma == nil)
+            }
+        }
+        if questions.isEmpty && !loadingQuestions {
+            Text(library.gemma == nil ? "Questions arrive once the answer model has loaded." : "No questions yet.").font(.caption).foregroundStyle(.secondary)
+        }
+        ForEach(questions, id: \.self) { q in
+            Button { ask(q) } label: {
+                HStack(alignment: .top, spacing: 6) {
+                    Image(systemName: "questionmark.circle").foregroundStyle(.secondary)
+                    Text(q).font(.callout).multilineTextAlignment(.leading)
+                    Spacer(minLength: 0)
+                }
+                .padding(6).background(RoundedRectangle(cornerRadius: 6).fill(Color.accentColor.opacity(0.08)))
+            }.buttonStyle(.plain).help("Ask this")
+        }
+    }
+
+    // MARK: a named thing
+
+    @ViewBuilder private func entityDetail(_ s: Constellation.Star) -> some View {
+        detailHeader(s, kind: s.type.capitalized)
         if !s.context.isEmpty { Text(s.context).font(.callout) }
-        Text("\(s.mentions) mention\(s.mentions == 1 ? "" : "s") · \(s.connections) connection\(s.connections == 1 ? "" : "s") · in “\(scene.clusters.first { $0.id == s.cluster }?.name ?? "")”").font(.caption).foregroundStyle(.secondary)
-        let links = scene.links.filter { $0.a == s.id || $0.b == s.id }.sorted { $0.weight > $1.weight }
+        Text("\(s.mentions) mention\(s.mentions == 1 ? "" : "s") · \(s.connections) connection\(s.connections == 1 ? "" : "s")").font(.caption).foregroundStyle(.secondary)
+        if let tid = s.topicId, let t = engine.topic(tid) {
+            Button { picked = Constellation.topicStarId(tid) } label: { Label("In theme “\(t.name)”", systemImage: "circle.hexagongrid") }.buttonStyle(.link).controlSize(.small)
+        } else if let c = scene.clusters.first(where: { $0.id == s.cluster }) {
+            Text("In cluster “\(c.name)”").font(.caption).foregroundStyle(.secondary)
+        }
+        let links = scene.links.filter { $0.kind == .entity && ($0.a == s.id || $0.b == s.id) }.sorted { $0.weight > $1.weight }
         if !links.isEmpty {
             Text("Connected to").font(.subheadline.weight(.semibold))
             ForEach(links) { l in
@@ -142,8 +408,7 @@ struct ConstellationPane: View {
                         Spacer()
                         Text(l.relation.isEmpty ? "×\(l.weight)" : l.relation).font(.caption).foregroundStyle(.secondary).lineLimit(1)
                     }
-                }
-                .buttonStyle(.plain)
+                }.buttonStyle(.plain)
             }
         }
         let named = sources.filter { s.sourceIds.contains($0.id) }
@@ -152,12 +417,11 @@ struct ConstellationPane: View {
             ForEach(named) { src in
                 Button { if let notebookId { openWindow(id: "source", value: SourceWindowKey(notebookId: notebookId, sourceId: src.id, name: src.name)) } } label: {
                     Label(src.name, systemImage: "doc").font(.callout).lineLimit(1)
-                }
-                .buttonStyle(.plain)
+                }.buttonStyle(.plain)
             }
         }
         HStack {
-            Button("Ask about this") { if let notebookId { library.query = "What do my sources say about \(s.name)?"; model.selection = .notebook(notebookId) } }
+            Button("Ask about this") { ask("What do my sources say about \(s.name)?") }
             Button("Keep as finding") {
                 guard let notebookId else { return }
                 FindingsStore.save(Finding(notebookId: notebookId, kind: .highlight, title: s.name, text: s.context.isEmpty ? "\(s.name) (\(s.type))" : s.context, refs: s.sourceIds))
@@ -166,35 +430,107 @@ struct ConstellationPane: View {
         }
         .controlSize(.small)
     }
+
+    // MARK: a key word
+
+    @ViewBuilder private func keywordDetail(_ s: Constellation.Star) -> some View {
+        detailHeader(s, kind: "Key word")
+        if let tid = s.topicId, let t = engine.topic(tid) {
+            Button { picked = Constellation.topicStarId(tid) } label: { Label("In theme “\(t.name)”", systemImage: "circle.hexagongrid") }.buttonStyle(.link).controlSize(.small)
+            let elsewhere = (engine.topicsInsight?.topics ?? []).filter { $0.id != tid && $0.keywords.contains(s.name) }
+            if !elsewhere.isEmpty {
+                Text("Also a key word of").font(.subheadline.weight(.semibold))
+                ForEach(elsewhere) { o in
+                    Button { picked = Constellation.topicStarId(o.id) } label: { Text(o.name).font(.callout).lineLimit(1) }.buttonStyle(.plain)
+                }
+            }
+            HStack {
+                Button("Ask about this") { ask("Tell me about \(s.name) in the context of \(t.name)") }
+                Button("Relate to the theme's other words") {
+                    let others = t.keywords.filter { $0 != s.name }.prefix(3)
+                    ask("Tell me about \(s.name) and how it relates to \(others.joined(separator: ", "))")
+                }
+            }
+            .controlSize(.small)
+        }
+    }
 }
 
-/// The SceneKit view: stars as spheres, links as lines, names as billboarded text, a field of faint stars behind.
+/// Lays children out in rows, wrapping like words in a paragraph.
+struct WrapLayout: Layout {
+    var spacing: CGFloat = 4
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        let width = proposal.width ?? 300
+        var x: CGFloat = 0, y: CGFloat = 0, rowH: CGFloat = 0
+        for v in subviews {
+            let s = v.sizeThatFits(.unspecified)
+            if x > 0 && x + s.width > width { x = 0; y += rowH + spacing; rowH = 0 }
+            x += s.width + spacing; rowH = max(rowH, s.height)
+        }
+        return CGSize(width: width, height: y + rowH)
+    }
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        var x: CGFloat = 0, y: CGFloat = 0, rowH: CGFloat = 0
+        for v in subviews {
+            let s = v.sizeThatFits(.unspecified)
+            if x > 0 && x + s.width > bounds.width { x = 0; y += rowH + spacing; rowH = 0 }
+            v.place(at: CGPoint(x: bounds.minX + x, y: bounds.minY + y), proposal: .unspecified)
+            x += s.width + spacing; rowH = max(rowH, s.height)
+        }
+    }
+}
+
+/// The SceneKit view: themes as big stars, their key words on a tight ring, named things on wider rings, links as
+/// lines, names as billboarded text, a field of faint stars behind. Clicking a star flies the camera to it, with its
+/// neighbours lit; clearing the pick flies home. The sky drifts slowly while nothing is picked and follows light or dark.
 struct ConstellationSceneView: NSViewRepresentable {
     let scene: Constellation.Scene
     @Binding var picked: String?
     let focusCluster: Int?
     let showLabels: Bool
+    let drift: Bool
+    let dark: Bool
 
     func makeCoordinator() -> Coordinator { Coordinator(picked: $picked) }
 
     func makeNSView(context: Context) -> SCNView {
-        let view = SCNView()
-        view.backgroundColor = NSColor(calibratedRed: 0.04, green: 0.04, blue: 0.08, alpha: 1)
+        let view = StarView()
         view.allowsCameraControl = true
         view.autoenablesDefaultLighting = false
         view.antialiasingMode = .multisampling4X
         view.scene = SCNScene()
         let click = NSClickGestureRecognizer(target: context.coordinator, action: #selector(Coordinator.click(_:)))
         view.addGestureRecognizer(click)
+        view.hover = { [weak coordinator = context.coordinator] p in coordinator?.isStar(at: p) ?? false }
         context.coordinator.view = view
-        context.coordinator.rebuild(scene, labels: showLabels)
+        context.coordinator.rebuild(scene, labels: showLabels, dark: dark)
         context.coordinator.style(picked: picked, focus: focusCluster, in: scene)
+        context.coordinator.drift(drift)
         return view
     }
 
     func updateNSView(_ view: SCNView, context: Context) {
-        if context.coordinator.built != scene || context.coordinator.labels != showLabels { context.coordinator.rebuild(scene, labels: showLabels) }
-        context.coordinator.style(picked: picked, focus: focusCluster, in: scene)
+        let c = context.coordinator
+        if c.built != scene || c.labels != showLabels || c.dark != dark { c.rebuild(scene, labels: showLabels, dark: dark) }
+        c.style(picked: picked, focus: focusCluster, in: scene)
+        c.drift(drift)
+    }
+
+    /// An SCNView that shows a pointing hand over a star.
+    final class StarView: SCNView {
+        var hover: (@MainActor (CGPoint) -> Bool)?
+        private var tracking: NSTrackingArea?
+        override func updateTrackingAreas() {
+            super.updateTrackingAreas()
+            if let tracking { removeTrackingArea(tracking) }
+            let t = NSTrackingArea(rect: bounds, options: [.mouseMoved, .activeInKeyWindow, .inVisibleRect], owner: self, userInfo: nil)
+            addTrackingArea(t); tracking = t
+        }
+        override func mouseMoved(with event: NSEvent) {
+            super.mouseMoved(with: event)
+            if hover?(convert(event.locationInWindow, from: nil)) == true { NSCursor.pointingHand.set() } else { NSCursor.arrow.set() }
+        }
+        override func mouseExited(with event: NSEvent) { super.mouseExited(with: event); NSCursor.arrow.set() }
     }
 
     @MainActor final class Coordinator: NSObject {
@@ -202,70 +538,89 @@ struct ConstellationSceneView: NSViewRepresentable {
         weak var view: SCNView?
         var built: Constellation.Scene?
         var labels = true
+        var dark = true
         private var starNodes: [String: SCNNode] = [:]
         private var labelNodes: [String: SCNNode] = [:]
         private var linkNodes: [(a: String, b: String, node: SCNNode)] = []
-        private var root = SCNNode()
+        private var world = SCNNode()
+        private var camera = SCNNode()
+        private var flownTo: String?
+        private var drifting = false
+        private static let home = SCNVector3(0, 20, 230)
 
         init(picked: Binding<String?>) { self.picked = picked }
 
-        func rebuild(_ scene: Constellation.Scene, labels: Bool) {
+        func rebuild(_ scene: Constellation.Scene, labels: Bool, dark: Bool) {
             guard let view, let scn = view.scene else { return }
-            built = scene; self.labels = labels
-            root.removeFromParentNode()
-            root = SCNNode()
-            starNodes = [:]; labelNodes = [:]; linkNodes = []
-            scn.rootNode.addChildNode(root)
+            built = scene; self.labels = labels; self.dark = dark
+            view.backgroundColor = dark ? NSColor(calibratedRed: 0.04, green: 0.04, blue: 0.08, alpha: 1) : NSColor(calibratedRed: 0.96, green: 0.97, blue: 0.99, alpha: 1)
+            world.removeFromParentNode(); camera.removeFromParentNode()
+            world = SCNNode(); camera = SCNNode()
+            starNodes = [:]; labelNodes = [:]; linkNodes = []; flownTo = nil; drifting = false
+            scn.rootNode.addChildNode(world)
 
-            // Sky: a few hundred faint points far away.
-            var pts: [SCNVector3] = []
-            var seed: UInt64 = 7
-            func next() -> Float { seed = seed &* 6364136223846793005 &+ 1442695040888963407; return Float(seed >> 33) / Float(UInt32.max) }
-            for _ in 0..<600 {
-                let u = next() * 2 - 1, t = next() * 2 * .pi, r: Float = 320 + next() * 80
-                let s = (1 - u * u).squareRoot()
-                pts.append(SCNVector3(r * s * cos(t), r * u, r * s * sin(t)))
+            // Sky: a few hundred faint points far away (dark only; a light sky is plain).
+            if dark {
+                var pts: [SCNVector3] = []
+                var seed: UInt64 = 7
+                func next() -> Float { seed = seed &* 6364136223846793005 &+ 1442695040888963407; return Float(seed >> 33) / Float(UInt32.max) }
+                for _ in 0..<600 {
+                    let u = next() * 2 - 1, t = next() * 2 * .pi, r: Float = 320 + next() * 80
+                    let s = (1 - u * u).squareRoot()
+                    pts.append(SCNVector3(r * s * cos(t), r * u, r * s * sin(t)))
+                }
+                let src = SCNGeometrySource(vertices: pts)
+                let idx = (0..<pts.count).map { UInt32($0) }
+                let el = SCNGeometryElement(indices: idx, primitiveType: .point)
+                el.pointSize = 1.5; el.minimumPointScreenSpaceRadius = 0.6; el.maximumPointScreenSpaceRadius = 1.6
+                let sky = SCNGeometry(sources: [src], elements: [el])
+                sky.firstMaterial?.diffuse.contents = NSColor(white: 0.85, alpha: 0.55)
+                sky.firstMaterial?.lightingModel = .constant
+                world.addChildNode(SCNNode(geometry: sky))
             }
-            let src = SCNGeometrySource(vertices: pts)
-            let idx = (0..<pts.count).map { UInt32($0) }
-            let el = SCNGeometryElement(indices: idx, primitiveType: .point)
-            el.pointSize = 1.5; el.minimumPointScreenSpaceRadius = 0.6; el.maximumPointScreenSpaceRadius = 1.6
-            let sky = SCNGeometry(sources: [src], elements: [el])
-            sky.firstMaterial?.diffuse.contents = NSColor(white: 0.85, alpha: 0.55)
-            sky.firstMaterial?.lightingModel = .constant
-            root.addChildNode(SCNNode(geometry: sky))
 
-            let ambient = SCNNode(); ambient.light = SCNLight(); ambient.light?.type = .ambient; ambient.light?.intensity = 350; ambient.light?.color = NSColor.white
-            root.addChildNode(ambient)
-            let omni = SCNNode(); omni.light = SCNLight(); omni.light?.type = .omni; omni.light?.intensity = 900; omni.light?.color = NSColor(calibratedRed: 0.75, green: 0.65, blue: 1, alpha: 1)
+            let ambient = SCNNode(); ambient.light = SCNLight(); ambient.light?.type = .ambient; ambient.light?.intensity = dark ? 350 : 650; ambient.light?.color = NSColor.white
+            scn.rootNode.addChildNode(ambient)
+            let omni = SCNNode(); omni.light = SCNLight(); omni.light?.type = .omni; omni.light?.intensity = dark ? 900 : 700; omni.light?.color = dark ? NSColor(calibratedRed: 0.75, green: 0.65, blue: 1, alpha: 1) : NSColor.white
             omni.position = SCNVector3(60, 80, 120)
-            root.addChildNode(omni)
+            scn.rootNode.addChildNode(omni)
 
             let hues = Dictionary(uniqueKeysWithValues: scene.clusters.map { ($0.id, $0.hue) })
+            let ink = dark ? NSColor(white: 0.95, alpha: 1) : NSColor(white: 0.12, alpha: 1)
             for s in scene.stars {
                 let sphere = SCNSphere(radius: CGFloat(s.size))
-                sphere.segmentCount = s.isHub ? 32 : 14
-                let color = NSColor(hue: hues[s.cluster] ?? 0, saturation: 0.6, brightness: 0.95, alpha: 1)
+                sphere.segmentCount = s.kind == .topic ? 40 : (s.isHub ? 32 : 14)
+                let color = NSColor(hue: hues[s.cluster] ?? 0, saturation: s.kind == .keyword ? 0.35 : 0.6, brightness: dark ? 0.95 : 0.72, alpha: 1)
                 sphere.firstMaterial?.diffuse.contents = color
-                sphere.firstMaterial?.emission.contents = color.withAlphaComponent(0.35)
+                sphere.firstMaterial?.emission.contents = color.withAlphaComponent(s.kind == .topic ? 0.55 : 0.35)
                 let node = SCNNode(geometry: sphere)
                 node.position = SCNVector3(s.x, s.y, s.z)
                 node.name = s.id
-                root.addChildNode(node)
+                world.addChildNode(node)
                 starNodes[s.id] = node
+                if s.kind == .topic {
+                    // A soft halo so a theme reads as the big thing it is.
+                    let halo = SCNSphere(radius: CGFloat(s.size) * 1.9)
+                    halo.firstMaterial?.diffuse.contents = color.withAlphaComponent(dark ? 0.10 : 0.14)
+                    halo.firstMaterial?.lightingModel = .constant
+                    halo.firstMaterial?.isDoubleSided = true
+                    halo.firstMaterial?.writesToDepthBuffer = false
+                    node.addChildNode(SCNNode(geometry: halo))
+                }
 
                 let text = SCNText(string: s.name, extrusionDepth: 0)
-                text.font = NSFont.systemFont(ofSize: s.isHub ? 5.5 : 3.6, weight: s.isHub ? .semibold : .regular)
+                let size: CGFloat = s.kind == .topic ? 6.5 : (s.kind == .keyword ? 2.6 : 3.6)
+                text.font = NSFont.systemFont(ofSize: size, weight: s.kind == .topic ? .bold : (s.isHub ? .semibold : .regular))
                 text.flatness = 0.3
-                text.firstMaterial?.diffuse.contents = NSColor(white: 0.95, alpha: s.isHub ? 1 : 0.85)
+                text.firstMaterial?.diffuse.contents = ink.withAlphaComponent(s.kind == .topic ? 1 : (s.kind == .keyword ? 0.7 : 0.85))
                 text.firstMaterial?.lightingModel = .constant
                 let label = SCNNode(geometry: text)
                 let (minB, maxB) = text.boundingBox
                 label.pivot = SCNMatrix4MakeTranslation((maxB.x - minB.x) / 2, 0, 0)
-                label.position = SCNVector3(s.x, s.y - s.size - 5, s.z)
+                label.position = SCNVector3(s.x, s.y - s.size - (s.kind == .topic ? 7 : 4), s.z)
                 label.constraints = [SCNBillboardConstraint()]
                 label.isHidden = !labels
-                root.addChildNode(label)
+                world.addChildNode(label)
                 labelNodes[s.id] = label
             }
             let stars = Dictionary(uniqueKeysWithValues: scene.stars.map { ($0.id, $0) })
@@ -273,20 +628,31 @@ struct ConstellationSceneView: NSViewRepresentable {
                 guard let a = stars[l.a], let b = stars[l.b] else { continue }
                 let v = [SCNVector3(a.x, a.y, a.z), SCNVector3(b.x, b.y, b.z)]
                 let g = SCNGeometry(sources: [SCNGeometrySource(vertices: v)], elements: [SCNGeometryElement(indices: [UInt32(0), UInt32(1)], primitiveType: .line)])
-                g.firstMaterial?.diffuse.contents = NSColor(white: 0.7, alpha: min(0.75, 0.25 + 0.1 * Double(l.weight)))
+                let alpha: CGFloat
+                switch l.kind {
+                case .topic: alpha = 0.85
+                case .keyword: alpha = 0.3
+                case .member: alpha = 0.22
+                case .entity: alpha = min(0.75, 0.25 + 0.1 * Double(l.weight))
+                }
+                let base: CGFloat = dark ? 0.7 : 0.3
+                g.firstMaterial?.diffuse.contents = l.kind == .topic
+                    ? NSColor(hue: hues[a.cluster] ?? 0, saturation: 0.5, brightness: dark ? 0.95 : 0.6, alpha: alpha)
+                    : NSColor(white: base, alpha: alpha)
                 g.firstMaterial?.lightingModel = .constant
                 let node = SCNNode(geometry: g)
-                root.addChildNode(node)
+                world.addChildNode(node)
                 linkNodes.append((l.a, l.b, node))
             }
-            let camera = SCNNode(); camera.camera = SCNCamera(); camera.camera?.zFar = 1_000; camera.camera?.fieldOfView = 60
-            camera.position = SCNVector3(0, 20, 230)
+            camera.camera = SCNCamera(); camera.camera?.zFar = 1_000; camera.camera?.fieldOfView = 60
+            camera.position = Self.home
             camera.look(at: SCNVector3Zero)
-            root.addChildNode(camera)
+            scn.rootNode.addChildNode(camera)
             view.pointOfView = camera
+            view.defaultCameraController.target = SCNVector3Zero
         }
 
-        /// Dims what is not the picked star and its neighbours (or not the focused cluster).
+        /// Dims what is not the picked star and its neighbours (or not the focused cluster), and flies the camera.
         func style(picked: String?, focus: Int?, in scene: Constellation.Scene) {
             let neighbours = picked.map { scene.neighbours(of: $0) } ?? []
             let members = focus.flatMap { f in scene.clusters.first { $0.id == f } }.map { Set($0.members) }
@@ -299,7 +665,7 @@ struct ConstellationSceneView: NSViewRepresentable {
                 starNodes[s.id]?.opacity = lit ? 1 : 0.18
                 labelNodes[s.id]?.opacity = lit ? 1 : 0.12
                 labelNodes[s.id]?.isHidden = !labels && !(picked == s.id || neighbours.contains(s.id))
-                if s.id == picked { starNodes[s.id]?.scale = SCNVector3(1.5, 1.5, 1.5) } else { starNodes[s.id]?.scale = SCNVector3(1, 1, 1) }
+                if s.id == picked { starNodes[s.id]?.scale = SCNVector3(1.4, 1.4, 1.4) } else { starNodes[s.id]?.scale = SCNVector3(1, 1, 1) }
             }
             for l in linkNodes {
                 let lit: Bool = {
@@ -309,6 +675,48 @@ struct ConstellationSceneView: NSViewRepresentable {
                 }()
                 l.node.opacity = lit ? 1 : 0.1
             }
+            let target: String? = picked ?? focus.flatMap { f in scene.clusters.first { $0.id == f }?.members.first }
+            if target != flownTo { fly(to: target, in: scene) }
+        }
+
+        /// Flies toward a star so it and its neighbours fill the view, or home when there is none.
+        private func fly(to id: String?, in scene: Constellation.Scene) {
+            guard let view else { return }
+            flownTo = id
+            let (at, from): (SCNVector3, SCNVector3) = {
+                guard let id, let s = scene.star(id) else { return (SCNVector3Zero, Self.home) }
+                // Where the star is now, after any drift of the world.
+                let p = world.convertPosition(SCNVector3(s.x, s.y, s.z), to: nil)
+                let spread = scene.neighbours(of: id).compactMap { scene.star($0) }.map { n in
+                    ((n.x - s.x) * (n.x - s.x) + (n.y - s.y) * (n.y - s.y) + (n.z - s.z) * (n.z - s.z)).squareRoot()
+                }.max() ?? 20
+                let dist = CGFloat(max(28, min(140, spread * 1.6 + s.size * 6)))
+                let len = max(1, (p.x * p.x + p.y * p.y + p.z * p.z).squareRoot())
+                // Pull back along the star's own direction from the centre, so the sky stays behind it.
+                let dir = len < 5 ? SCNVector3(0, 0.15, 1) : SCNVector3(p.x / len, p.y / len, p.z / len)
+                return (p, SCNVector3(p.x + dir.x * dist, p.y + dir.y * dist + 4, p.z + dir.z * dist))
+            }()
+            SCNTransaction.begin()
+            SCNTransaction.animationDuration = 0.9
+            SCNTransaction.animationTimingFunction = CAMediaTimingFunction(name: .easeInEaseOut)
+            camera.position = from
+            camera.look(at: at)
+            SCNTransaction.commit()
+            view.defaultCameraController.target = at
+        }
+
+        /// Turns the world slowly while nothing is picked.
+        func drift(_ on: Bool) {
+            guard on != drifting else { return }
+            drifting = on
+            if on { world.runAction(.repeatForever(.rotateBy(x: 0, y: CGFloat.pi * 2, z: 0, duration: 240)), forKey: "drift") }
+            else { world.removeAction(forKey: "drift") }
+        }
+
+        func isStar(at p: CGPoint) -> Bool {
+            guard let view else { return false }
+            let hits = view.hitTest(p, options: [.searchMode: SCNHitTestSearchMode.all.rawValue as NSNumber, .ignoreHiddenNodes: true])
+            return hits.contains { $0.node.name != nil && starNodes[$0.node.name!] != nil }
         }
 
         @objc func click(_ g: NSClickGestureRecognizer) {

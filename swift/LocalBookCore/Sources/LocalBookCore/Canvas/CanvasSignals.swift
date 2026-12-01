@@ -52,6 +52,7 @@ public enum CanvasCandidates {
     public struct Candidate: Sendable, Hashable, Identifiable {
         public var id: String { CanvasEdge.pairId(a, b, "candidate") }
         public let a: String, b: String, score: Double, signal: String
+        public init(a: String, b: String, score: Double, signal: String) { self.a = a; self.b = b; self.score = score; self.signal = signal }
         public var label: String { switch signal { case "concept": "shared concepts"; case "embed": "similar meaning"; default: "shared source" } }
     }
 

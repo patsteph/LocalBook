@@ -322,6 +322,35 @@ public enum InsightPrompts {
         return out
     }
 
+    // MARK: questions to explore a topic (the old themes panel's four)
+
+    public static let questionInstructions = """
+    You write questions that help a reader explore one theme of their own notes more deeply. Mix angles: comparison, \
+    cause, application, critique. Be specific to the content given, not generic. Each question stands on its own. \
+    Output ONLY the questions, one per line, no numbering, no commentary.
+    """
+
+    public static func questionPrompt(topic: String, keywords: [String], samples: [String], asked: [String] = []) -> String {
+        var p = "Write exactly 4 exploration questions about the theme “\(topic)”.\n\nKey words: \(keywords.prefix(10).joined(separator: ", "))\n\nSample passages:\n"
+        p += samples.prefix(3).map { "- " + String($0.prefix(400)) }.joined(separator: "\n")
+        if !asked.isEmpty { p += "\n\nQuestions already asked (do not repeat them):\n" + asked.prefix(6).map { "- " + $0 }.joined(separator: "\n") }
+        return p
+    }
+
+    /// The questions in a reply: one per line, bullets and numbers stripped, each ending in a question mark.
+    public static func questions(from raw: String, max: Int = 4) -> [String] {
+        var out: [String] = []
+        for line in raw.replacingOccurrences(of: "\r\n", with: "\n").split(separator: "\n") {
+            var t = line.trimmingCharacters(in: .whitespaces)
+            while let f = t.first, f.isNumber || f == "." || f == "-" || f == ")" || f == "•" || f == "*" || f == " " { t.removeFirst() }
+            t = t.trimmingCharacters(in: .whitespaces.union(.init(charactersIn: "\"“”")))
+            guard t.hasSuffix("?"), t.count > 15, !out.contains(t) else { continue }
+            out.append(t)
+            if out.count >= max { break }
+        }
+        return out
+    }
+
     // MARK: helpers
 
     static func numbered(_ passages: [String], limit: Int) -> String {

@@ -200,10 +200,16 @@ public final class InsightEngine {
             guard rows.count >= 4 else { self.error = "Too little in this notebook to find topics."; return nil }
             let items = rows.map { TextClusters.Item(id: $0.id, sourceId: $0.sourceId, text: $0.text, vector: $0.vector) }
             let clusters = await Task.detached(priority: .userInitiated) { TextClusters.kMeans(items) }.value
-            let names = Dictionary(uniqueKeysWithValues: rows.map { ($0.sourceId, $0.filename) })
+            let names = Dictionary(rows.map { ($0.sourceId, $0.filename) }, uniquingKeysWith: { a, _ in a })
             var topics = clusters.map { c in
-                let srcs = Array(Set(c.members.map { items[$0].sourceId })).sorted().compactMap { names[$0] }
-                return TopicsInsight.Topic(name: c.keywords.prefix(3).map(\.capitalized).joined(separator: " · "), keywords: c.keywords, chunkCount: c.members.count, sources: srcs, sample: items[c.members[0]].text)
+                let ids = Array(Set(c.members.map { items[$0].sourceId })).sorted()
+                let srcs = ids.compactMap { names[$0] }
+                // How many of the topic's passages each source gave, by filename, for the inspector's source list.
+                var counts: [String: Int] = [:]
+                for m in c.members { if let f = names[items[m].sourceId] { counts[f, default: 0] += 1 } }
+                let centroid = VectorMath.normalized(CanvasPopulate.mean(c.members.map { items[$0].vector }))
+                return TopicsInsight.Topic(name: c.keywords.prefix(3).map(\.capitalized).joined(separator: " · "), keywords: c.keywords, chunkCount: c.members.count, sources: srcs,
+                                           sample: items[c.members[0]].text, centroid: centroid.isEmpty ? nil : centroid, sourceIds: ids, sourceCounts: counts)
             }
             self.status = "Naming the topics…"
             self.progress = 0.6
@@ -212,6 +218,24 @@ public final class InsightEngine {
             }
             return Insight(notebookId: notebook.id, kind: .topics, title: "Topics · \(notebook.title)", body: Insight.encode(TopicsInsight(topics: topics, chunksClustered: rows.count)))
         }
+    }
+
+    /// Four questions that take one topic further (the old themes panel's "explore deeper"), from its key words and
+    /// sample passage; nothing is saved here, the caller keeps them on the topic.
+    public func explorationQuestions(for topic: TopicsInsight.Topic, in notebook: String, asked: [String] = [], library: LibraryModel) async -> [String]? {
+        guard !working else { return nil }
+        working = true; stopped = false; error = nil; progress = 0; status = "Thinking of questions about “\(topic.name)”…"
+        defer { working = false; status = "" }
+        guard let gemma = library.gemma else { error = "The answer model is still getting ready. Try again in a moment."; return nil }
+        guard GPUGuard.canStart else { error = "Open the app and try again: this can't run while the screen is off."; return nil }
+        var samples = [topic.sample]
+        if let found = try? await library.retrieve(question: topic.keywords.prefix(5).joined(separator: " "), notebook: notebook) {
+            for h in found.hits.prefix(3) where !samples.contains(h.text) { samples.append(h.text) }
+        }
+        guard let out = await generate(gemma, instructions: InsightPrompts.questionInstructions, prompt: InsightPrompts.questionPrompt(topic: topic.name, keywords: topic.keywords, samples: samples, asked: asked), tokens: 220) else { return nil }
+        let qs = InsightPrompts.questions(from: out)
+        if qs.isEmpty { error = "The model wrote no questions this time. Try again." }
+        return qs.isEmpty ? nil : qs
     }
 
     /// The writing assistant: the user's text transformed, with the notebook's passages as reference when asked.

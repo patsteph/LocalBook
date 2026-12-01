@@ -161,8 +161,18 @@ public struct TopicsInsight: Codable, Sendable, Hashable {
         public var chunkCount: Int
         public var sources: [String]
         public var sample: String
-        public init(id: String = UUID().uuidString, name: String, keywords: [String], chunkCount: Int, sources: [String], sample: String) {
+        /// The mean of the member passages' vectors (unit length), so other things can be placed by nearness to the
+        /// topic; nil in topics made before 2026-12-01.
+        public var centroid: [Float]?
+        /// The ids behind `sources`, and how many of the topic's passages each source contributed (by filename).
+        public var sourceIds: [String]?
+        public var sourceCounts: [String: Int]?
+        /// Questions the model wrote to explore the topic further, once asked for (the old themes panel's four).
+        public var questions: [String]?
+        public init(id: String = UUID().uuidString, name: String, keywords: [String], chunkCount: Int, sources: [String], sample: String,
+                    centroid: [Float]? = nil, sourceIds: [String]? = nil, sourceCounts: [String: Int]? = nil, questions: [String]? = nil) {
             self.id = id; self.name = name; self.keywords = keywords; self.chunkCount = chunkCount; self.sources = sources; self.sample = sample
+            self.centroid = centroid; self.sourceIds = sourceIds; self.sourceCounts = sourceCounts; self.questions = questions
         }
     }
     public var topics: [Topic]
