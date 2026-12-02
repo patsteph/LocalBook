@@ -15,6 +15,16 @@ public final class ConstellationEngine {
     public private(set) var entityTopic: [String: String] = [:]
     public private(set) var working = false
     public private(set) var status = ""
+    /// How far the whole build has come, 0…1: the themes, then the people, places and things, then placing the stars.
+    public var progress: Double {
+        switch phase {
+        case .idle: return 0
+        case .insight(let start, let span): return start + span * min(1, max(0, insights.progress))
+        case .placing(let start, let fraction): return start + (1 - start) * fraction
+        }
+    }
+    private enum Phase { case idle, insight(start: Double, span: Double), placing(start: Double, fraction: Double) }
+    private var phase = Phase.idle
     public private(set) var error: String?
     public var sourceFilter: String? { didSet { rebuildScene() } }
     /// The engine that makes the two insights; its own status shows while it runs.
@@ -61,12 +71,16 @@ public final class ConstellationEngine {
     public func build(notebook: LibraryNotebookInfo, library: LibraryModel, what: Build = .missing) async {
         guard !working else { return }
         working = true; error = nil
-        defer { working = false; status = "" }
+        defer { working = false; status = ""; phase = .idle }
         if notebookId != notebook.id { notebookId = notebook.id; reloadInsights() }
         let needTopics = what == .all || what == .topics || (what == .missing && topics == nil)
         let needGraph = what == .all || what == .graph || (what == .missing && graph == nil)
+        // The bar: themes are quick (0.2 of it), the people, places and things are the long part, placing is the rest.
+        let topicsSpan = needTopics ? (needGraph ? 0.2 : 0.9) : 0
+        let graphSpan = needGraph ? (needTopics ? 0.7 : 0.9) : 0
         if needTopics {
             status = "Finding the themes…"
+            phase = .insight(start: 0, span: topicsSpan)
             if let made = await insights.makeTopics(in: notebook, library: library) {
                 if let old = topics, old.id != made.id { InsightStore.delete(old) }
                 topics = made
@@ -74,12 +88,14 @@ public final class ConstellationEngine {
         }
         if needGraph {
             status = "Finding the people, places and things…"
+            phase = .insight(start: topicsSpan, span: graphSpan)
             if let made = await insights.makeGraph(in: notebook, library: library) {
                 if let old = graph, old.id != made.id { InsightStore.delete(old) }
                 graph = made
             } else if let e = insights.error, error == nil { error = e }
         }
         status = "Placing the stars…"
+        phase = .placing(start: topicsSpan + graphSpan, fraction: 0)
         await place(library: library, fresh: needTopics || needGraph)
     }
 
@@ -106,7 +122,10 @@ public final class ConstellationEngine {
         var out: [String: String] = [:]
         if !withCentroid.isEmpty {
             for (i, n) in gi.nodes.enumerated() {
-                if i % 8 == 0 { status = "Placing the stars… \(i + 1) of \(gi.nodes.count)" }
+                if i % 8 == 0 {
+                    status = "Placing the stars… \(i + 1) of \(gi.nodes.count)"
+                    if case .placing(let start, _) = phase { phase = .placing(start: start, fraction: Double(i) / Double(max(1, gi.nodes.count))) }
+                }
                 guard let v = try? await library.documentVector(n.context.isEmpty ? n.name : "\(n.name): \(n.context)"), !v.isEmpty else { continue }
                 let unit = VectorMath.normalized(v)
                 var best: (id: String, score: Float)?

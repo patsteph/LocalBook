@@ -260,8 +260,9 @@ and delete `testdata/flights/mail/outbox/` when done (it is git-ignored).
 
 ## M. Flight 12: the Constellation and the Canvas at the old app's depth (10 minutes; Harbor Lights has sources and questions from A–D)
 
-47. Harbor Lights › **Constellation** (⌥⌘6). If the sky is empty it builds itself (three or more sources; the toolbar says
-    "Finding the themes…" then "Finding the people, places and things…" then "Placing the stars…"). **Pass:** big stars are the
+47. Harbor Lights › **Constellation** (⌥⌘6). If the sky is empty it builds itself (three or more sources; the toolbar shows a
+    progress bar with a percent that moves through "Finding the themes…", "Finding the people, places and things…" and
+    "Placing the stars…", no spinner). **Pass:** big stars are the
     notebook's themes, each with a tight ring of small key-word stars and named people/places/things on wider rings; the toolbar
     counts "N themes · M things · K key words · L links"; the sky turns slowly; lines join themes that share key words. Flip
     System Settings › Appearance: the sky follows light and dark. Click a theme star: the camera flies to it, the rest dims, the

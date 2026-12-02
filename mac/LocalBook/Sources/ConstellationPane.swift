@@ -101,6 +101,15 @@ struct ConstellationPane: View {
 
     private var status: String { engine.insights.status.isEmpty ? engine.status : engine.insights.status }
 
+    /// The build's progress as a bar with the step beside it, not a spinner (Patrick, 2026-12-01).
+    private func buildBar(width: CGFloat) -> some View {
+        HStack(spacing: 8) {
+            ProgressView(value: engine.progress).progressViewStyle(.linear).frame(width: width)
+            Text("\(Int((engine.progress * 100).rounded()))%").font(.caption.monospacedDigit()).foregroundStyle(.secondary).frame(width: 34, alignment: .trailing)
+            Text(status).font(.caption).foregroundStyle(.secondary).lineLimit(1)
+        }
+    }
+
     private var toolbar: some View {
         HStack(spacing: 10) {
             Menu {
@@ -118,7 +127,7 @@ struct ConstellationPane: View {
                     .font(.caption).foregroundStyle(.secondary).lineLimit(1)
             }
             Spacer()
-            if engine.working { ProgressView().controlSize(.small); Text(status).font(.caption).foregroundStyle(.secondary).lineLimit(1) }
+            if engine.working { buildBar(width: 150) }
             else if let e = engine.error { Text(e).font(.caption).foregroundStyle(.red).lineLimit(1).help(e) }
             if picked != nil || focusCluster != nil {
                 Button { picked = nil; focusCluster = nil } label: { Label("Full view", systemImage: "arrow.counterclockwise") }
@@ -139,7 +148,7 @@ struct ConstellationPane: View {
         VStack(spacing: 10) {
             Image(systemName: "sparkles").font(.system(size: 36)).foregroundStyle(.secondary)
             Text(engine.isEmpty ? (engine.working ? "Building the constellation" : "No constellation yet") : "Nothing to show").font(.title3)
-            if engine.working { ProgressView().controlSize(.small); Text(status).font(.callout).foregroundStyle(.secondary) }
+            if engine.working { buildBar(width: 320) }
             else {
                 Text(engine.isEmpty ? "It finds the themes in \(notebook?.title ?? "this notebook") and the people, places and things they name, and draws them as a sky. It builds itself once a notebook has three sources."
                                     : "No star comes from that source.").font(.callout).foregroundStyle(.secondary).multilineTextAlignment(.center).frame(maxWidth: 440)

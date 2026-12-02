@@ -78,6 +78,7 @@ public final class InsightEngine {
             let names = Dictionary(uniqueKeysWithValues: graph.nodes.map { ($0.id, $0.name) })
             for (i, batch) in stride(from: 0, to: top.count, by: 15).map({ Array(top[$0..<min($0 + 15, top.count)]) }).enumerated() {
                 self.status = "Naming the connections… \(i + 1) of \((top.count + 14) / 15)"
+                self.progress = 0.8 + 0.2 * Double(i) / Double(max(1, (top.count + 14) / 15))
                 let pairs = batch.compactMap { e -> (a: String, b: String, passage: String)? in
                     guard let a = names[e.a], let b = names[e.b] else { return nil }
                     let text = passagesByKeyPair[e.a + "|" + e.b].map { String($0.split(separator: "\n", maxSplits: 1).last ?? "") } ?? ""
@@ -196,10 +197,12 @@ public final class InsightEngine {
     public func makeTopics(in notebook: LibraryNotebookInfo, library: LibraryModel) async -> Insight? {
         await run(in: notebook, library: library, what: "topics") { gemma, store in
             self.status = "Grouping the notebook's passages…"
+            self.progress = 0.1
             let rows = await store.chunkVectors(notebook: notebook.id)
             guard rows.count >= 4 else { self.error = "Too little in this notebook to find topics."; return nil }
             let items = rows.map { TextClusters.Item(id: $0.id, sourceId: $0.sourceId, text: $0.text, vector: $0.vector) }
             let clusters = await Task.detached(priority: .userInitiated) { TextClusters.kMeans(items) }.value
+            self.progress = 0.5
             let names = Dictionary(rows.map { ($0.sourceId, $0.filename) }, uniquingKeysWith: { a, _ in a })
             var topics = clusters.map { c in
                 let ids = Array(Set(c.members.map { items[$0].sourceId })).sorted()
