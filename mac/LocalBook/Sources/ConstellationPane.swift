@@ -553,6 +553,8 @@ struct ConstellationSceneView: NSViewRepresentable {
         private var linkNodes: [(a: String, b: String, node: SCNNode)] = []
         private var world = SCNNode()
         private var camera = SCNNode()
+        private var skyNodeRef: SCNNode?
+        private var lightNodes: [SCNNode] = []
         private var flownTo: String?
         private var drifting = false
         private var home = SCNVector3(0, 20, 230)
@@ -563,36 +565,45 @@ struct ConstellationSceneView: NSViewRepresentable {
             guard let view, let scn = view.scene else { return }
             built = scene; self.labels = labels; self.dark = dark
             view.backgroundColor = dark ? NSColor(calibratedRed: 0.04, green: 0.04, blue: 0.08, alpha: 1) : NSColor(calibratedRed: 0.96, green: 0.97, blue: 0.99, alpha: 1)
-            world.removeFromParentNode(); camera.removeFromParentNode()
+            world.removeFromParentNode(); camera.removeFromParentNode(); skyNodeRef?.removeFromParentNode(); skyNodeRef = nil
+            for l in lightNodes { l.removeFromParentNode() }
+            lightNodes = []
             world = SCNNode(); camera = SCNNode()
             starNodes = [:]; labelNodes = [:]; linkNodes = []; flownTo = nil; drifting = false
             scn.rootNode.addChildNode(world)
 
-            // Sky: a few hundred faint points far away (dark only; a light sky is plain).
+            // Sky: faint points on a shell far beyond the stars (dark only; a light sky is plain). The shell is much
+            // larger than the camera's distance, so the scatter reads evenly across the whole view instead of
+            // crowding one corner, and it sits on the root, not the drifting world.
+            let reach = CGFloat(scene.radius)
+            let skyShell = Float(max(1_600, reach * 4))
             if dark {
                 var pts: [SCNVector3] = []
                 var seed: UInt64 = 7
                 func next() -> Float { seed = seed &* 6364136223846793005 &+ 1442695040888963407; return Float(seed >> 33) / Float(UInt32.max) }
-                for _ in 0..<600 {
-                    let u = next() * 2 - 1, t = next() * 2 * .pi, r: Float = max(320, scene.radius * 1.6) + next() * 80
+                for _ in 0..<1_800 {
+                    let u = next() * 2 - 1, t = next() * 2 * .pi, r: Float = skyShell + next() * 120
                     let s = (1 - u * u).squareRoot()
                     pts.append(SCNVector3(r * s * cos(t), r * u, r * s * sin(t)))
                 }
                 let src = SCNGeometrySource(vertices: pts)
                 let idx = (0..<pts.count).map { UInt32($0) }
                 let el = SCNGeometryElement(indices: idx, primitiveType: .point)
-                el.pointSize = 1.5; el.minimumPointScreenSpaceRadius = 0.6; el.maximumPointScreenSpaceRadius = 1.6
+                el.pointSize = 1.2; el.minimumPointScreenSpaceRadius = 0.5; el.maximumPointScreenSpaceRadius = 1.2
                 let sky = SCNGeometry(sources: [src], elements: [el])
-                sky.firstMaterial?.diffuse.contents = NSColor(white: 0.85, alpha: 0.55)
+                sky.firstMaterial?.diffuse.contents = NSColor(white: 0.85, alpha: 0.45)
                 sky.firstMaterial?.lightingModel = .constant
-                world.addChildNode(SCNNode(geometry: sky))
+                let skyNode = SCNNode(geometry: sky)
+                skyNode.runAction(.repeatForever(.rotateBy(x: 0, y: CGFloat.pi * 2, z: 0, duration: 900)))
+                scn.rootNode.addChildNode(skyNode)
+                skyNodeRef = skyNode
             }
 
             let ambient = SCNNode(); ambient.light = SCNLight(); ambient.light?.type = .ambient; ambient.light?.intensity = dark ? 350 : 650; ambient.light?.color = NSColor.white
-            scn.rootNode.addChildNode(ambient)
+            scn.rootNode.addChildNode(ambient); lightNodes.append(ambient)
             let omni = SCNNode(); omni.light = SCNLight(); omni.light?.type = .omni; omni.light?.intensity = dark ? 900 : 700; omni.light?.color = dark ? NSColor(calibratedRed: 0.75, green: 0.65, blue: 1, alpha: 1) : NSColor.white
             omni.position = SCNVector3(60, 80, 120)
-            scn.rootNode.addChildNode(omni)
+            scn.rootNode.addChildNode(omni); lightNodes.append(omni)
 
             let hues = Dictionary(uniqueKeysWithValues: scene.clusters.map { ($0.id, $0.hue) })
             let ink = dark ? NSColor(white: 0.95, alpha: 1) : NSColor(white: 0.12, alpha: 1)
@@ -654,9 +665,8 @@ struct ConstellationSceneView: NSViewRepresentable {
                 world.addChildNode(node)
                 linkNodes.append((l.a, l.b, node))
             }
-            let reach = CGFloat(scene.radius)
             home = SCNVector3(0, max(20, reach * 0.15), max(230, reach * 2.3))
-            camera.camera = SCNCamera(); camera.camera?.zFar = 3_000; camera.camera?.fieldOfView = 60
+            camera.camera = SCNCamera(); camera.camera?.zFar = Double(skyShell) * 2; camera.camera?.fieldOfView = 60
             camera.position = home
             camera.look(at: SCNVector3Zero)
             scn.rootNode.addChildNode(camera)
