@@ -8,7 +8,7 @@ import SwiftUI
 /// theme is a big star with its key words on a tight ring and its named things on wider rings; themes that share key
 /// words or sources are linked. Click a star to fly to it and read about it: a theme shows its passages, sources,
 /// connected themes, named things and four questions to explore; pick a source to see only its stars. The sky drifts
-/// slowly until something is picked. Drag to orbit, scroll to zoom. The two insights it is built from (Themes,
+/// slowly until something is picked. Drag to orbit, scroll to fly in and through, keys to move. The two insights it is built from (Themes,
 /// Knowledge graph) live here and nowhere else.
 struct ConstellationPane: View {
     @Environment(AppModel.self) private var model
@@ -189,6 +189,7 @@ struct ConstellationPane: View {
                 Text("Build the constellation to see the notebook's themes here.").font(.caption).foregroundStyle(.secondary)
             } else {
                 Text("Click a star to fly to it. Click a theme below to light up its patch of sky.").font(.caption).foregroundStyle(.secondary)
+                Text("Drag to orbit · scroll or pinch to fly in, through and out · ⌥-drag or right-drag to slide · arrow keys or W A S D to move, Q and E to rise and sink · Full view brings you home.").font(.caption2).foregroundStyle(.tertiary)
                 ForEach(scene.clusters) { c in clusterRow(c) }
             }
         }
@@ -504,13 +505,17 @@ struct ConstellationSceneView: NSViewRepresentable {
 
     func makeNSView(context: Context) -> SCNView {
         let view = StarView()
-        view.allowsCameraControl = true
+        view.allowsCameraControl = false              // the explorer camera below: orbit, fly through, pan, keys
         view.autoenablesDefaultLighting = false
         view.antialiasingMode = .multisampling4X
         view.scene = SCNScene()
         let click = NSClickGestureRecognizer(target: context.coordinator, action: #selector(Coordinator.click(_:)))
         view.addGestureRecognizer(click)
         view.hover = { [weak coordinator = context.coordinator] p in coordinator?.isStar(at: p) ?? false }
+        view.orbit = { [weak coordinator = context.coordinator] dx, dy in coordinator?.orbit(dx: dx, dy: dy) }
+        view.pan = { [weak coordinator = context.coordinator] dx, dy in coordinator?.pan(dx: dx, dy: dy) }
+        view.dolly = { [weak coordinator = context.coordinator] a in coordinator?.dolly(a) }
+        view.move = { [weak coordinator = context.coordinator] f, r, u in coordinator?.move(forward: f, right: r, up: u) }
         context.coordinator.view = view
         context.coordinator.rebuild(scene, labels: showLabels, dark: dark)
         context.coordinator.style(picked: picked, focus: focusCluster, in: scene)
@@ -525,10 +530,48 @@ struct ConstellationSceneView: NSViewRepresentable {
         c.drift(drift)
     }
 
-    /// An SCNView that shows a pointing hand over a star.
+    /// An SCNView that shows a pointing hand over a star and turns the mouse, trackpad and keys into camera moves:
+    /// drag orbits, right- or ⌥-drag pans, scroll and pinch fly in and out (through the sky and beyond), arrow keys
+    /// and W A S D fly, Q and E rise and sink.
     final class StarView: SCNView {
         var hover: (@MainActor (CGPoint) -> Bool)?
+        var orbit: (@MainActor (CGFloat, CGFloat) -> Void)?
+        var pan: (@MainActor (CGFloat, CGFloat) -> Void)?
+        var dolly: (@MainActor (CGFloat) -> Void)?
+        var move: (@MainActor (CGFloat, CGFloat, CGFloat) -> Void)?
         private var tracking: NSTrackingArea?
+        override var acceptsFirstResponder: Bool { true }
+        override func mouseDown(with event: NSEvent) { window?.makeFirstResponder(self); super.mouseDown(with: event) }
+        override func mouseDragged(with event: NSEvent) {
+            if event.modifierFlags.contains(.option) { pan?(event.deltaX, event.deltaY) } else { orbit?(event.deltaX, event.deltaY) }
+        }
+        override func rightMouseDragged(with event: NSEvent) { pan?(event.deltaX, event.deltaY) }
+        override func otherMouseDragged(with event: NSEvent) { pan?(event.deltaX, event.deltaY) }
+        override func scrollWheel(with event: NSEvent) {
+            if event.modifierFlags.contains(.shift) { pan?(event.scrollingDeltaX, event.scrollingDeltaY); return }
+            let k: CGFloat = event.hasPreciseScrollingDeltas ? 0.006 : 0.08
+            dolly?(event.scrollingDeltaY * k)
+        }
+        override func magnify(with event: NSEvent) { dolly?(event.magnification * 1.6) }
+        override func keyDown(with event: NSEvent) {
+            let fast: CGFloat = event.modifierFlags.contains(.shift) ? 3 : 1
+            switch event.charactersIgnoringModifiers?.lowercased() {
+            case "w": move?(fast, 0, 0)
+            case "s": move?(-fast, 0, 0)
+            case "a": move?(0, -fast, 0)
+            case "d": move?(0, fast, 0)
+            case "q": move?(0, 0, fast)
+            case "e": move?(0, 0, -fast)
+            default:
+                switch event.keyCode {
+                case 126: move?(fast, 0, 0)          // ↑
+                case 125: move?(-fast, 0, 0)         // ↓
+                case 123: move?(0, -fast, 0)         // ←
+                case 124: move?(0, fast, 0)          // →
+                default: super.keyDown(with: event)
+                }
+            }
+        }
         override func updateTrackingAreas() {
             super.updateTrackingAreas()
             if let tracking { removeTrackingArea(tracking) }
@@ -558,6 +601,13 @@ struct ConstellationSceneView: NSViewRepresentable {
         private var flownTo: String?
         private var drifting = false
         private var home = SCNVector3(0, 20, 230)
+        /// The explorer camera: it orbits `target` at `distance`, turned by `yaw` and `pitch`; flying moves the target.
+        private var target = SCNVector3Zero
+        private var yaw: CGFloat = 0
+        private var pitch: CGFloat = 0.1
+        private var distance: CGFloat = 230
+        private var farthest: CGFloat = 1_400
+        private static let nearest: CGFloat = 4
 
         init(picked: Binding<String?>) { self.picked = picked }
 
@@ -666,12 +716,12 @@ struct ConstellationSceneView: NSViewRepresentable {
                 linkNodes.append((l.a, l.b, node))
             }
             home = SCNVector3(0, max(20, reach * 0.15), max(230, reach * 2.3))
-            camera.camera = SCNCamera(); camera.camera?.zFar = Double(skyShell) * 2; camera.camera?.fieldOfView = 60
-            camera.position = home
-            camera.look(at: SCNVector3Zero)
+            farthest = CGFloat(skyShell) * 0.9
+            camera.camera = SCNCamera(); camera.camera?.zFar = Double(skyShell) * 2; camera.camera?.zNear = 0.5; camera.camera?.fieldOfView = 60
+            place(at: SCNVector3Zero, from: home)
+            applyCamera()
             scn.rootNode.addChildNode(camera)
             view.pointOfView = camera
-            view.defaultCameraController.target = SCNVector3Zero
         }
 
         /// Dims what is not the picked star and its neighbours (or not the focused cluster), and flies the camera.
@@ -706,13 +756,77 @@ struct ConstellationSceneView: NSViewRepresentable {
             guard let view else { return }
             flownTo = id
             let (at, from) = flightTarget(id, in: scene)
+            place(at: at, from: from)
             SCNTransaction.begin()
             SCNTransaction.animationDuration = 0.9
             SCNTransaction.animationTimingFunction = CAMediaTimingFunction(name: .easeInEaseOut)
-            camera.position = from
-            camera.look(at: at)
+            applyCamera()
             SCNTransaction.commit()
-            view.defaultCameraController.target = at
+        }
+
+        // MARK: the explorer camera
+
+        /// Sets the orbit so the camera stands at `from` looking at `at`.
+        private func place(at: SCNVector3, from: SCNVector3) {
+            target = at
+            let dx = CGFloat(from.x - at.x), dy = CGFloat(from.y - at.y), dz = CGFloat(from.z - at.z)
+            distance = max(Self.nearest, (dx * dx + dy * dy + dz * dz).squareRoot())
+            pitch = asin(max(-1, min(1, dy / distance)))
+            yaw = atan2(dx, dz)
+        }
+
+        private var forward: SCNVector3 { SCNVector3(-cos(pitch) * sin(yaw), -sin(pitch), -cos(pitch) * cos(yaw)) }
+        private var right: SCNVector3 { SCNVector3(cos(yaw), 0, -sin(yaw)) }
+
+        private func applyCamera() {
+            let px = CGFloat(target.x) + distance * cos(pitch) * sin(yaw)
+            let py = CGFloat(target.y) + distance * sin(pitch)
+            let pz = CGFloat(target.z) + distance * cos(pitch) * cos(yaw)
+            camera.position = SCNVector3(px, py, pz)
+            camera.look(at: target, up: SCNVector3(0, 1, 0), localFront: SCNVector3(0, 0, -1))
+        }
+
+        func orbit(dx: CGFloat, dy: CGFloat) {
+            yaw -= dx * 0.008
+            pitch = max(-1.5, min(1.5, pitch + dy * 0.008))
+            applyCamera()
+        }
+
+        /// Slides the view sideways and up or down, the whole sky with it.
+        func pan(dx: CGFloat, dy: CGFloat) {
+            let k = distance * 0.0022
+            let r = right
+            target = SCNVector3(CGFloat(target.x) - CGFloat(r.x) * dx * k, CGFloat(target.y) + dy * k, CGFloat(target.z) - CGFloat(r.z) * dx * k)
+            applyCamera()
+        }
+
+        /// Closer (positive) or farther: the orbit tightens until it is almost on the target, then the target itself
+        /// moves ahead, so you fly through the sky and out the other side; farther stops short of the backdrop.
+        func dolly(_ amount: CGFloat) {
+            guard amount != 0 else { return }
+            if amount > 0 {
+                let want = distance * exp(-amount)
+                if want >= Self.nearest { distance = want }
+                else {
+                    let step = (distance - Self.nearest) + Self.nearest * amount * 4
+                    distance = Self.nearest
+                    let f = forward
+                    target = SCNVector3(CGFloat(target.x) + CGFloat(f.x) * step, CGFloat(target.y) + CGFloat(f.y) * step, CGFloat(target.z) + CGFloat(f.z) * step)
+                }
+            } else {
+                distance = min(farthest, distance * exp(-amount))
+            }
+            applyCamera()
+        }
+
+        /// Flies: the target and camera move together along the view (forward), sideways (right) and up.
+        func move(forward f: CGFloat, right r: CGFloat, up u: CGFloat) {
+            let step = max(2, distance * 0.08)
+            let fw = forward, rt = right
+            target = SCNVector3(CGFloat(target.x) + (CGFloat(fw.x) * f + CGFloat(rt.x) * r) * step,
+                                CGFloat(target.y) + (CGFloat(fw.y) * f + u) * step,
+                                CGFloat(target.z) + (CGFloat(fw.z) * f + CGFloat(rt.z) * r) * step)
+            applyCamera()
         }
 
         /// Where the camera looks and stands for a star (or home when there is none), split into small steps for the type checker.

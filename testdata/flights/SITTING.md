@@ -269,7 +269,9 @@ and delete `testdata/flights/mail/outbox/` when done (it is git-ignored).
     inspector shows passages/sources/connected themes, the **key words** (click two, then **Ask about 2** → the Ask pane opens
     with "Tell me about X and how it relates to Y"), **Sources** with passage counts (click one → the source window), **Connected
     themes**, **Named here** chips, and **Questions to explore** (four arrive from the model; ↻ writes new ones; click one → asks
-    it). **Full view** flies home. Click a named thing: its connections, sources, "In theme …". The **Journey** tab (nothing
+    it). **Full view** flies home. Explore: drag orbits all the way round; scroll (or pinch) flies in, keeps going
+    through the middle of the sky and out the far side, and scroll back pulls out to a wide view (the backdrop dots stay an
+    even scatter the whole way); ⌥-drag slides; arrow keys or W A S D move, Q and E rise and sink. Click a named thing: its connections, sources, "In theme …". The **Journey** tab (nothing
     picked): your recent questions with "n % sure", sources read and file chips; "Explored most" lists files. Insights (⌥⌘4) no
     longer offers Topics or Knowledge graph. **Send back:** the counts line and the four questions for one theme.
 48. Harbor Lights › **Canvas** (⌥⌘5), **Build the map** (or Refresh; the button says "Refresh · n new" when the journey has
