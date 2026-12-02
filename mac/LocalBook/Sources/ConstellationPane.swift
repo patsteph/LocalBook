@@ -555,7 +555,7 @@ struct ConstellationSceneView: NSViewRepresentable {
         private var camera = SCNNode()
         private var flownTo: String?
         private var drifting = false
-        private static let home = SCNVector3(0, 20, 230)
+        private var home = SCNVector3(0, 20, 230)
 
         init(picked: Binding<String?>) { self.picked = picked }
 
@@ -574,7 +574,7 @@ struct ConstellationSceneView: NSViewRepresentable {
                 var seed: UInt64 = 7
                 func next() -> Float { seed = seed &* 6364136223846793005 &+ 1442695040888963407; return Float(seed >> 33) / Float(UInt32.max) }
                 for _ in 0..<600 {
-                    let u = next() * 2 - 1, t = next() * 2 * .pi, r: Float = 320 + next() * 80
+                    let u = next() * 2 - 1, t = next() * 2 * .pi, r: Float = max(320, scene.radius * 1.6) + next() * 80
                     let s = (1 - u * u).squareRoot()
                     pts.append(SCNVector3(r * s * cos(t), r * u, r * s * sin(t)))
                 }
@@ -618,7 +618,8 @@ struct ConstellationSceneView: NSViewRepresentable {
                 }
 
                 let text = SCNText(string: s.name, extrusionDepth: 0)
-                let size: CGFloat = s.kind == .topic ? 6.5 : (s.kind == .keyword ? 2.6 : 3.6)
+                let crowded = scene.topics.count > 16
+                let size: CGFloat = s.kind == .topic ? (crowded ? 5.2 : 6.5) : (s.kind == .keyword ? 2.6 : 3.6)
                 text.font = NSFont.systemFont(ofSize: size, weight: s.kind == .topic ? .bold : (s.isHub ? .semibold : .regular))
                 text.flatness = 0.3
                 text.firstMaterial?.diffuse.contents = ink.withAlphaComponent(s.kind == .topic ? 1 : (s.kind == .keyword ? 0.7 : 0.85))
@@ -653,8 +654,10 @@ struct ConstellationSceneView: NSViewRepresentable {
                 world.addChildNode(node)
                 linkNodes.append((l.a, l.b, node))
             }
-            camera.camera = SCNCamera(); camera.camera?.zFar = 1_000; camera.camera?.fieldOfView = 60
-            camera.position = Self.home
+            let reach = CGFloat(scene.radius)
+            home = SCNVector3(0, max(20, reach * 0.15), max(230, reach * 2.3))
+            camera.camera = SCNCamera(); camera.camera?.zFar = 3_000; camera.camera?.fieldOfView = 60
+            camera.position = home
             camera.look(at: SCNVector3Zero)
             scn.rootNode.addChildNode(camera)
             view.pointOfView = camera
@@ -704,7 +707,7 @@ struct ConstellationSceneView: NSViewRepresentable {
 
         /// Where the camera looks and stands for a star (or home when there is none), split into small steps for the type checker.
         private func flightTarget(_ id: String?, in scene: Constellation.Scene) -> (SCNVector3, SCNVector3) {
-            guard let id, let s = scene.star(id) else { return (SCNVector3Zero, Self.home) }
+            guard let id, let s = scene.star(id) else { return (SCNVector3Zero, home) }
             // Where the star is now, after any drift of the world.
             let p = world.convertPosition(SCNVector3(CGFloat(s.x), CGFloat(s.y), CGFloat(s.z)), to: nil)
             var spread: Float = 20

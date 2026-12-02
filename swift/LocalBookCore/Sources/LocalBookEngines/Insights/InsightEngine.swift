@@ -23,7 +23,7 @@ public final class InsightEngine {
     /// How many passages one window holds, and how many windows a whole-notebook read may take (a long notebook is
     /// sampled evenly past that, so a timeline of a 900-passage notebook takes minutes, not an hour).
     static let window = 10
-    static let maxWindows = 24
+    static let maxWindows = 36
     /// Output budget for a window: what each passage can yield, plus the object around it.
     static func tokens(forPassages n: Int, each: Int, base: Int = 150) -> Int { base + each * max(1, n) }
 
@@ -70,7 +70,9 @@ public final class InsightEngine {
                 }
                 self.progress = 0.8 * Double(i + 1) / Double(windows.count)
             }
-            var graph = InsightPrompts.buildGraph(windows: found)
+            // Keep more named things from a bigger notebook (the same model calls find them; only the cut moves).
+            let maxNodes = min(160, max(40, windows.count * 5))
+            var graph = InsightPrompts.buildGraph(windows: found, maxNodes: maxNodes)
             guard !graph.nodes.isEmpty else { self.error = "No named people, places or things were found."; return nil }
             // Name the strongest relations (up to 30 pairs, in batches of ten).
             let top = graph.edges.prefix(30)
@@ -88,7 +90,7 @@ public final class InsightEngine {
                 guard let out = await self.generate(gemma, instructions: InsightPrompts.relationInstructions, prompt: InsightPrompts.relationPrompt(pairs: pairs), tokens: 40 * pairs.count + 100) else { return nil }
                 relations += InsightPrompts.relations(from: out)
             }
-            graph = InsightPrompts.buildGraph(windows: found, relations: relations)
+            graph = InsightPrompts.buildGraph(windows: found, relations: relations, maxNodes: maxNodes)
             return Insight(notebookId: notebook.id, kind: .graph, title: "Knowledge graph · \(notebook.title)", body: Insight.encode(graph))
         }
     }
@@ -214,10 +216,14 @@ public final class InsightEngine {
                 return TopicsInsight.Topic(name: c.keywords.prefix(3).map(\.capitalized).joined(separator: " · "), keywords: c.keywords, chunkCount: c.members.count, sources: srcs,
                                            sample: items[c.members[0]].text, centroid: centroid.isEmpty ? nil : centroid, sourceIds: ids, sourceCounts: counts)
             }
-            self.status = "Naming the topics…"
-            self.progress = 0.6
-            if let out = await self.generate(gemma, instructions: InsightPrompts.topicNameInstructions, prompt: InsightPrompts.topicNamePrompt(groups: topics.map { ($0.keywords, $0.sample) }), tokens: 300) {
-                for (i, name) in InsightPrompts.topicNames(from: out, count: topics.count) { topics[i].name = name }
+            // Name the topics a dozen at a time, so a big notebook's forty themes fit the prompt.
+            let batches = stride(from: 0, to: topics.count, by: 12).map { Array($0..<min($0 + 12, topics.count)) }
+            for (b, batch) in batches.enumerated() {
+                self.status = batches.count == 1 ? "Naming the topics…" : "Naming the topics… \(b + 1) of \(batches.count)"
+                self.progress = 0.6 + 0.4 * Double(b) / Double(batches.count)
+                if let out = await self.generate(gemma, instructions: InsightPrompts.topicNameInstructions, prompt: InsightPrompts.topicNamePrompt(groups: batch.map { (topics[$0].keywords, topics[$0].sample) }), tokens: 16 * batch.count + 80) {
+                    for (i, name) in InsightPrompts.topicNames(from: out, count: batch.count) { topics[batch[i]].name = name }
+                }
             }
             return Insight(notebookId: notebook.id, kind: .topics, title: "Topics · \(notebook.title)", body: Insight.encode(TopicsInsight(topics: topics, chunksClustered: rows.count)))
         }

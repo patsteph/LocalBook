@@ -133,7 +133,8 @@ import Testing
         }
         #expect(clusters.flatMap(\.keywords).contains("pricing") && clusters.flatMap(\.keywords).contains("hiring"))
         #expect(!clusters.flatMap(\.keywords).contains("the"))
-        #expect(TextClusters.clusterCount(for: 40) == 3 && TextClusters.clusterCount(for: 4_000) == 12)
+        #expect(TextClusters.clusterCount(for: 40) == 3 && TextClusters.clusterCount(for: 4_000) == 32 && TextClusters.clusterCount(for: 100_000) == 60)
+        #expect(TextClusters.keywords(for: ["yeah https doi.org/10 actually the model trains weights weights"]) == ["weights", "model", "trains"])
         #expect(TextClusters.kMeans(items, k: 2) == clusters)       // a rebuild repeats
     }
 

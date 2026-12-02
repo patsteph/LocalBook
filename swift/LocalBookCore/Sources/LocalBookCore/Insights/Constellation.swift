@@ -45,6 +45,8 @@ public enum Constellation {
         public var clusters: [Cluster]
         public init(stars: [Star] = [], links: [Link] = [], clusters: [Cluster] = []) { self.stars = stars; self.links = links; self.clusters = clusters }
         public func star(_ id: String) -> Star? { stars.first { $0.id == id } }
+        /// How far the sky reaches from its centre, for a camera that shows all of it.
+        public var radius: Float { stars.map { ($0.x * $0.x + $0.y * $0.y + $0.z * $0.z).squareRoot() }.max() ?? 0 }
         public func neighbours(of id: String) -> Set<String> { Set(links.filter { $0.a == id || $0.b == id }.map { $0.a == id ? $0.b : $0.a }) }
         public var topics: [Star] { stars.filter { $0.kind == .topic } }
         public var entities: [Star] { stars.filter { $0.kind == .entity } }
@@ -214,7 +216,8 @@ public enum Constellation {
             let t = groups.count == 1 ? 0.5 : (Float(ci) + 0.5) / Float(groups.count)
             let phi = acos(1 - 2 * t)
             let theta = golden * Float(ci)
-            let centreR = groups.count == 1 ? 0 : outerRadius * 0.55
+            // Groups spread over a sphere that grows with their number, so forty themes do not pile up at the centre.
+            let centreR = groups.count == 1 ? 0 : outerRadius * max(0.55, 0.42 * Float(groups.count).squareRoot())
             let cx = centreR * sin(phi) * cos(theta), cy = centreR * cos(phi), cz = centreR * sin(phi) * sin(theta)
             let order = ranked(group.members)
             let hue = Double(ci) / Double(max(1, groups.count))
