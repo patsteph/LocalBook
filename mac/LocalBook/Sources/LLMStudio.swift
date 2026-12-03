@@ -105,6 +105,8 @@ struct LLMStudioView: View {
     @State private var benchSelection: Set<UUID> = []
     @AppStorage("developerTools") private var developerTools = false
     @State private var lab = ModelLabModel()
+    @State private var browseRole = "answer"
+    @AppStorage(AppModel.imageModelKey) private var imageModel = AppModel.imageModelChoice
 
     private var library: LibraryModel { model.library }
 
@@ -180,6 +182,48 @@ struct LLMStudioView: View {
     // MARK: Browse
 
     private var browse: some View {
+        VStack(spacing: 0) {
+            Picker("", selection: $browseRole) { Text("Answer models").tag("answer"); Text("Image models").tag("image") }
+                .pickerStyle(.segmented).labelsHidden().padding(.horizontal, 20).padding(.top, 8).frame(maxWidth: 320)
+            if browseRole == "image" { browseImages } else { browseAnswers }
+        }
+    }
+
+    /// Image models: only what this build's own FLUX pipelines can load, so exactly these two are listed and nothing else
+    /// from Hugging Face is offered (Patrick, 2026-12-03). Each is named by maker and text encoders; "Use" picks it for the
+    /// Studio backdrops, and the weights download after the answer model is ready, as in Settings › Library.
+    private var browseImages: some View {
+        Form {
+            Section {
+                imageRow("FLUX.1 schnell", tag: "schnell", note: SchnellImagery.note, downloaded: SchnellImagery.downloaded)
+                imageRow("FLUX.2 Klein 4B", tag: "klein", note: KleinImagery.note, downloaded: KleinImagery.downloaded)
+                if imageModel != "none" {
+                    Button("Use no image model") { imageModel = "none"; model.applyImageModel() }
+                }
+            } header: { Text("Image models that run here") } footer: {
+                Text("Backdrops are painted by the app's own FLUX pipelines, so these two are the image models this build can load. Other image models on Hugging Face cannot run here and are not listed. Removing weights is in Settings › Library › Studio visuals.")
+            }
+        }
+        .formStyle(.grouped)
+    }
+
+    private func imageRow(_ name: String, tag: String, note: String, downloaded: Bool) -> some View {
+        HStack(alignment: .center) {
+            VStack(alignment: .leading, spacing: 2) {
+                Text(name).font(.body)
+                Text(note).font(.caption).foregroundStyle(.secondary)
+            }
+            Spacer()
+            if imageModel == tag {
+                Label(downloaded ? "In use" : "Chosen · downloading when ready", systemImage: "checkmark.circle.fill").foregroundStyle(.green).font(.callout)
+            } else {
+                if downloaded { Label("Downloaded", systemImage: "checkmark.circle").foregroundStyle(.secondary).font(.callout) }
+                Button("Use") { imageModel = tag; model.applyImageModel() }
+            }
+        }
+    }
+
+    private var browseAnswers: some View {
         Form {
             Section {
                 HStack {
