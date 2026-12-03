@@ -5,7 +5,8 @@ import Observation
 import SwiftUI
 
 /// LLM Studio, as Settings › Models: the Locker (models on this Mac, which one answers), Browse (Hugging Face, with
-/// "will it fit"), the Evaluator (a speed test with history for comparing models) and Hardware. The Python app's
+/// "will it fit"), the Evaluator (a speed test with history for comparing models), Hardware, and with developer tools
+/// on (Settings › Diagnostics) the Lab: the old app's quality evaluator, one model through the course, runs compared. The Python app's
 /// LLM Studio had the same four ideas; the Mac keeps them in one Settings tab, with the answer model loaded by the
 /// package's `LibraryModel` and chosen through `AnswerModels`.
 @MainActor @Observable
@@ -84,6 +85,8 @@ struct LLMStudioView: View {
     @AppStorage("searchUnits") private var searchUnits = "ane"
     @State private var confirmDelete: String?
     @State private var benchSelection: Set<UUID> = []
+    @AppStorage("developerTools") private var developerTools = false
+    @State private var lab = ModelLabModel()
 
     private var library: LibraryModel { model.library }
 
@@ -91,6 +94,7 @@ struct LLMStudioView: View {
         VStack(spacing: 0) {
             Picker("", selection: $section) {
                 Text("Locker").tag("locker"); Text("Browse").tag("browse"); Text("Evaluator").tag("evaluator"); Text("Hardware").tag("hardware")
+                if developerTools { Text("Lab").tag("lab") }
             }
             .pickerStyle(.segmented).labelsHidden().padding(.horizontal, 20).padding(.top, 8)
             Group {
@@ -98,6 +102,7 @@ struct LLMStudioView: View {
                 case "browse": browse
                 case "evaluator": evaluator
                 case "hardware": hardware
+                case "lab" where developerTools: ModelLabView(lab: lab, studio: studio)
                 default: locker
                 }
             }

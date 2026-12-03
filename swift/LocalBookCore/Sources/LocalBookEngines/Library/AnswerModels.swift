@@ -49,6 +49,13 @@ public enum AnswerModels {
     /// tower would sit in the memory the answer model and search already fill.
     /// `downloading` hears the fetch's fraction (0…1) when the model has to come from Hugging Face; nothing when it is on the device.
     public static func loadContainer(downloading: (@Sendable (Double) -> Void)? = nil) async throws -> ModelContainer {
+        try await loadContainer(id: chosenId, downloading: downloading)
+    }
+
+    /// The same load for any model on this device, chosen or not: the model lab puts a candidate through the course
+    /// this way without changing which model answers.
+    public static func loadContainer(id: String, downloading: (@Sendable (Double) -> Void)? = nil) async throws -> ModelContainer {
+        let configuration = configuration(for: id)
         #if os(macOS)
         do {
             let c = try await VLMModelFactory.shared.loadContainer(from: HubDownloads.Downloader(), using: HubDownloads.TokenizerLoader(), configuration: configuration, progress: loadTrace(downloading: downloading))

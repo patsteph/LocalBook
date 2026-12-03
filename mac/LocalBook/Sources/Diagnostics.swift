@@ -111,6 +111,7 @@ struct DiagnosticsSettings: View {
     @State private var importingBench = false
     @State private var importing = false
     @State private var importingDiff = false
+    @AppStorage("developerTools") private var developerTools = false
 
     private var library: LibraryModel { model.library }
 
@@ -125,11 +126,18 @@ struct DiagnosticsSettings: View {
             CitationGateSection(gate: gate, library: library, choose: { importingGate = true })
             VisualGoldenSection(golden: golden, library: library)
             ResearchBenchSection(bench: bench, library: library, choose: { importingBench = true })
-            Section("Logs") {
-                HStack {
-                    Text("The app's event trace (model loads, answers, memory).").font(.callout).foregroundStyle(.secondary)
-                    Spacer()
-                    Button("Show in Finder") { NSWorkspace.shared.activateFileViewerSelecting([SoakTrace.url]) }
+            Group {                                           // two sections, one child: the Form's ten-child limit
+                Section("Logs") {
+                    HStack {
+                        Text("The app's event trace (model loads, answers, memory).").font(.callout).foregroundStyle(.secondary)
+                        Spacer()
+                        Button("Show in Finder") { NSWorkspace.shared.activateFileViewerSelecting([SoakTrace.url]) }
+                    }
+                }
+                Section {
+                    Toggle("Developer tools", isOn: $developerTools)
+                } footer: {
+                    Text("Adds the Lab to Settings › Models: the old app's model evaluator, which puts any model on this Mac through the same course (speed, rule-graded probes, the notebook questions) and compares runs. Off for everyone by default.")
                 }
             }
         }
