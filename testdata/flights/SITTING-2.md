@@ -1,0 +1,173 @@
+# Second sitting: everything not yet passed, in about 50 minutes (2026-12-03)
+
+The first sitting (SITTING.md) passed sections A, C, D and F steps 20–21 on 12/01–12/02, and the visuals close-out (its section E)
+closed in its own thread (C4 explained, C6 15 of 15). This plan covers what is left, folds in the work that landed since (the new
+sidebar, the Constellation explorer, the Canvas at the old depth, the menu bar item, deep answers), and drops what the first plan
+checked twice. About 50 minutes at the Mac, plus one unattended bench run, plus two optional parts.
+
+**Before:** `git pull origin dev && git log --oneline -1` (expect the latest dev commit, at or after SITTING2_HASH, CI green), rebuild
+in Xcode. Old app quit. Two Terminals, left running: `cd testdata/flights && python3 -m http.server 8765` and
+`python3 scripts/flights_mailserver.py testdata/flights/mail`. Harbor Lights and Harbor Insights exist from the first sitting; if
+Harbor Insights is gone, make it again from `testdata/flights/insights-notebook/` (five files, a minute). Everything below is the
+Swift app. "Pill" means the strip along the top of the content pane: Ask · Sources · Studio · Notes · Insights · Canvas · More.
+
+**Send back, in one message:** the step numbers that did not pass with one line each, plus the lines marked **send back**. Everything
+else is taken as passed.
+
+## 1. Start the unattended run, then the layout (4 minutes)
+
+1. Settings › Diagnostics › **Research bench**: Harbor Insights preselected, **Run the bench**, leave it. It takes about 10 minutes
+   on its own; you read it in step 23.
+2. The sidebar: notebook sections fold; one **Agents** group (Curator, Correspondent) folds and stays folded after a relaunch; nothing
+   else is in it. Select Harbor Lights, click the **Studio** pill, then select Harbor Insights: still Studio, now for Harbor Insights,
+   no notebook picker in the pane. **More › People** shows People and a People pill appears while it is on screen. The toolbar's
+   Sources button toggles Sources and Ask. Window › **Curator in New Window** opens the Curator in its own window.
+3. Flip System Settings › Appearance to dark and back while looking at Ask, Studio, Insights and Canvas. **Send back:** any hard line,
+   sharp corner or fixed-colour surface, with the pane it is in (the Constellation's dark sky is by design).
+
+## 2. Agents reach the app (5 minutes)
+
+4. Settings › **Agents**: "Listening on 127.0.0.1:8000". Under Agent keys type `smoke` in the **Name** field, tick **all_notebooks**,
+   **Issue Key**, copy it. Terminal: `scripts/flights_smoke.sh <key>`. **Pass:** health JSON, a session id, tools/list naming
+   `list_notebooks, list_sources, search_notebook, search_notebooks, ask_notebook …`, your notebooks, passages, `/v1/models`, a completion,
+   and 401 for the bad key. **Send back:** the first line that is not that.
+5. In Harbor Lights' Ask: `@curator which notebooks mention shipping credits?` **Pass:** chips reading "notebook · file" from both Harbor
+   notebooks. Then a plain question in Harbor Insights: it cites only Harbor Insights.
+6. Settings › Agents › **Memory**: add "Patrick prefers short answers"; re-run the smoke script (nothing breaks); delete the memory.
+
+## 3. The one Insight left (2 minutes)
+
+7. Harbor Insights › **Insights** pill › **Comparison**: the pickers list each source by title, with the file name after a dot when it
+   differs (`… · 01-company-history.md`). Pick 01-company-history and 02-press-clipping, focus "numbers". **Pass:** employee count and
+   founding year under "They differ on", in about 30 seconds.
+
+## 4. Canvas and Constellation at the old depth (10 minutes)
+
+8. Harbor Lights › **Canvas** pill (⌥⌘5) › **Build the map** (or **Refresh · n new**). **Pass:** cards arrive folded with kind icons and
+   counts; double-click opens one; **Cards › Expand all**. Chips carry a coloured kind label and "i/n"; older chips are fainter;
+   made-from lines are aqua with arrows.
+9. Drag a chip, then drag a card (its chips come along). **Pass:** the chip stays under the pointer the whole way, nothing else on the
+   map shifts, no jump at the edge of the map. **Build the map** again: both stay put. **Tidy up** re-arranges. Drag a chip's violet
+   right-edge handle onto another chip: a thick violet line. Amber dots are suggestions; click one: joined.
+10. Select the 01-company-history chip, ask "When did the Austin move happen?" in the bar at the bottom. **Pass:** the answer chip
+    lands beside it, joined by a line, and used only that source. **Review**: grade one answer Good; its review badge goes. The
+    Contradictions insight exists, so a **red line** joins 01 and 02; click it: both claims in the inspector.
+11. Time lens **7d** hides older threads and shows "−n"; **All** brings them back. Double-click a chip: a floating window with the real
+    thing (a question shows its answer; a source reads); open four, a fifth closes the oldest; drag the title bar; **Esc** closes the
+    top one. Select a chip, **Delete**: gone, and Refresh does not bring it back. Quit and relaunch: the map opens where you left it.
+    **Send back:** which of 8–11 did not happen, and anything that feels heavier than the old canvas.
+12. Harbor Lights › **More › Constellation** (⌥⌘6). If empty it builds itself: a progress bar with a percent and a step beside it,
+    no spinner. **Pass:** theme stars with rings of key-word stars and named things; the toolbar counts "N themes · M things · K key
+    words · L links"; the sky turns slowly and follows light and dark. Click a theme: the camera flies to it, the inspector shows key
+    words (click two › **Ask about 2** opens Ask with the question), **Sources** with passage counts, **Connected themes**, **Named here**,
+    and **Questions to explore** (four arrive; ↻ writes new ones). **Full view** flies home. Drag orbits all the way round; scroll flies
+    in, through the middle and out the far side, back pulls out wide, the backdrop stays an even scatter; ⌥-drag slides; W A S D and
+    the arrow keys move, Q and E rise and sink. **Journey** tab: recent questions with "n % sure", files read. **Send back:** the counts
+    line and the four questions for one theme.
+
+## 5. Collector and Curator (8 minutes; the http.server is up)
+
+13. Harbor Lights › **More › Collector** (⌥⌘8) › **Setup**: name "Harbor watch", subject "Harbor Lights Coffee", intent "shipping
+    policy and regional expansion", focus `shipping`, `Denver`, excluded `recipes`, approval **Mixed**, **Daily**. **Sources**: add
+    `http://127.0.0.1:8765/pages/about.html` (**Pass:** lands under Feeds as `…/feeds/harbor-news.xml`) and
+    `http://127.0.0.1:8765/pages/shipping.html` (Watched pages). Keywords `Harbor Lights Coffee`.
+14. **Collect now**. **Pass:** History shows "N looked at · a added · q queued · s skipped" with the recipes item skipped; Denver and
+    shipping items added or in the **Queue** with a percent and reasons ("Relevance … Trusted source … fresh"; "The model rates the
+    fit n %" on anything in the 40–70 band); the keyword search adds what the web returns (offline: a problem line, nothing else
+    breaks). **Approve** one: under Sources. **Dismiss** one with a reason: under "Decided lately". Change the price in
+    `pages/shipping.html`, **Collect now**: one changed-page item. Run again with no edit: nothing new. **Send back:** the run lines.
+15. **Research**: "cold brew coffee shelf life", **Deep research**, Start. **Pass:** the step rail runs live (Plan 3–5 sub-questions;
+    Gather counts pages, then fit and quality percents; Check names disagreements or "no numbers or dates disagree"; a **Brief** with
+    `###` sections and `[n]` citations matching the pages; Verify reports the citation check). **Keep as note** → under Notes. Then a
+    quick **Web search** on "Harbor Lights Coffee Denver roastery": Plan and Gather only, done in under 30 s. (Offline: a problem line.)
+    **Send back:** the Check line and the seconds the deep research took.
+16. Sidebar › **Curator** (⌥⌘7) › profile: name "Marlowe", voice **Executive brief**, leave out one notebook, Save. **Brief** (⌥⌘B).
+    **Pass:** that voice, today's added sources (the Collector's) with the point each makes, the questions asked, per notebook, the
+    left-out notebook absent. **Devil's advocate** against "Harbor Lights should open more roasteries": opens with a Steelman, then
+    the case against with citations. **Patterns**: a Harbor Lights ↔ Harbor Insights connection (the shipping credit) with both passages.
+    **Save as note** on the brief: under Notes. `/brief`, `/research <topic>` and `/collect` in the Ask field open the right pane.
+17. Terminal, with the smoke key: `curl -s -H "Authorization: Bearer <key>" -H "Content-Type: application/json" \
+    -d '{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"events_since","arguments":{}}}' http://127.0.0.1:8000/mcp`
+    **Pass:** events of kinds source_added, question_asked, collected, approved … Same with `"name":"todays_digest"`: the brief's text.
+
+## 6. The Correspondent (6 minutes; the mail server is up)
+
+18. Sidebar › **Correspondent** (⌥⌘9) › **Inboxes** › **Your mail setup**: **IMAP account** › **Add an inbox**: `you@example.com`, IMAP
+    `127.0.0.1` port `1143` TLS off, any password; SMTP `127.0.0.1` port `1025` TLS off; both toggles on; no-match forwards go to the
+    waiting list. **Test**: "Signed in; 5 unread messages waiting". **Add**.
+19. **Check mail now** (⌥⇧⌘M or `/mail`). **History**: "5 looked at · … · 1 forward added · … queued". **Pass**, by message (the server's
+    Terminal prints each move): `02-forward` lands in **Harbor Insights** as "Shipping policy: free over $40 from December" and a reply
+    `.eml` appears in `testdata/flights/mail/outbox/` ("Got it — ingested into Harbor Insights as source …"); `01-newsletter` (Denver
+    roastery) is a Harbor Lights source or **Waiting** with "best match: Harbor Lights"; `05-newsletter-unrelated` (Knit Notes) is
+    Waiting with a low percent, never a source; `03-personal` is moved to LocalBook/Personal on the server and nowhere in the app;
+    `04-receipt` is marked read and left. **Check mail now** again: "0 looked at". **Send back:** the History line and where 01 and 05 went.
+20. **Waiting**: on Knit Notes pick Harbor Lights › **Approve**: a source there, card gone. **Journal**: the preview names today's sources
+    and questions; **Send now**: a second `.eml` in `mail/outbox/`. Afterwards Ctrl-C the server and delete `mail/outbox/` (git-ignored).
+    Optional (3 minutes, only with a Mail.app account): **Mail on this Mac** › Add an inbox › `~/Library/Mail` › Test › Add › Check now,
+    then forward yourself a message with `#harbor-lights` in the subject and check again. **Send back:** the Test line.
+
+## 7. The People profiler (5 minutes; the http.server is up)
+
+21. Harbor Insights › **More › People** (⌥⌘0) › **Setup**: team "Harbor leadership", **Coaching notebook** on, **Weekly**. **Team › Add a
+    person**: Rosa Alvarez, CEO, Harbor Lights Coffee, tag `founder`, Personal site `http://127.0.0.1:8765/pages/rosa-alvarez.html`,
+    first note "Grade 12 equivalent; runs three roasteries", **Add**. Select her › **Read pages**. **Pass:** the header walks Reading… /
+    Summing up… / Adding… / Writing coaching insights…; **Overview** has About, three Experience lines, Skills, Coaching insights;
+    **Activity** shows Personal site with a frequency word and four items; Harbor Insights › Sources has **Profile: Rosa Alvarez** and
+    **Coaching notes: Rosa Alvarez**; Ask "What does Rosa Alvarez write about?" cites the profile. **Send back:** the frequency word.
+22. **Coaching**: add a Strength "Delegates regions well" and a goal "Open Denver on time"; the goal's status menu works. In a text
+    editor change `rosa-alvarez.html`: "Founder and CEO of" → "Executive Chair of", "Portland, Oregon" → "Denver, Colorado"; **Read
+    pages** again. **Pass:** **Changes** lists a role and/or location change; Sources still has ONE Profile: Rosa Alvarez; the note is in
+    the Coaching insights' summary. **Send back:** the Changes lines. Optional (your own account): Setup › LinkedIn **Sign in…**, then
+    Read pages on a person with your LinkedIn address; **send back** whether role and posts came through.
+
+## 8. Deep answers and the bench (6 minutes; the bench from step 1 is done by now)
+
+23. Harbor Insights, Ask: `/deep How many employees does Harbor Lights have, and when was it founded?` **Pass:** a step rail (Plan →
+    Gather → Check → Write → Verify) with the running step pulsing; Check names 63 vs 71 and 2014 vs 2015; the answer has `###`
+    sections and **Where the sources disagree** with both figures cited; Verify ends "every citation checked" or "n citations dropped".
+    About a minute. Click a `[n]`: the passage opens. **Send back:** the Check lines and the Verify line.
+24. Ask plainly "What is the night-shift wellness program?" **Pass:** three follow-up buttons within seconds; **Go deeper** beside Copy.
+    Ask "What happens when a shipment is late, and who handles the credit?" **Pass:** both halves in one answer (5 percent credit, two
+    days; regional manager and Marcus Lindqvist). `/deep What does the notebook say about the company's espresso machine suppliers?`
+    **Pass:** Gather lines say "nothing in this notebook", a one-line refusal, no invented suppliers.
+25. Settings › Diagnostics › **Research bench**: **Pass:** the header is green "Deep answer passes the bar"; the table shows plain vs
+    deep. **Open blind sheet**: judge the 8 A/B pairs before opening the key. **Send back:** the summary rows, your 8 verdicts, the key.
+
+## 9. The lock, FileVault and the menu bar item (8 minutes)
+
+26. Settings › **Security** › **Lock** on, "Lock again after" **1 minute**, **Lock now**. **Pass:** a lock screen covers the window, the
+    Touch ID sheet appears; cancel, **Unlock**, Touch ID. ⌘Q and reopen: locked from the first frame. Away a minute: locked again.
+    **Encryption at rest**: **send back** which line you got (green FileVault on / orange with a button / grey "could not ask").
+27. Close the window (⌘W). **Pass:** the menu bar shows LocalBook's own glyph (three notebooks, monochrome, right in light and dark).
+    Click it: a small window with "LocalBook", one status line and a coloured dot; rows **Models**, **Sync**, **Agents**, **Keeping**;
+    "n waiting for your approval" if the Correspondent or Collector queued anything (click it: the window opens on that pane).
+    **Send back:** the four rows as they read.
+28. In the item's **Ask** field: `What is the harbor lights handbook about?`, Return. **Pass:** the window opens on Harbor Lights with the
+    answer streaming; the item's line says "Answering in “Harbor Lights”…" with a blue dot. From another notebook, ask again from the
+    item: it goes to that notebook. Copy `https://en.wikipedia.org/wiki/Lighthouse`, click the item, **Paste**: "Pasting…", then the page
+    is in the current notebook's sources.
+29. Switch to Safari or Notes, press **⌃⌥N**: a floating panel over that app, LocalBook stays behind; type `Menu bar note from Safari`,
+    choose Harbor Lights, Return: "Saved to “Harbor Lights”", the panel closes; the note is under Notes. **⌃⌥L**, a question, Return:
+    LocalBook comes forward with the answer. Settings › Security › the "from any app" switch off: the keys do nothing; back on.
+30. Click **Record** in the item: the glyph becomes a waveform with the clock, the line says "Recording 0:05"; say a few words; **Stop**:
+    the window opens on Meetings with the write-up, the glyph returns. **Check Mail** / **Collect** / **Profiles** / **Sync** sit above
+    the footer; **Open LocalBook** (⌘O), Settings, the lock and Quit are in the footer. With the lock on, lock LocalBook and click the
+    item: only the header, "The agents keep working behind the lock", **Unlock**, Open and Quit; ⌃⌥L opens the lock screen.
+    **Send back:** anything the old tray told you that the item still does not. Set the lock to "only at launch" afterwards if you prefer.
+
+## Optional: Mac-to-Mac sync (10 minutes, a second Mac with the Swift app from the same commit)
+
+31. Hub (this Mac): Settings › **Sync** says "Not paired: this Mac holds its own library" and that it runs the agents' schedules;
+    **Let a device pair with this one**. Companion: **Pair with a Mac…** › the hub › codes match › **Codes match** on the hub. **Pass:**
+    the companion's sheet closes within a minute, the hub lists it with a laptop icon, the companion says "Paired with" the hub and that
+    the paired Mac runs the schedules.
+32. Companion: ask Harbor Insights "Who runs the Mountain region?" (answers; quit the hub's app and ask again: still answers, status
+    "Mac not reachable, showing local copy"). Add a note "Written on the companion", rename the notebook "Harbor Insights 2", **Sync
+    Now**: both reach the hub within one sync. Rename back on the hub; Sync Now on the companion: renamed back. Companion › Collector:
+    no Collector set up (configs stay where they were made). **Send back:** anything that did not match, with the Mac it happened on.
+
+## Also in this folder
+
+STYLES-SITTING.md and DIRECTION-SITTING.md are the visuals thread's own sittings (Whiteboard, Sketch and Photo themes); run them when
+that thread asks. Fixtures used above, all present: `insights-notebook/` (five files), `pages/` (about, shipping, denver, recipes,
+rosa-alvarez), `feeds/`, `mail/` (five `.eml`), `research-bench.json`, `scripts/flights_smoke.sh`, `scripts/flights_mailserver.py`.

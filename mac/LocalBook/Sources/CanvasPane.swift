@@ -25,6 +25,9 @@ struct CanvasPane: View {
     @State private var question = ""
     @State private var lastAnswer: String?
     @State private var dragging: (id: String, start: CGPoint)?
+    /// The map's extent held still while a chip is dragged: the extent follows the chips, so without this, dragging the
+    /// outermost chip moved the origin under every other chip and the whole map stepped about with the pointer.
+    @State private var frozenBounds: CGRect?
     @State private var linking: (from: String, to: CGPoint)?
     @State private var intentFor: CanvasNode?
     @State private var collapsed = Set<String>()
@@ -175,6 +178,7 @@ struct CanvasPane: View {
     // MARK: the map
 
     private var bounds: CGRect {
+        if let frozenBounds { return frozenBounds }
         let xs = layout.nodes.map(\.x), ys = layout.nodes.map(\.y)
         let maxX = layout.nodes.map { $0.x + width($0) }.max() ?? 0
         let maxY = layout.nodes.map { $0.y + height($0) }.max() ?? 0
@@ -482,19 +486,21 @@ struct CanvasPane: View {
             )
     }
 
+    /// Measured in the map's own space (the "map" coordinate space is the unscaled layout, so no zoom arithmetic),
+    /// not the chip's: a chip's local space moves with the chip, which fed each step back into the next.
     private func dragGesture(_ n: CanvasNode) -> some Gesture {
-        DragGesture(minimumDistance: 3, coordinateSpace: .local)
+        DragGesture(minimumDistance: 3, coordinateSpace: .named("map"))
             .onChanged { v in
-                if dragging?.id != n.id { dragging = (n.id, CGPoint(x: n.x, y: n.y)) }
+                if dragging?.id != n.id { dragging = (n.id, CGPoint(x: n.x, y: n.y)); frozenBounds = bounds }
                 guard let d = dragging, let current = layout.node(n.id) else { return }
-                let nx = d.start.x + v.translation.width / zoom, ny = d.start.y + v.translation.height / zoom
+                let nx = d.start.x + v.translation.width, ny = d.start.y + v.translation.height
                 let ddx = nx - current.x, ddy = ny - current.y
                 engine.move(n.id, x: nx, y: ny)
                 if n.isTopic {       // the card carries its threads
                     for m in layout.members(of: n.id) { engine.move(m.id, x: m.x + ddx, y: m.y + ddy) }
                 }
             }
-            .onEnded { _ in dragging = nil; engine.save() }
+            .onEnded { _ in dragging = nil; frozenBounds = nil; engine.save() }
     }
 
     private func select(_ id: String) {

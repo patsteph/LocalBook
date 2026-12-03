@@ -167,8 +167,11 @@ struct InsightMakeSheet: View {
             } else {
                 Text(blurb).font(.callout).foregroundStyle(.secondary)
                 if kind == .comparison {
-                    Picker("First", selection: $sourceA) { Text("Choose a source").tag(String?.none); ForEach(sources) { Text($0.name).tag(Optional($0.id)) } }
-                    Picker("Second", selection: $sourceB) { Text("Choose a source").tag(String?.none); ForEach(sources) { Text($0.name).tag(Optional($0.id)) } }
+                    // A source is listed by its title and, when the kept file is named differently, by that file name too,
+                    // so "01-company-history.md" is findable when its title reads "Harbor Lights Coffee: a company history".
+                    Picker("First", selection: $sourceA) { Text("Choose a source").tag(String?.none); ForEach(sources) { Text(label($0)).tag(Optional($0.id)) } }.id("a\(sources.count)")
+                    Picker("Second", selection: $sourceB) { Text("Choose a source").tag(String?.none); ForEach(sources) { Text(label($0)).tag(Optional($0.id)) } }.id("b\(sources.count)")
+                    if sources.isEmpty { Text("This notebook has no sources yet.").font(.caption).foregroundStyle(.secondary) }
                     TextField("Focus (optional)", text: $focus, prompt: Text("e.g. the methods, the numbers, the recommendations"))
                 }
                 if kind == .perspectives {
@@ -189,6 +192,12 @@ struct InsightMakeSheet: View {
         .frame(width: 460)
         .task { if kind == .comparison, let store = library.store { sources = await store.sources(notebook: notebook.id) } }
         .interactiveDismissDisabled(engine.working)
+    }
+
+    /// The title, and the file's own name when it is not the title.
+    private func label(_ s: LibraryStore.SourceInfo) -> String {
+        let file = s.file.map { URL(fileURLWithPath: $0).lastPathComponent } ?? ""
+        return file.isEmpty || file == s.name || file.hasPrefix(s.name) ? s.name : "\(s.name) · \(file)"
     }
 
     private var ready: Bool {
