@@ -5,7 +5,7 @@ closed in its own thread (C4 explained, C6 15 of 15). This plan covers what is l
 sidebar, the Constellation explorer, the Canvas at the old depth, the menu bar item, deep answers), and drops what the first plan
 checked twice. About 50 minutes at the Mac, plus two unattended runs (the research bench, the model lab), plus two optional parts.
 
-**Before:** `git pull origin dev && git log --oneline -1` (expect the latest dev commit, at or after 7bde43a, CI green), rebuild
+**Before:** `git pull origin dev && git log --oneline -1` (expect the latest dev commit, at or after bf5192c, CI green), rebuild
 in Xcode. Old app quit. Two Terminals, left running: `cd testdata/flights && python3 -m http.server 8765` and
 `python3 scripts/flights_mailserver.py testdata/flights/mail`. Harbor Lights and Harbor Insights exist from the first sitting; if
 Harbor Insights is gone, make it again from `testdata/flights/insights-notebook/` (five files, a minute). Everything below is the
@@ -169,6 +169,9 @@ else is taken as passed.
     seconds per notebook answer. **Open report**: a Markdown file with every probe's output and every answer. The run is now the
     first row under **Runs on this Mac**. **Send back:** the six category percents, the overall and letter, the Speed line, and any
     orange "problem" lines.
+35a. Settings › Models › **Browse** (needs the internet; skip on the plane): the header reads "Models that run here"; each row ends
+    with `family (maker) · runs here · <architecture>` in green; the footer counts the models found that cannot run in this build and
+    are not shown (none of them appear anywhere). Search `gguf`: nothing or only MLX repositories listed. **Send back:** the footer line.
 36. Only if a second model is already on this Mac (Browse needs the internet): pick it under "Model under test", **Run the course**
     again. **Pass:** Settings › Models › Locker still shows the first model as "Answering" afterwards (the lab never switches models);
     **Compare two runs** appears with A = the first run and B = the new one, a table with B − A coloured green/red, a one-line verdict;
