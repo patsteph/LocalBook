@@ -1,0 +1,159 @@
+import AppKit
+import LocalBookCore
+import LocalBookEngines
+import Observation
+import SwiftUI
+
+/// One-click migration from the LocalBook that came before (the Python app) to this one.
+///
+/// At the first launch the app looks for the old app's folder on this Mac (read-only, through the entitlement). When
+/// a library is there and this app has none, the sheet offers **Migrate**. Saying yes wakes the old app if it is not
+/// running (its loopback API hands everything over: notebooks, passages with vectors, the text of every source, Canvas
+/// notes, Studio items, topics; the agent keys are copied from its folder), draws a calm picture while it moves, then
+/// shows What's New. The old app's folder is never changed; it keeps its own copy.
+@MainActor @Observable
+final class MigrationController {
+    static let shared = MigrationController()
+
+    enum Phase: Equatable {
+        /// Looking for the old library (a moment at most).
+        case looking
+        /// Nothing readable was found: offer the folder chooser.
+        case nothingFound
+        /// The old library is there; the sheet asks.
+        case offer
+        /// Waiting for the old app to answer (launched by us, or starting).
+        case waking(seconds: Int)
+        case running
+        case done
+        case failed(String)
+        case whatsNew
+    }
+
+    private(set) var phase: Phase = .looking
+    private(set) var found: OldLibrary.Found?
+    /// 0…1 while running.
+    private(set) var fraction = 0.0
+    private(set) var line = ""
+    private(set) var report: LibraryImport.Report?
+    /// The folder the user chose when the entitlement could not read the usual one; kept in scope while the sheet lives.
+    private var chosenFolder: URL?
+
+    static let declinedKey = "migration.offerDeclined"
+    static let oldAppBundleId = "com.localbook.desktop"
+    /// How long we wait for the old app to start answering after launching it.
+    static let wakeLimit = 180
+
+    /// At launch: when this app has no notebooks and no pairing, and the old app's library is on this Mac, the sheet
+    /// comes up by itself once. "Not now" keeps it away; Settings and the sidebar still offer it.
+    static func shouldOffer(model: AppModel) async -> Bool {
+        guard !model.paired, model.library.notebooks.isEmpty else { return false }
+        guard !UserDefaults.standard.bool(forKey: declinedKey) else { return false }
+        if let store = model.library.store, await store.meta("imported_from") != nil { return false }
+        return OldLibrary.find() != nil
+    }
+
+    /// The sheet opened: look again, so the counts are current.
+    func look() {
+        phase = .looking
+        if let chosenFolder {
+            found = OldLibrary.peek(folder: chosenFolder)     // access began in chooseFolder and lasts the session
+        } else {
+            found = OldLibrary.find()
+        }
+        phase = found == nil ? .nothingFound : .offer
+    }
+
+    /// The user points at the old folder (only needed when the sandbox would not let the usual one be read).
+    func chooseFolder() {
+        let panel = NSOpenPanel()
+        panel.canChooseDirectories = true
+        panel.canChooseFiles = false
+        panel.allowsMultipleSelection = false
+        panel.directoryURL = OldLibrary.candidateFolders.first
+        panel.prompt = "Use This Folder"
+        panel.message = "Choose the folder of the LocalBook you had (Library › Application Support › LocalBook)."
+        guard panel.runModal() == .OK, let url = panel.url else { return }
+        chosenFolder = url
+        _ = url.startAccessingSecurityScopedResource()
+        look()
+    }
+
+    func notNow() {
+        UserDefaults.standard.set(true, forKey: Self.declinedKey)
+    }
+
+    /// Migrate: wake the old app when it is not answering, then move everything.
+    func migrate(model: AppModel) {
+        guard let found else { return }
+        fraction = 0; line = ""; report = nil
+        Task { await run(found, model: model) }
+    }
+
+    private func run(_ found: OldLibrary.Found, model: AppModel) async {
+        let app: LibraryImport.OldApp
+        do { app = try await wake(found.folder) }
+        catch { phase = .failed(error.localizedDescription); return }
+        phase = .running
+        line = "Starting…"
+        do {
+            let r = try await model.library.importOldApp(app, fraction: { f in
+                Task { @MainActor in MigrationController.shared.fraction = max(MigrationController.shared.fraction, f) }
+            }, progress: { text in
+                Task { @MainActor in MigrationController.shared.line = text }
+            })
+            report = r
+            fraction = 1
+            model.importDone()
+            SoakTrace.log("migration: done, \(r.notebooks) notebooks, \(r.problems.count) problems")
+            phase = .done
+        } catch {
+            phase = .failed(error.localizedDescription)
+        }
+    }
+
+    /// The old app answering on loopback, launched (hidden) when it was not. Its token changes on every launch, so the
+    /// folder is read again on each try.
+    private func wake(_ folder: URL) async throws -> LibraryImport.OldApp {
+        if let app = try? await LibraryImport.find(folder: folder) { return app }
+        phase = .waking(seconds: 0)
+        guard let url = NSWorkspace.shared.urlForApplication(withBundleIdentifier: Self.oldAppBundleId) else {
+            throw LabError.model("The LocalBook you had is not installed any more, so there is nothing to wake. Open it once if it is somewhere unusual, then try again.")
+        }
+        let running = NSRunningApplication.runningApplications(withBundleIdentifier: Self.oldAppBundleId).first
+        if running == nil {
+            let config = NSWorkspace.OpenConfiguration()
+            config.activates = false
+            config.hides = true
+            do { _ = try await NSWorkspace.shared.openApplication(at: url, configuration: config) }
+            catch { throw LabError.model("Could not open the LocalBook you had (\(error.localizedDescription)). Open it yourself, wait for it to finish starting, and try again.") }
+        }
+        let started = Date()
+        while Date().timeIntervalSince(started) < Double(Self.wakeLimit) {
+            try? await Task.sleep(for: .seconds(2))
+            let waited = Int(Date().timeIntervalSince(started))
+            phase = .waking(seconds: waited)
+            if let app = try? await LibraryImport.find(folder: folder) { return app }
+        }
+        throw LabError.model("The LocalBook you had did not finish starting in \(Self.wakeLimit / 60) minutes. Open it, wait until its window answers, and try again.")
+    }
+
+    func showWhatsNew() { phase = .whatsNew }
+
+    /// Opening from the sidebar or Settings after a move: the sheet starts fresh.
+    func reset() {
+        phase = .looking; fraction = 0; line = ""; report = nil
+    }
+}
+
+extension AppModel {
+    /// Launch: one offer, when the old library is here and this app is empty.
+    func offerMigrationIfNeeded() async {
+        if await MigrationController.shouldOffer(model: self) { showImport = true }
+    }
+}
+
+extension Notification.Name {
+    /// Help › What's New in LocalBook.
+    static let showWhatsNew = Notification.Name("LocalBook.showWhatsNew")
+}

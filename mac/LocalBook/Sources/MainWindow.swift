@@ -87,7 +87,8 @@ struct MainWindow: View {
             if let id = model.currentNotebookId ?? model.library.notebooks.first?.id { NoteEditor(notebookId: id).environment(model) }
         }
         .sheet(isPresented: $model.showPairing) { PairingSheet(model: model) }
-        .sheet(isPresented: $model.showImport) { ImportSheet() }
+        .sheet(isPresented: $model.showImport) { MigrationSheet() }
+        .sheet(isPresented: $model.showWhatsNew) { WhatsNewSheet() }
         .sheet(isPresented: $model.showFindSources) { FindSourcesSheet() }
         .sheet(isPresented: $model.showShortcuts) { ShortcutsSheet() }
         .sheet(isPresented: Binding(get: { !model.filesToPlace.isEmpty }, set: { if !$0 { model.filesToPlace = [] } })) { PlaceFilesSheet() }
@@ -106,7 +107,7 @@ struct MainWindow: View {
     @MainActor private static let menuActions = Publishers.MergeMany(
         [Notification.Name.syncNow, .stopAnswer, .pairWithMac, .focusComposer, .showSources, .showStudio, .showInsights, .makeInsight, .writingAssistant, .showMeetings,
          .startMeetingRecording, .newNote, .voiceNote, .toggleInspector, .makeStudio, .askQuestion, .newNotebook, .notebookRenumbered, .importLibrary,
-         .addSources, .openFiles, .addWebPage, .watchFolder, .exportNotebook, .findSources, .showShortcuts,
+         .addSources, .openFiles, .addWebPage, .watchFolder, .exportNotebook, .findSources, .showShortcuts, .showWhatsNew,
          .showCanvas, .showConstellation, .showCurator, .showCollector, .curatorAction, .collectorAction, .showCorrespondent, .correspondentAction, .showPeople, .peopleAction]
             .map { NotificationCenter.default.publisher(for: $0) }
     )
@@ -120,6 +121,7 @@ struct MainWindow: View {
         case .stopAnswer: model.library.stopAnswer()
         case .pairWithMac: model.showPairing = true
         case .importLibrary: model.showImport = true
+        case .showWhatsNew: model.showWhatsNew = true
         case .focusComposer: model.showAsk()
         case .showSources: if model.currentNotebookId != nil { model.show(.sources) }
         case .showStudio: model.show(.studio)

@@ -132,6 +132,7 @@ struct LocalBookCommands: Commands {
             Button("LocalBook Help") {}.disabled(true)
             Button("Keyboard Shortcuts") { NotificationCenter.default.post(name: .showShortcuts, object: nil) }
                 .keyboardShortcut(Shortcuts.keyboardShortcuts.keys)
+            Button("What's New in LocalBook") { NotificationCenter.default.post(name: .showWhatsNew, object: nil) }
             Divider()
             Button("Privacy") {
                 if let url = URL(string: "https://www.patrickjstephens.com/projects/localbook/privacy") {
