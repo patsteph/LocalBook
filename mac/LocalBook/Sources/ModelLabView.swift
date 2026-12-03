@@ -48,6 +48,7 @@ final class ModelLabModel {
             let r: FastJobs.Result
             switch kind {
             case .head: r = await library.runDecisionHead()
+            case .model where id == AppleFastJobs.modelId: r = await AppleFastJobs.run { p in self?.progress = p }
             case .model: r = await library.runFastJobs(modelId: id) { p in self?.progress = p }
             case .apple: r = await AppleFastJobs.run { p in self?.progress = p }
             }
@@ -94,7 +95,12 @@ final class ModelLabModel {
         let notebook = includeNotebook ? notebookId : nil
         let fixture = includeNotebook ? fixture : nil
         task = Task { [weak self] in
-            let run = await library.runModelLab(modelId: id, fixture: fixture, notebook: notebook) { p in self?.progress = p }
+            let run: ModelLab.Run
+            if id == AppleFastJobs.modelId {
+                run = await AppleFastJobs.runCourse(library: library, fixture: fixture, notebook: notebook) { p in self?.progress = p }
+            } else {
+                run = await library.runModelLab(modelId: id, fixture: fixture, notebook: notebook) { p in self?.progress = p }
+            }
             guard let self else { return }
             last = run
             history.insert(run, at: 0)
@@ -163,14 +169,19 @@ struct ModelLabView: View {
     private var candidates: [String] {
         var ids = studio.downloaded.map(\.id)
         if !ids.contains(AnswerModels.chosenId) { ids.insert(AnswerModels.chosenId, at: 0) }
+        if AppleFastJobs.unavailable == nil { ids.append(AppleFastJobs.modelId) }
         return ids
     }
+
+    /// The short name the lab shows for a candidate: a Hugging Face id's, or Apple's model.
+    private func labName(_ id: String) -> String { id == AppleFastJobs.modelId ? AppleFastJobs.setup : AnswerModels.shortName(id) }
+    private func labFamily(_ id: String) -> String { id == AppleFastJobs.modelId ? AppleFastJobs.family : ModelLab.family(of: id) }
 
     private var setup: some View {
         Section {
             Picker("Model under test", selection: $lab.candidateId) {
                 ForEach(candidates, id: \.self) { id in
-                    Text("\(AnswerModels.shortName(id)) · \(ModelLab.family(of: id))\(id == AnswerModels.chosenId ? " · answering now" : "")").tag(id)
+                    Text("\(labName(id)) · \(labFamily(id))\(id == AnswerModels.chosenId ? " · answering now" : id == AppleFastJobs.modelId ? " · on this Mac, nothing to load" : "")").tag(id)
                 }
             }
             Toggle("Ask the notebook questions too", isOn: $lab.includeNotebook)
@@ -208,7 +219,7 @@ struct ModelLabView: View {
                 Text(lab.progress.line.isEmpty ? "Working…" : lab.progress.line).lineLimit(1)
             }
             Text("Questions asked in the Ask bar during a run go to the model under test.").font(.footnote).foregroundStyle(.secondary)
-        } header: { Text(lab.fastRunning ? "Running fast jobs" : "Running · \(AnswerModels.shortName(lab.candidateId))") }
+        } header: { Text(lab.fastRunning ? "Running fast jobs" : "Running · \(labName(lab.candidateId))") }
     }
 
     // MARK: one run
@@ -232,7 +243,7 @@ struct ModelLabView: View {
                     Button("Show in Finder") { NSWorkspace.shared.activateFileViewerSelecting([url]) }
                 }
                 Spacer()
-                if r.modelId != AnswerModels.chosenId, r.problems.isEmpty || r.speed != nil {
+                if r.modelId != AnswerModels.chosenId, r.modelId != AppleFastJobs.modelId, r.problems.isEmpty || r.speed != nil {
                     Button("Use this model") { Task { await studio.choose(r.modelId, library: library) } }
                 }
             }
@@ -332,19 +343,17 @@ struct ModelLabView: View {
                 ForEach(FastJobs.profiles) { p in Text(p.name).tag(p.name) }
             }
             HStack {
-                Button("Run fast jobs on \(AnswerModels.shortName(lab.candidateId))") { lab.runFast(library: library, head: false) }
+                Button("Run fast jobs on \(labName(lab.candidateId))") { lab.runFast(library: library, head: false) }
                     .disabled(!canRun || lab.fastRunning || lab.running)
                 Button("Run the decision head") { lab.runFast(library: library, head: true) }
                     .disabled(lab.fastRunning || lab.running || library.searchState != .ready)
-                Button("Run fast jobs on Apple's model") { lab.runFast(library: library, kind: .apple) }
-                    .disabled(lab.fastRunning || lab.running || AppleFastJobs.unavailable != nil)
                 Spacer()
                 if lab.fastRunning { Button("Stop", role: .destructive) { lab.stop() } }
             }
             if let why = AppleFastJobs.unavailable {
                 Label(why, systemImage: "apple.intelligence").font(.caption).foregroundStyle(.orange)
             } else {
-                Label("Apple Intelligence is on: Apple's on-device model can take the small jobs beside the answer model, nothing to download.", systemImage: "apple.intelligence")
+                Label("Apple Intelligence is on: pick “Apple Foundation Model” under Model under test to run the course or the fast jobs on it, beside the answer model, nothing to download.", systemImage: "apple.intelligence")
                     .font(.caption).foregroundStyle(.secondary)
             }
         } header: { Text("Fast jobs · is a System 1 worth it?") } footer: {
