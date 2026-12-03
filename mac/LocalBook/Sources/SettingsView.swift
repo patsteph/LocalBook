@@ -92,6 +92,7 @@ struct ReadAloudSettings: View {
 struct SyncSettings: View {
     @Environment(AppModel.self) private var model
     @State private var confirmForget = false
+    @State private var confirmKeep = false
     @State private var unsent = 0
     @State private var showPairing = false
 
@@ -145,6 +146,7 @@ struct SyncSettings: View {
                     if let problem = library.editProblem { Text(problem).font(.callout).foregroundStyle(.orange) }
                 }
                 Section {
+                    Button("Forget the pairing, keep the library here") { confirmKeep = true }
                     Button("Remove this Mac and delete the library from this Mac…", role: .destructive) {
                         Task { unsent = await library.unsentNoteCount(); confirmForget = true }
                     }
@@ -157,6 +159,11 @@ struct SyncSettings: View {
         .formStyle(.grouped)
         .task(id: library.syncState) { pending = await library.pendingEditCount() }
         .sheet(isPresented: $showPairing) { PairingSheet(model: model) }
+        .confirmationDialog("Forget the pairing?", isPresented: $confirmKeep, titleVisibility: .visible) {
+            Button("Forget pairing, keep library") { model.forgetPairingKeepingLibrary() }
+        } message: {
+            Text("The copy of your library stays and keeps answering; this Mac holds its own library from now on and stops syncing with the paired Mac. Pair again any time.")
+        }
         .confirmationDialog("Remove this Mac?", isPresented: $confirmForget, titleVisibility: .visible) {
             Button("Remove and delete library", role: .destructive) { Task { await model.forgetMac() } }
         } message: {

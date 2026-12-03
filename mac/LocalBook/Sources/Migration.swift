@@ -106,6 +106,12 @@ final class MigrationController {
             fraction = 1
             model.importDone()
             if let primary = r.agents.primaryNotebook { model.selection = .notebook(primary) }
+            // A pairing with the old app on this same Mac (how the library was first copied over) would keep saying
+            // "Mac not reachable" once the old app is gone; the moved library stands on its own now.
+            if let mac = MacLink.paired, !app.deviceId.isEmpty, mac.deviceId == app.deviceId {
+                model.forgetPairingKeepingLibrary()
+                SoakTrace.log("migration: dropped the pairing with the old app on this Mac")
+            }
             // The old Mac's phones are pinned here already; the pairing window opens so the phone's half is one step.
             if r.agents.phones > 0 || !model.phoneHost.phones.isEmpty { await model.phoneHost.openPairing() }
             SoakTrace.log("migration: done, \(r.notebooks) notebooks, \(r.agents.collectors) collectors, \(r.agents.phones) phones, \(r.problems.count) problems")
