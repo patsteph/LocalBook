@@ -210,7 +210,7 @@ extension OldLibrary {
         let have = Set(store.phones().map(\.deviceId))
         var added = 0
         for (id, p) in all where p["revoked_at"] == nil && !have.contains(id) {
-            guard let pem = p["cert_pem"] as? String, let der = PhoneSignature.der(pem) else { continue }
+            guard let pem = p["cert_pem"] as? String, let der = PEM.der(pem) else { continue }
             let pairedAt = (p["paired_at"] as? Double).map { Date(timeIntervalSince1970: $0) } ?? Date()
             let seen = (p["last_seen"] as? Double).map { Date(timeIntervalSince1970: $0) }
             store.pin(PairedPhone(deviceId: id, name: p["name"] as? String ?? "iPhone", certPEM: pem,
