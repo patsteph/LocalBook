@@ -175,12 +175,9 @@ public enum AnswerModels {
     nonisolated(unsafe) private static var compatibilityCache: [String: Compatibility] = [:]
 
     public static func compatibility(of id: String) async -> Compatibility {
-        compatibilityLock.lock()
-        let cached = compatibilityCache[id]
-        compatibilityLock.unlock()
-        if let cached { return cached }
+        if let cached = compatibilityLock.withLock({ compatibilityCache[id] }) { return cached }
         let c = await readCompatibility(of: id)
-        compatibilityLock.lock(); compatibilityCache[id] = c; compatibilityLock.unlock()
+        compatibilityLock.withLock { compatibilityCache[id] = c }
         return c
     }
 
