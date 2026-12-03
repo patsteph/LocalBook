@@ -683,7 +683,7 @@ enum GlobalHotKeys {
             InstallEventHandler(GetApplicationEventTarget(), { _, event, _ in
                 var id = EventHotKeyID()
                 GetEventParameter(event, EventParamName(kEventParamDirectObject), EventParamType(typeEventHotKeyID), nil,
-                                  ByteCount(MemoryLayout<EventHotKeyID>.size), nil, &id)
+                                  numericCast(MemoryLayout<EventHotKeyID>.size), nil, &id)
                 let which = id.id
                 Task { @MainActor in QuickCapture.shared.show(which == 2 ? .note : .ask) }
                 return noErr
