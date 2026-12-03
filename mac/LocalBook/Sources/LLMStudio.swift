@@ -13,8 +13,10 @@ import SwiftUI
 final class LLMStudioModel {
     private(set) var downloaded: [AnswerModels.Downloaded] = []
     private(set) var found: [AnswerModels.Found] = []
-    /// Whether each found model can run here, checked against the loaders before Download is offered.
+    /// Whether each found model can run here, checked against the loaders; only those that do are listed.
     private(set) var compat: [String: AnswerModels.Compatibility] = [:]
+    var checking: Int { found.filter { compat[$0.id] == nil }.count }
+    var hidden: Int { found.filter { compat[$0.id]?.runs == false }.count }
     private(set) var searching = false
     private(set) var searchProblem: String?
     /// 0…1 per model id while it downloads.
@@ -186,7 +188,7 @@ struct LLMStudioView: View {
                         .onSubmit { Task { await studio.search() } }
                     Button("Search") { Task { await studio.search() } }.disabled(studio.searching)
                 }
-                Text("Empty search: the trending MLX models. Sizes are the weights alone; “fits” allows for the context and the search model. Every model is checked against this build's loaders before Download is offered: only models that run here can be fetched.")
+                Text("Empty search: the trending MLX models. Sizes are the weights alone; “fits” allows for the context and the search model. Only models this build can load are listed; the rest are checked and left out.")
                     .font(.footnote).foregroundStyle(.secondary)
                 if let p = studio.searchProblem { Text(p).font(.footnote).foregroundStyle(.orange) }
                 if let p = studio.downloadProblem { Text(p).font(.footnote).foregroundStyle(.orange) }
@@ -194,12 +196,22 @@ struct LLMStudioView: View {
             Section {
                 if studio.searching { HStack { ProgressView().controlSize(.small); Text("Looking…").foregroundStyle(.secondary) } }
                 if studio.found.isEmpty, !studio.searching { Text("Nothing found yet.").foregroundStyle(.secondary) }
-                ForEach(studio.found) { f in foundRow(f) }
-            } header: { Text("Models") }
+                if studio.found.isEmpty == false, runnable.isEmpty, !studio.searching, studio.checking == 0 { Text("None of the models found can run in this build.").foregroundStyle(.secondary) }
+                ForEach(runnable) { f in foundRow(f) }
+            } header: { Text("Models that run here") } footer: {
+                if studio.checking > 0 {
+                    Label("Checking \(studio.checking) more…", systemImage: "hourglass")
+                } else if studio.hidden > 0 {
+                    Text("\(studio.hidden) of the \(studio.found.count) models found cannot run in this build (another architecture, or no MLX weights) and are not shown.")
+                }
+            }
         }
         .formStyle(.grouped)
         .task { if studio.found.isEmpty { await studio.search() } }
     }
+
+    /// Only models this build can load are listed (Patrick, 2026-12-03); the rest are counted, not shown.
+    private var runnable: [AnswerModels.Found] { studio.found.filter { studio.compat[$0.id]?.runs == true } }
 
     private func foundRow(_ f: AnswerModels.Found) -> some View {
         let have = studio.downloaded.contains { $0.id == f.id }
@@ -229,16 +241,12 @@ struct LLMStudioView: View {
         }
     }
 
-    /// Family and maker for every model, then whether this build can run it; Download waits for a yes.
+    /// Family and maker for every model, and the architecture this build loads it as.
     private func compatLine(_ f: AnswerModels.Found) -> some View {
         HStack(spacing: 6) {
             Text(ModelLab.family(of: f.id))
             Text("·")
-            if let c = studio.compat[f.id] {
-                Label(c.line, systemImage: c.runs ? "checkmark.circle" : "xmark.octagon").foregroundStyle(c.runs ? Color.green : Color.red)
-            } else {
-                Label("checking whether it runs here…", systemImage: "hourglass")
-            }
+            if let c = studio.compat[f.id] { Label(c.line, systemImage: "checkmark.circle").foregroundStyle(Color.green) }
         }
         .font(.caption).foregroundStyle(.secondary).labelStyle(.titleAndIcon)
     }
