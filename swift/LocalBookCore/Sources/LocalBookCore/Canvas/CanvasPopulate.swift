@@ -140,8 +140,11 @@ public enum CanvasPopulate {
 
     // MARK: sub-topic cards (accretive, as the old canvas_subtopics)
 
-    public static let assignThreshold: Float = 0.58
-    public static let seedThreshold: Float = 0.66
+    /// The old app's EmbeddingGemma values (`known_models.json` → `embedding_profile.thresholds`: canvas_assign
+    /// 0.893, canvas_seed 0.923), for vectors made with its "task: clustering" prompt. The Arctic numbers the old
+    /// code carried as defaults (0.58 / 0.66) put every Gemma thread into the first card: one vague card of 49.
+    public static let assignThreshold: Float = 0.893
+    public static let seedThreshold: Float = 0.923
     public static let minNewTopicSize = 2
 
     public struct Assignment: Sendable, Equatable {
@@ -191,24 +194,39 @@ public enum CanvasPopulate {
         return n > 0 ? out.map { $0 / n } : []
     }
 
-    // MARK: the map's arrangement (the old relayout: cards in a grid, threads in their card, orphans and sources aside)
+    // MARK: the map's arrangement (the old canvas_layout_topics: cards on a golden-angle spiral, threads inside, orphans on the rim)
 
     public static let cardPadding = 24.0
     public static let chipWidth = 220.0
     public static let chipHeight = 96.0
     public static let chipGap = 16.0
-    /// Between cards, and between the cards and the shelves of loose questions, Studio items and sources below.
-    public static let cardGap = 48.0
-    public static let sectionGap = 72.0
+    public static let cardHeader = 36.0
+    /// The old spiral's step: phyllotaxis keeps neighbours about this far apart, so it must beat a big card's diagonal.
+    public static let spiralSpacing = 720.0
 
-    /// Lays the whole map out again: every topic card a block with its threads inside in rows of three, cards flowing
-    /// in rows across; orphan questions in a column to the right, artifacts next, sources at the bottom. The cards'
-    /// sizes come out of this too.
+    /// The `index`-th point of the golden-angle spiral (biggest card first, at the middle).
+    public static func spiralPoint(index: Int, spacing: Double = spiralSpacing, offset: Double = 0.5) -> (x: Double, y: Double) {
+        let golden = Double.pi * (3 - 5.0.squareRoot())
+        let r = spacing * (Double(index) + offset).squareRoot(), theta = Double(index) * golden
+        return (r * cos(theta), r * sin(theta))
+    }
+
+    /// A card's columns, width and height for `n` chips: a near-square grid, at most four across, as the old one.
+    public static func cardSize(for n: Int) -> (cols: Int, width: Double, height: Double) {
+        let n = max(1, n)
+        let cols = max(1, min(4, Int(Double(n).squareRoot().rounded(.up))))
+        let rows = (n + cols - 1) / cols
+        let w = 2 * cardPadding + Double(cols) * chipWidth + Double(cols - 1) * chipGap
+        let h = cardHeader + 2 * cardPadding + Double(rows) * chipHeight + Double(rows - 1) * chipGap
+        return (cols, w, h)
+    }
+
+    /// Lays the whole map out again as the old app did: every card centred on a point of a golden-angle spiral,
+    /// biggest card first so it lands near the middle, its threads inside in time order in a near-square grid;
+    /// everything in no card (loose questions, Studio items, sources no card took) scattered on an outer ring of the
+    /// same spiral, loose stars waiting to be connected. No rows, no shelves, roughly even spacing, deterministic.
     public static func arrange(_ layout: CanvasLayout) -> CanvasLayout {
         var out = layout
-        let cards = layout.topicCards.sorted { ($0.createdAt ?? "") < ($1.createdAt ?? "") }
-        var cursorX = 0.0, cursorY = 0.0, rowBottom = 0.0
-        let maxRowWidth = 3 * (3 * chipWidth + 2 * chipGap + 2 * cardPadding) + 2 * cardGap
         var placed = Set<String>()
         func place(_ id: String, _ x: Double, _ y: Double, width: Double? = nil, height: Double? = nil) {
             guard let i = out.nodes.firstIndex(where: { $0.id == id }) else { return }
@@ -216,35 +234,32 @@ public enum CanvasPopulate {
             if let width { out.nodes[i].width = width }; if let height { out.nodes[i].height = height }
             placed.insert(id)
         }
-        for card in cards {
-            let members = layout.members(of: card.id).sorted { ($0.createdAt ?? "") < ($1.createdAt ?? "") }
-            let cols = min(3, max(1, members.count))
-            let rows = max(1, (members.count + cols - 1) / cols)
-            let w = Double(cols) * chipWidth + Double(cols - 1) * chipGap + 2 * cardPadding
-            let h = Double(rows) * chipHeight + Double(rows - 1) * chipGap + 2 * cardPadding + 36
-            if cursorX > 0, cursorX + w > maxRowWidth { cursorX = 0; cursorY = rowBottom + cardGap }
-            place(card.id, cursorX, cursorY, width: w, height: h)
-            for (i, m) in members.enumerated() {
-                let c = i % cols, r = i / cols
-                place(m.id, cursorX + cardPadding + Double(c) * (chipWidth + chipGap), cursorY + 36 + cardPadding + Double(r) * (chipHeight + chipGap))
-            }
-            rowBottom = max(rowBottom, cursorY + h)
-            cursorX += w + cardGap
+        let cards = layout.topicCards.sorted {
+            let a = layout.members(of: $0.id).count, b = layout.members(of: $1.id).count
+            return a != b ? a > b : ($0.createdAt ?? "") < ($1.createdAt ?? "")
         }
-        var y = cards.isEmpty ? 0 : rowBottom + sectionGap
-        let orphans = layout.nodes.filter { !$0.isTopic && $0.topicId == nil && $0.kind != CanvasNode.sourceKind && $0.kind != CanvasNode.artifactKind }
-            .sorted { ($0.createdAt ?? "") < ($1.createdAt ?? "") }
-        let artifacts = layout.nodes.filter { $0.kind == CanvasNode.artifactKind && $0.topicId == nil }.sorted { ($0.createdAt ?? "") < ($1.createdAt ?? "") }
-        let sources = layout.nodes.filter { $0.kind == CanvasNode.sourceKind }.sorted { $0.title < $1.title }
-        for (label, group) in [("orphans", orphans), ("artifacts", artifacts), ("sources", sources)] where !group.isEmpty {
-            _ = label
-            let cols = 6
-            for (i, n) in group.enumerated() where !placed.contains(n.id) {
-                place(n.id, Double(i % cols) * (chipWidth + chipGap), y + Double(i / cols) * (chipHeight + chipGap))
+        // The step grows with the biggest card so no two cards can overlap.
+        let diagonal = cards.map { cardSize(for: layout.members(of: $0.id).count) }.map { ($0.width * $0.width + $0.height * $0.height).squareRoot() }.max() ?? 0
+        let spacing = max(spiralSpacing, diagonal * 1.08)
+        for (i, card) in cards.enumerated() {
+            let members = layout.members(of: card.id).sorted { ($0.createdAt ?? "") < ($1.createdAt ?? "") }
+            let size = cardSize(for: members.count)
+            let p = spiralPoint(index: i, spacing: spacing)
+            let gx = (p.x - size.width / 2).rounded(), gy = (p.y - size.height / 2).rounded()
+            place(card.id, gx, gy, width: size.width, height: size.height)
+            for (k, m) in members.enumerated() {
+                let c = k % size.cols, row = k / size.cols
+                place(m.id, gx + cardPadding + Double(c) * (chipWidth + chipGap), gy + cardHeader + cardPadding + Double(row) * (chipHeight + chipGap))
             }
-            y += Double((group.count + cols - 1) / cols) * (chipHeight + chipGap) + sectionGap
+        }
+        let loose = layout.nodes.filter { !$0.isTopic && !placed.contains($0.id) }.sorted { ($0.createdAt ?? "") < ($1.createdAt ?? "") }
+        let base = cards.count
+        for (k, n) in loose.enumerated() {
+            let p = spiralPoint(index: base + k, spacing: spacing, offset: 2)
+            place(n.id, (p.x - chipWidth / 2).rounded(), (p.y - chipHeight / 2).rounded())
         }
         out.nodes = out.nodes.map { var n = $0; n.updatedAt = CanvasStore.stamp(); return n }
         return out
     }
 }
+

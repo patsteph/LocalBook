@@ -96,7 +96,7 @@ public final class CanvasEngine {
     public func elicit(_ nodeId: String, intent: String, library: LibraryModel) async -> ElicitResult {
         guard let i = layout.nodes.firstIndex(where: { $0.id == nodeId }) else { return ElicitResult(joined: nil, nearest: []) }
         layout.nodes[i].intent = intent
-        if let v = try? await library.documentVector(intent + "\n" + layout.nodes[i].snapshot.payload) { vectors[nodeId] = v }
+        if let v = try? await library.clusteringVector(intent + "\n" + layout.nodes[i].snapshot.payload) { vectors[nodeId] = v }
         var nearest: [(title: String, score: Double)] = []
         if let v = vectors[nodeId] {
             let unit = VectorMath.normalized(v)
@@ -168,11 +168,13 @@ public final class CanvasEngine {
         layout = CanvasPopulate.merge(layout, with: built)
         gaps = CanvasGaps.find(turns)
 
-        // Embed the threads that have no vector yet.
-        let need = layout.threads.filter { vectors[$0.id] == nil && $0.kind != CanvasNode.sourceKind }
+        // Embed the threads that have no vector yet: questions, Studio items, insights AND the sources an answer used
+        // (the old app clustered sources into the cards beside the questions that drew on them), with the embedder's
+        // clustering prompt, the one the old thresholds were calibrated on.
+        let need = layout.threads.filter { vectors[$0.id] == nil && $0.kind != CanvasNode.noteKind }
         for (i, n) in need.enumerated() {
             status = "Placing \(i + 1) of \(need.count)…"
-            if let v = try? await library.documentVector((n.intent.map { $0 + "\n" } ?? "") + n.snapshot.payload) { vectors[n.id] = v }
+            if let v = try? await library.clusteringVector((n.intent.map { $0 + "\n" } ?? "") + n.snapshot.payload) { vectors[n.id] = v }
         }
         status = "Gathering threads into cards…"
         assignCards(library: library, naming: library.gemma)
@@ -192,7 +194,7 @@ public final class CanvasEngine {
 
     /// Assigns threads to cards (accretive) and mints cards for new groups, titled by keywords until the model names them.
     private func assignCards(library: LibraryModel, naming: ModelContainer?) {
-        let threads = layout.nodes.filter { $0.kind == CanvasNode.chatKind || $0.kind == CanvasNode.artifactKind }
+        let threads = layout.nodes.filter { !$0.isTopic && $0.kind != CanvasNode.noteKind }
         let input = threads.map { (id: $0.id, vector: vectors[$0.id] ?? [], topicId: $0.topicId) }
         let result = CanvasPopulate.assignTopics(nodes: input, topics: layout.topics)
         for (id, topic) in result.assigned { if let i = layout.nodes.firstIndex(where: { $0.id == id }) { layout.nodes[i].topicId = topic; layout.nodes[i].parentId = topic } }
@@ -202,8 +204,12 @@ public final class CanvasEngine {
             let title = words.isEmpty ? "New topic" : words.map(\.capitalized).joined(separator: " · ")
             let topic = CanvasTopic(title: title, centroid: group.centroid, members: group.members.count, createdAt: CanvasStore.stamp())
             layout.topics.append(topic)
+            // A card made on a later refresh lands on the next free point of the spiral; its members move in below.
+            let size = CanvasPopulate.cardSize(for: group.members.count)
+            let p = CanvasPopulate.spiralPoint(index: layout.topicCards.count)
             layout.nodes.append(CanvasNode(id: topic.id, kind: CanvasNode.topicKind, refType: "topic", refId: topic.id, title: title,
-                                           snapshot: .init(payload: title), width: 720, height: 300, createdAt: CanvasStore.stamp(), updatedAt: CanvasStore.stamp()))
+                                           snapshot: .init(payload: title), x: (p.x - size.width / 2).rounded(), y: (p.y - size.height / 2).rounded(),
+                                           width: size.width, height: size.height, createdAt: CanvasStore.stamp(), updatedAt: CanvasStore.stamp()))
             for id in group.members { if let i = layout.nodes.firstIndex(where: { $0.id == id }) { layout.nodes[i].topicId = topic.id; layout.nodes[i].parentId = topic.id } }
             pendingNames.insert(topic.id)
         }
@@ -245,17 +251,17 @@ public final class CanvasEngine {
             let inside = members.filter { $0.x >= card.x && $0.x <= card.x + (card.width ?? 0) && $0.y >= card.y && $0.y <= card.y + (card.height ?? 0) }
             let outside = members.filter { m in !inside.contains { $0.id == m.id } }
             guard !outside.isEmpty, let ci = layout.nodes.firstIndex(where: { $0.id == card.id }) else { continue }
-            let cols = 3
+            let cols = CanvasPopulate.cardSize(for: members.count).cols
             var slot = inside.count
             for m in outside {
                 let c = slot % cols, r = slot / cols
                 layout.move(m.id, x: card.x + CanvasPopulate.cardPadding + Double(c) * (CanvasPopulate.chipWidth + CanvasPopulate.chipGap),
-                            y: card.y + 36 + CanvasPopulate.cardPadding + Double(r) * (CanvasPopulate.chipHeight + CanvasPopulate.chipGap))
+                            y: card.y + CanvasPopulate.cardHeader + CanvasPopulate.cardPadding + Double(r) * (CanvasPopulate.chipHeight + CanvasPopulate.chipGap))
                 slot += 1
             }
             let rows = max(1, (slot + cols - 1) / cols)
             layout.nodes[ci].width = max(layout.nodes[ci].width ?? 0, Double(min(cols, slot)) * CanvasPopulate.chipWidth + Double(min(cols, slot) - 1) * CanvasPopulate.chipGap + 2 * CanvasPopulate.cardPadding)
-            layout.nodes[ci].height = max(layout.nodes[ci].height ?? 0, Double(rows) * CanvasPopulate.chipHeight + Double(rows - 1) * CanvasPopulate.chipGap + 2 * CanvasPopulate.cardPadding + 36)
+            layout.nodes[ci].height = max(layout.nodes[ci].height ?? 0, Double(rows) * CanvasPopulate.chipHeight + Double(rows - 1) * CanvasPopulate.chipGap + 2 * CanvasPopulate.cardPadding + CanvasPopulate.cardHeader)
         }
     }
 
@@ -318,7 +324,7 @@ public final class CanvasEngine {
                               title: String(question.prefix(60)), snapshot: .init(payload: "**Q:** \(question)\n\n\(answer)", metadata: meta),
                               x: anchor.0, y: anchor.1, topicId: picked.first?.topicId, parentId: picked.first?.topicId, createdAt: CanvasStore.stamp(), updatedAt: CanvasStore.stamp())
         layout.nodes.append(node)
-        if let v = try? await library.documentVector(node.snapshot.payload) { vectors[node.id] = v }
+        if let v = try? await library.clusteringVector(node.snapshot.payload) { vectors[node.id] = v }
         for p in picked where !p.isTopic { layout.upsert(CanvasEdge(source: p.id, target: node.id, state: "provenance", label: "asked about", createdAt: CanvasStore.stamp())) }
         for e in CanvasProvenance.edges(for: CanvasLayout(nodes: layout.nodes.filter { $0.id == node.id || $0.kind == CanvasNode.sourceKind })) { layout.upsert(e) }
         save()

@@ -49,8 +49,10 @@ else is taken as passed.
    you had…** reads the old database (no old app needed; a folder picker if the entitlement did not take): "Brought n questions" and the
    map builds from them. **Build the map** (or **Refresh · n new**). **Pass:** cards arrive folded with kind icons and counts; double-click
    opens one; **Cards › Expand all**. Chips carry a coloured kind label and "i/n"; older chips are fainter; made-from lines are aqua
-   curves that leave from the edge of a chip (none fan out of a folded card). ▾ › **Rebuild from scratch…** › Rebuild: the map is made
-   again from the same journey, your arrangement gone.
+   curves that leave from the edge of a chip (none fan out of a folded card). On AI Research, ▾ › **Rebuild from scratch…** › Rebuild:
+   the map comes back as many small titled cards on a spiral, biggest in the middle, each holding a few questions with the sources
+   they used and what Studio made, loose chips on the rim; not one card of everything over a grid of sources. **Send back:** the
+   number of cards and whether their titles ring true. Rebuild again: the same map from the same journey, your arrangement gone.
 8a. The map explores like the sky. **Pass:** drag the dotted floor to slide it (the floor has no edge); two-finger scroll slides;
     pinch, a mouse wheel or ⌘-scroll flies in and out around the pointer; W A S D and the arrows slide; + − 0 zoom; **F** (or the
     overview button) shows the whole map. Double-click a folded card: it opens and the camera flies into it; double-click again:

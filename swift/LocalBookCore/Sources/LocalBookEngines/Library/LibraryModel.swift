@@ -649,6 +649,14 @@ public final class LibraryModel {
         return try await engine.embed(tokenIds: Array(ids.prefix(EmbeddingGemma2Engine.maxTokens)))
     }
 
+    /// A unit vector for `text` with the embedder's clustering prompt (EmbeddingGemma's "task: clustering"), the one
+    /// the old app's canvas thresholds were calibrated on; document vectors score much higher across the board.
+    public func clusteringVector(_ text: String) async throws -> [Float] {
+        guard let engine, let tokenizer else { throw LibraryError.badResponse("search model not ready") }
+        let ids = TokenRepair.spaceFallback(tokenizer.encode(text: "task: clustering | query: " + String(text.prefix(1_500))))
+        return try await engine.embed(tokenIds: Array(ids.prefix(EmbeddingGemma2Engine.maxTokens)))
+    }
+
     /// The notebook whose best chunk matches the question most closely (across everything on the phone).
     public func bestNotebook(for question: String) async throws -> String? {
         guard let store, let engine, let tokenizer else { throw LibraryError.badResponse("search model not ready") }

@@ -82,8 +82,35 @@ import Testing
             #expect(n.x >= card.x && n.x + CanvasPopulate.chipWidth <= card.x + card.width! + 0.01)
             #expect(n.y >= card.y && n.y + CanvasPopulate.chipHeight <= card.y + card.height! + 0.01)
         }
-        #expect(out.node("orphan")!.y > card.y + card.height!)
-        #expect(out.node("source:s")!.y > out.node("orphan")!.y)
+        // The loose ones sit on the spiral's outer ring: outside the card, apart from each other.
+        let cardRect = CGRect(x: card.x, y: card.y, width: card.width!, height: card.height!)
+        for id in ["orphan", "source:s"] {
+            let n = out.node(id)!
+            #expect(!cardRect.intersects(CGRect(x: n.x, y: n.y, width: CanvasPopulate.chipWidth, height: CanvasPopulate.chipHeight)))
+        }
+        let o = out.node("orphan")!, s = out.node("source:s")!
+        #expect(((o.x - s.x) * (o.x - s.x) + (o.y - s.y) * (o.y - s.y)).squareRoot() > CanvasPopulate.chipWidth)
+        #expect(card.width == CanvasPopulate.cardSize(for: 4).width && CanvasPopulate.cardSize(for: 4).cols == 2)
+    }
+
+    @Test func spiralKeepsCardsApart() {
+        var layout = CanvasLayout()
+        for t in 0..<7 {
+            let id = "T\(t)"
+            layout.topics.append(CanvasTopic(id: id, title: id, centroid: [], members: 0, createdAt: "2026-01-0\(t + 1)"))
+            layout.nodes.append(CanvasNode(id: id, kind: CanvasNode.topicKind, title: id, snapshot: .init(payload: id), createdAt: "2026-01-0\(t + 1)"))
+            for i in 0..<(t == 0 ? 12 : 3) {
+                layout.nodes.append(CanvasNode(id: "\(id)-q\(i)", kind: CanvasNode.chatKind, title: "q", snapshot: .init(payload: "q"), topicId: id, createdAt: "2026-01-0\(i + 1)"))
+            }
+        }
+        let out = CanvasPopulate.arrange(layout)
+        let rects = out.topicCards.map { CGRect(x: $0.x, y: $0.y, width: $0.width!, height: $0.height!) }
+        for i in rects.indices { for j in rects.indices where j > i { #expect(!rects[i].intersects(rects[j])) } }
+        // The biggest card is nearest the middle.
+        let big = out.node("T0")!
+        let centre = (big.x + big.width! / 2, big.y + big.height! / 2)
+        #expect(abs(centre.0) < CanvasPopulate.spiralSpacing && abs(centre.1) < CanvasPopulate.spiralSpacing)
+        #expect(CanvasPopulate.cardSize(for: 12).cols == 4)
     }
 
     @Test func candidatesAreBounded() {
