@@ -514,7 +514,8 @@ public final class LibraryModel {
         answering = true
     }
 
-    public func endExternalAnswer() { answering = false }
+    /// The outside answer is finished (streamed text stops here): it joins the journey now.
+    public func endExternalAnswer() { answering = false; recordJourney() }
     public func setAnswerStatus(_ line: String) { answerStatus = line }
 
     /// Moves the question and answer on screen into the conversation and clears the live area.
@@ -523,16 +524,26 @@ public final class LibraryModel {
             history.append(AskTurn(notebookId: nb, notebookTitle: notebooks.first { $0.id == nb }?.title ?? "Notebook",
                                    question: shownQuestion, answer: answerText, sources: answerSources, status: answerStatus))
             if history.count > 500 { history.removeFirst(history.count - 500) }
-            // The journey behind the Canvas: every finished turn, with the sources it used.
-            if !answerText.isEmpty {
-                JourneyStore.append(JourneyTurn(notebookId: nb, question: shownQuestion, answer: answerText,
-                                                sourcesUsed: Array(Set(answerSources.map(\.sourceId))).sorted(),
-                                                filenames: Array(Set(answerSources.map(\.filename))).sorted(),
-                                                origin: answerSources.contains { $0.notebookId != nb } ? "curator" : "ask"))
-                EventLog.record("question_asked", notebook: nb, title: shownQuestion, detail: JourneyTurn.preview(answerText, limit: 160))
-            }
+            recordJourney()
         }
         answerText = ""; answerSources = []; answerStatus = ""; followUps = []; hits = []; shownQuestion = ""; liveNotebookId = nil; deepProgress = nil
+        journeyed = false
+    }
+
+    /// Whether the turn on screen is already in the journey (it is written once, the moment its answer finishes).
+    private var journeyed = false
+
+    /// The journey behind the Canvas and the Constellation's Journey tab: the turn on screen, with the sources its
+    /// answer used, the moment the answer is done. The old app recorded each question as it was answered; writing it
+    /// only when the next question moved the turn up left the latest answer off the map and lost it on quit.
+    public func recordJourney() {
+        guard !journeyed, !shownQuestion.isEmpty, !answerText.isEmpty, let nb = liveNotebookId else { return }
+        journeyed = true
+        JourneyStore.append(JourneyTurn(notebookId: nb, question: shownQuestion, answer: answerText,
+                                        sourcesUsed: Array(Set(answerSources.map(\.sourceId))).sorted(),
+                                        filenames: Array(Set(answerSources.map(\.filename))).sorted(),
+                                        origin: answerSources.contains { $0.notebookId != nb } ? "curator" : "ask"))
+        EventLog.record("question_asked", notebook: nb, title: shownQuestion, detail: JourneyTurn.preview(answerText, limit: 160))
     }
 
     // MARK: UI-free building blocks (also used by the answer-parity test)
@@ -664,7 +675,7 @@ public final class LibraryModel {
         guard !answering, !query.trimmingCharacters(in: .whitespaces).isEmpty, let scope = scopeToNotebook else { return }
         answering = true
         answerText = ""; answerSources = []; followUps = []; hits = []
-        defer { answering = false }
+        defer { answering = false; recordJourney() }
         let title = notebooks.first { $0.id == scope }?.title ?? scope
         answerStatus = "Asking the Mac…"
         let started = Date()
@@ -796,7 +807,7 @@ public final class LibraryModel {
         shownQuestion = question
         liveNotebookId = scope
         query = ""                                        // the field is empty again once the question is on its way
-        defer { answering = false }
+        defer { answering = false; recordJourney() }      // the finished turn joins the journey (Canvas) at once
         do {
             // A count, a sum, a comparison or a list over a spreadsheet is answered by SQL over its tables, as the
             // old app did; anything that fails there falls through to the passages.

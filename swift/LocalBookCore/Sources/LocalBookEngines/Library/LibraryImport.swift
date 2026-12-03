@@ -17,6 +17,8 @@ public enum LibraryImport {
 
     public struct Report: Sendable {
         public var notebooks = 0, sources = 0, chunks = 0, texts = 0, notes = 0, studio = 0, agentKeys = 0
+        /// Questions on the learning journey and Canvas maps, read from the old folder's database.
+        public var journey = 0, canvases = 0
         /// The agents' set-ups, the pinned phones and the preferred notebook, read from the old folder.
         public var agents = OldLibrary.AgentImport()
         public var seconds = 0.0
@@ -72,7 +74,8 @@ public enum LibraryImport {
     }
 
     /// Everything, in order: notebooks with their chunks and vectors (the sync, from the old app), the whole text of
-    /// every source, the Canvas notes, then the Studio items. Safe to run again: each step skips what is here.
+    /// every source, the Canvas notes, then the Studio items, topics, the learning journey with the Canvas maps, and
+    /// the agents. Safe to run again: each step skips what is here.
     /// `fraction` says how far along the whole move is (0…1), for a progress bar: notebooks with their passages are
     /// the first two thirds, full texts and notes the next quarter, Studio items, topics and keys the rest.
     public static func run(_ app: OldApp, store: LibraryStore, onNotebook: @escaping @Sendable () -> Void = {},
@@ -140,6 +143,9 @@ public enum LibraryImport {
         progress("Topics…")
         let topicProblems = await TopicsPull.pull(call: call, root: "/migrate", store: store, notebooks: await store.notebooks().map(\.id))
         if !topicProblems.isEmpty { report.problems.append("Topics: \(topicProblems.count) notebook(s) had none readable (\(topicProblems.values.first ?? ""))") }
+        progress("Journey and canvases…")
+        let brought = OldCanvasImport.bring(from: app.folder.appending(path: "localbook.db"), notebooks: Set(await store.notebooks().map(\.id)))
+        report.journey = brought.turns; report.canvases = brought.canvases
         progress("Agent keys and set-ups…")
         report.agentKeys = OldLibrary.importAgentKeys(from: app.folder)
         report.agents = OldLibrary.importAgents(from: app.folder, notebooks: Set(await store.notebooks().map(\.id)))
@@ -148,7 +154,7 @@ public enum LibraryImport {
         try await store.setMeta("imported_at", ISO8601DateFormatter().string(from: Date()))
         fraction(1)
         report.seconds = Date().timeIntervalSince(started)
-        SoakTrace.log("import: \(report.notebooks) notebooks, \(report.chunks) chunks, \(report.texts) texts, \(report.notes) notes, \(report.studio) studio in \(Int(report.seconds)) s; \(report.problems.count) problems")
+        SoakTrace.log("import: \(report.notebooks) notebooks, \(report.chunks) chunks, \(report.texts) texts, \(report.notes) notes, \(report.studio) studio, \(report.journey) journey turns, \(report.canvases) canvases in \(Int(report.seconds)) s; \(report.problems.count) problems")
         return report
     }
 }

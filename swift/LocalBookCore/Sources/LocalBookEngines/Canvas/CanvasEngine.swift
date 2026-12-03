@@ -121,6 +121,26 @@ public final class CanvasEngine {
 
     public func tidy() { layout = CanvasPopulate.arrange(layout); save() }
 
+    /// How many questions the journey holds for a notebook: what the map is built from.
+    public func journeyCount(notebook: String) -> Int { JourneyStore.turns(notebook: notebook).count }
+
+    /// Forgets the map (cards, places, names, connections) and builds it again from the journey, which stays.
+    public func rebuildFromScratch(notebook: LibraryNotebookInfo, library: LibraryModel) async {
+        guard !working else { return }
+        if notebookId != notebook.id { open(notebook: notebook.id) }
+        layout = CanvasLayout(); vectors = [:]; candidates = []; pendingNames = []
+        CanvasStore.delete(notebook: notebook.id)
+        Self.saveVectors([:], notebook: notebook.id)
+        await populate(notebook: notebook, library: library)
+    }
+
+    /// Brings a notebook's questions (and its map, when this app has none) from the old app's folder, then reopens.
+    public func bringOldJourney(folder: URL, notebook: String) -> OldCanvasImport.Brought {
+        let brought = OldCanvasImport.bring(from: folder.appending(path: "localbook.db"), notebooks: [notebook])
+        if notebookId == notebook { open(notebook: notebook) }
+        return brought
+    }
+
     // MARK: populate
 
     /// Rebuilds the map from the notebook's capture; keeps what the user arranged.
@@ -140,6 +160,11 @@ public final class CanvasEngine {
         }
         let firstTime = layout.nodes.isEmpty
         let built = CanvasPopulate.buildNodes(turns: turns, sources: sources, artifacts: artifacts)
+        if built.isEmpty, layout.nodes.isEmpty {
+            error = turns.isEmpty ? "Nothing on the journey yet: ask questions in Ask, or bring the journey from the LocalBook you had."
+                                  : "The \(turns.count) question\(turns.count == 1 ? "" : "s") asked so far were housekeeping, not learning; the map starts with the first question about the sources."
+            return
+        }
         layout = CanvasPopulate.merge(layout, with: built)
         gaps = CanvasGaps.find(turns)
 
