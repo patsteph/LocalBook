@@ -17,17 +17,19 @@ struct CanvasPane: View {
     @State private var engine = CanvasEngine()
     @State private var notebookId: String?
     @State private var selection = Set<String>()
+    /// The explorer camera over the map, as the Constellation has one over the sky: `zoom` scales the map and `pan`
+    /// is where the map's origin sits in the view, so a map point lands at `point * zoom + pan`.
     @State private var zoom = 1.0
-    @State private var zoomAtPinch: Double?
+    @State private var pan = CGSize.zero
+    @State private var panStart: CGSize?
+    @State private var viewSize = CGSize.zero
+    @State private var needsFit = false
     @State private var showCandidates = true
     @State private var showGaps = false
     @State private var reviewing = false
     @State private var question = ""
     @State private var lastAnswer: String?
     @State private var dragging: (id: String, start: CGPoint)?
-    /// The map's extent held still while a chip is dragged: the extent follows the chips, so without this, dragging the
-    /// outermost chip moved the origin under every other chip and the whole map stepped about with the pointer.
-    @State private var frozenBounds: CGRect?
     @State private var linking: (from: String, to: CGPoint)?
     @State private var intentFor: CanvasNode?
     @State private var collapsed = Set<String>()
@@ -36,8 +38,6 @@ struct CanvasPane: View {
     @State private var elicited: String?
     @State private var confirmRebuild = false
     @State private var pending = 0
-    @State private var visible = CGRect.zero
-    @State private var scroll = ScrollPosition(edge: .top)
     @State private var viewportSave: Task<Void, Never>?
     @FocusState private var mapFocused: Bool
 
@@ -48,8 +48,9 @@ struct CanvasPane: View {
     private var hidden: (nodes: Set<String>, edges: Set<String>) { CanvasPresentation.hidden(layout, collapsed: collapsed, window: window.seconds) }
     private var ranks: [String: (index: Int, total: Int)] { CanvasPresentation.ranks(layout) }
     private var dark: Bool { colorScheme == .dark }
-    private let pad = 160.0
+    private let pad = 60.0
     private static let foldedHeight = 72.0
+    private static let minZoom = 0.15, maxZoom = 3.0
 
     var body: some View {
         HSplitView {
@@ -89,11 +90,23 @@ struct CanvasPane: View {
         collapsed = Set(layout.topicCards.map(\.id))         // folded by default, as the old map was
         zoom = layout.viewport.zoom > 0 ? min(2.5, max(0.3, layout.viewport.zoom)) : 1
         pending = engine.pendingCount(notebook: id)
+        // Where the map was left: the top-left map point that was in view, and the zoom. A map never looked at (or
+        // one whose saved view shows nothing, such as an old app's) fits itself the first time it is seen.
         let v = layout.viewport
-        Task { @MainActor in
-            try? await Task.sleep(for: .milliseconds(80))
-            scroll.scrollTo(x: v.x, y: v.y)
-        }
+        if v.zoom > 0, v.x != 0 || v.y != 0 || v.zoom != 1 {
+            zoom = min(Self.maxZoom, max(Self.minZoom, v.zoom)); pan = CGSize(width: -v.x * zoom, height: -v.y * zoom)
+        } else { zoom = 1; pan = .zero }
+        needsFit = true
+        settleView()
+    }
+
+    /// Once the view has a size and the map has nodes: fit the map when it was never looked at, or when the saved
+    /// view shows none of it.
+    private func settleView() {
+        guard needsFit, viewSize.width > 0, !layout.nodes.isEmpty else { return }
+        needsFit = false
+        let seen = visibleMapRect
+        if !layout.nodes.contains(where: { rect($0).intersects(seen) }) { fit(animated: false) }
     }
 
     private func populate() {
@@ -104,6 +117,7 @@ struct CanvasPane: View {
             // New cards fold like the rest; cards that were open stay open.
             for c in layout.topicCards where !before.contains(c.id) { collapsed.insert(c.id) }
             pending = engine.pendingCount(notebook: notebook.id)
+            if before.isEmpty { needsFit = true; settleView() }
         }
     }
 
@@ -114,6 +128,7 @@ struct CanvasPane: View {
             await engine.rebuildFromScratch(notebook: notebook, library: library)
             collapsed = Set(layout.topicCards.map(\.id)); selection = []; windows = []
             pending = engine.pendingCount(notebook: notebook.id)
+            fit()
         }
     }
 
@@ -160,22 +175,23 @@ struct CanvasPane: View {
             } message: {
                 Text("Cards, places and connections you made go. The journey stays, and the map is built from it again.")
             }
-            Button { engine.tidy() } label: { Label("Tidy up", systemImage: "rectangle.3.group") }.disabled(layout.nodes.isEmpty)
+            // Icons with tooltips from here on: the old toolbar's words did not fit beside the lens and the zoom.
+            Button { engine.tidy(); fit() } label: { Image(systemName: "rectangle.3.group") }.disabled(layout.nodes.isEmpty).help("Tidy up: arrange the whole map again")
             Menu {
                 Button("Expand all") { collapsed = [] }
                 Button("Collapse all") { collapsed = Set(layout.topicCards.map(\.id)) }
-            } label: { Label("Cards", systemImage: "rectangle.on.rectangle") }
-            .disabled(layout.topicCards.isEmpty)
-            Group {
-                Toggle(isOn: $showCandidates) { Label("Suggestions", systemImage: "circle.dotted") }.toggleStyle(.button).help("Amber dots on chips suggest partners; click one to join them")
-                Button { engine.autoConnect() } label: { Label("Connect the confident ones", systemImage: "link") }
-                    .disabled(engine.candidates.filter { $0.score >= 0.7 }.isEmpty)
-            }
-            Button { showGaps.toggle() } label: { Label("Gaps · \(engine.gaps.count)", systemImage: "questionmark.circle") }
+            } label: { Image(systemName: "rectangle.on.rectangle") }
+            .menuIndicator(.hidden).fixedSize()
+            .disabled(layout.topicCards.isEmpty).help("Cards: expand or collapse them all")
+            Toggle(isOn: $showCandidates) { Image(systemName: "circle.dotted") }.toggleStyle(.button).help("Suggestions: amber dots on chips suggest partners; click one to join them")
+            Button { engine.autoConnect() } label: { Image(systemName: "link") }
+                .disabled(engine.candidates.filter { $0.score >= 0.7 }.isEmpty).help("Connect the confident suggestions")
+            Button { showGaps.toggle() } label: { HStack(spacing: 3) { Image(systemName: "questionmark.circle"); Text("\(engine.gaps.count)").monospacedDigit() } }
                 .popover(isPresented: $showGaps) { gapsList }
-                .disabled(engine.gaps.isEmpty)
-            Button { reviewing = true } label: { Label("Review · \(engine.due.count)", systemImage: "brain") }.disabled(engine.due.isEmpty)
-            Spacer()
+                .disabled(engine.gaps.isEmpty).help("Gaps: questions this notebook answered weakly")
+            Button { reviewing = true } label: { HStack(spacing: 3) { Image(systemName: "brain"); Text("\(engine.due.count)").monospacedDigit() } }
+                .disabled(engine.due.isEmpty).help("Review what is due")
+            Spacer(minLength: 4)
             if engine.working { ProgressView().controlSize(.small); Text(engine.status).font(.caption).foregroundStyle(.secondary).lineLimit(1) }
             else if let e = engine.error { Text(e).font(.caption).foregroundStyle(.red).lineLimit(1) }
             timeLens
@@ -191,7 +207,7 @@ struct CanvasPane: View {
             Picker("", selection: $window) {
                 ForEach(CanvasPresentation.timeWindows) { w in Text(w.label).tag(w) }
             }
-            .pickerStyle(.segmented).labelsHidden().frame(width: 180)
+            .pickerStyle(.segmented).labelsHidden().frame(width: 164)
             .help("Show only the threads from this long ago; older ones hide without being removed")
             if outside > 0 { Text("−\(outside)").font(.caption.monospacedDigit()).foregroundStyle(.secondary).help("\(outside) older thread\(outside == 1 ? "" : "s") hidden by the lens") }
         }
@@ -199,17 +215,81 @@ struct CanvasPane: View {
 
     private var zoomControls: some View {
         HStack(spacing: 2) {
-            Button { zoom = max(0.3, zoom - 0.15) } label: { Image(systemName: "minus.magnifyingglass") }
+            Button { zoom(to: zoom / 1.25, at: viewCentre, animated: true) } label: { Image(systemName: "minus.magnifyingglass") }.help("Farther (−)")
             Text("\(Int(zoom * 100))%").font(.caption.monospacedDigit()).frame(width: 40)
-            Button { zoom = min(2.5, zoom + 0.15) } label: { Image(systemName: "plus.magnifyingglass") }
-            Button { fit() } label: { Image(systemName: "arrow.up.left.and.arrow.down.right") }.help("Fit the whole map")
+                .onTapGesture { zoom(to: 1, at: viewCentre, animated: true) }.help("Back to 100 % (0)")
+            Button { zoom(to: zoom * 1.25, at: viewCentre, animated: true) } label: { Image(systemName: "plus.magnifyingglass") }.help("Closer (+)")
+            Button { fit() } label: { Image(systemName: "arrow.up.left.and.arrow.down.right") }.help("Overview: the whole map (F)")
         }
     }
 
-    private func fit() {
-        guard visible.width > 0, bounds.width > 0 else { zoom = 1; return }
-        zoom = min(2.5, max(0.3, min(visible.width / zoom / bounds.width, visible.height / zoom / bounds.height) * zoom * 0.96))
-        scroll.scrollTo(x: 0, y: 0)
+    // MARK: the camera
+
+    /// The map's rectangle in view now.
+    private var visibleMapRect: CGRect {
+        CGRect(x: -pan.width / zoom, y: -pan.height / zoom, width: viewSize.width / zoom, height: viewSize.height / zoom)
+    }
+    private var viewCentre: CGPoint { CGPoint(x: viewSize.width / 2, y: viewSize.height / 2) }
+    private func clampZoom(_ z: Double) -> Double { min(Self.maxZoom, max(Self.minZoom, z)) }
+
+    /// Zooms so the map point under `p` (a point of the view) stays under it: the pointer, or the view's centre.
+    private func zoom(to z: Double, at p: CGPoint, animated: Bool = false) {
+        let nz = clampZoom(z), k = nz / zoom
+        let np = CGSize(width: p.x - (p.x - pan.width) * k, height: p.y - (p.y - pan.height) * k)
+        if animated { withAnimation(.easeOut(duration: 0.22)) { zoom = nz; pan = np } } else { zoom = nz; pan = np }
+    }
+
+    /// Flies so a map rectangle sits in the middle of the view, at `z` or at the zoom that shows all of it.
+    private func fly(to r: CGRect, zoom z: Double? = nil, animated: Bool = true) {
+        guard viewSize.width > 0, viewSize.height > 0 else { return }
+        let fitting = min(viewSize.width / max(1, r.width + 2 * pad), viewSize.height / max(1, r.height + 2 * pad))
+        let nz = clampZoom(z ?? min(1.25, fitting))
+        let np = CGSize(width: viewSize.width / 2 - r.midX * nz, height: viewSize.height / 2 - r.midY * nz)
+        if animated { withAnimation(.spring(duration: 0.55, bounce: 0.12)) { zoom = nz; pan = np } } else { zoom = nz; pan = np }
+    }
+    /// Flies to a card or chip and makes sure it can be seen (its card opens).
+    private func fly(to n: CanvasNode, animated: Bool = true) {
+        if let t = n.topicId { collapsed.remove(t) }
+        fly(to: rect(n), zoom: n.isTopic ? nil : max(zoom, 1), animated: animated)
+    }
+    private func fit(animated: Bool = true) {
+        guard !layout.nodes.isEmpty else { return }
+        fly(to: bounds.insetBy(dx: pad, dy: pad), animated: animated)
+    }
+    private func move(dx: Double, dy: Double) { withAnimation(.easeOut(duration: 0.15)) { pan.width += dx; pan.height += dy } }
+
+    private func scheduleViewportSave() {
+        viewportSave?.cancel()
+        let r = visibleMapRect, z = zoom
+        viewportSave = Task { @MainActor in
+            try? await Task.sleep(for: .milliseconds(600))
+            guard !Task.isCancelled else { return }
+            engine.saveViewport(CanvasViewport(x: r.minX, y: r.minY, zoom: z))
+        }
+    }
+
+    /// Keys over the map, as over the sky: arrows and W A S D slide, + − and 0 zoom, F shows everything.
+    private func handle(_ press: KeyPress) -> KeyPress.Result {
+        let step = press.modifiers.contains(.shift) ? 240.0 : 80.0
+        switch press.key {
+        case .upArrow: move(dx: 0, dy: step); return .handled
+        case .downArrow: move(dx: 0, dy: -step); return .handled
+        case .leftArrow: move(dx: step, dy: 0); return .handled
+        case .rightArrow: move(dx: -step, dy: 0); return .handled
+        default: break
+        }
+        switch press.characters.lowercased() {
+        case "w": move(dx: 0, dy: step)
+        case "s": move(dx: 0, dy: -step)
+        case "a": move(dx: step, dy: 0)
+        case "d": move(dx: -step, dy: 0)
+        case "+", "=": zoom(to: zoom * 1.25, at: viewCentre, animated: true)
+        case "-", "_": zoom(to: zoom / 1.25, at: viewCentre, animated: true)
+        case "0": zoom(to: 1, at: viewCentre, animated: true)
+        case "f": fit()
+        default: return .ignored
+        }
+        return .handled
     }
 
     private var empty: some View {
@@ -236,8 +316,8 @@ struct CanvasPane: View {
 
     // MARK: the map
 
+    /// The map's extent in map space, with a margin; the camera is free to look beyond it.
     private var bounds: CGRect {
-        if let frozenBounds { return frozenBounds }
         let xs = layout.nodes.map(\.x), ys = layout.nodes.map(\.y)
         let maxX = layout.nodes.map { $0.x + width($0) }.max() ?? 0
         let maxY = layout.nodes.map { $0.y + height($0) }.max() ?? 0
@@ -245,23 +325,61 @@ struct CanvasPane: View {
     }
     private func width(_ n: CanvasNode) -> Double { n.width ?? (n.isTopic ? 720 : CanvasPopulate.chipWidth) }
     private func height(_ n: CanvasNode) -> Double { n.isTopic && collapsed.contains(n.id) ? Self.foldedHeight : (n.height ?? (n.isTopic ? 300 : CanvasPopulate.chipHeight)) }
-    private func point(_ n: CanvasNode) -> CGPoint { CGPoint(x: n.x - bounds.minX, y: n.y - bounds.minY) }
+    private func point(_ n: CanvasNode) -> CGPoint { CGPoint(x: n.x, y: n.y) }
     private func rect(_ n: CanvasNode) -> CGRect { CGRect(origin: point(n), size: CGSize(width: width(n), height: height(n))) }
     private func centre(_ n: CanvasNode) -> CGPoint {
         let p = point(n)
         return CGPoint(x: p.x + width(n) / 2, y: p.y + (n.isTopic ? 18 : height(n) / 2))
     }
-    /// Where an edge ends: the chip itself, or the folded card that holds it.
-    private func anchor(_ id: String, nodes: [String: CanvasNode]) -> CGPoint? {
+    /// What an edge end stands on: the chip itself, or the folded card that holds it.
+    private func anchorNode(_ id: String, nodes: [String: CanvasNode]) -> CanvasNode? {
         guard let n = nodes[id] else { return nil }
-        if let t = n.topicId, collapsed.contains(t), let card = nodes[t] { return centre(card) }
-        return centre(n)
+        if let t = n.topicId, collapsed.contains(t), let card = nodes[t] { return card }
+        return n
+    }
+    /// The point on a node's border where a line toward `toward` leaves it, and the outward direction there, so lines
+    /// start at the edge of a chip rather than from under its title.
+    private func border(of n: CanvasNode, toward p: CGPoint) -> (point: CGPoint, normal: CGPoint) {
+        let r = rect(n)
+        let c = CGPoint(x: r.midX, y: r.midY)
+        let dx = p.x - c.x, dy = p.y - c.y
+        if abs(dx) < 0.001 && abs(dy) < 0.001 { return (c, CGPoint(x: 0, y: -1)) }
+        // The side the ray leaves through: compare the slopes.
+        if abs(dx) * r.height >= abs(dy) * r.width {
+            let x = dx > 0 ? r.maxX : r.minX
+            let y = c.y + dy * ((x - c.x) / dx)
+            return (CGPoint(x: x, y: min(r.maxY, max(r.minY, y))), CGPoint(x: dx > 0 ? 1 : -1, y: 0))
+        } else {
+            let y = dy > 0 ? r.maxY : r.minY
+            let x = c.x + dx * ((y - c.y) / dy)
+            return (CGPoint(x: min(r.maxX, max(r.minX, x)), y: y), CGPoint(x: 0, y: dy > 0 ? 1 : -1))
+        }
+    }
+    /// A soft curve from one node's border to another's, leaving and arriving square to the sides.
+    private func curve(from a: CanvasNode, to b: CanvasNode) -> (path: Path, start: CGPoint, end: CGPoint, mid: CGPoint, endTangent: CGPoint)? {
+        let ca = centre(a), cb = centre(b)
+        guard ca != cb else { return nil }
+        let pa = border(of: a, toward: cb), pb = border(of: b, toward: ca)
+        let dist = ((pb.point.x - pa.point.x) * (pb.point.x - pa.point.x) + (pb.point.y - pa.point.y) * (pb.point.y - pa.point.y)).squareRoot()
+        let reach = min(160, max(24, dist * 0.4))
+        let c1 = CGPoint(x: pa.point.x + pa.normal.x * reach, y: pa.point.y + pa.normal.y * reach)
+        let c2 = CGPoint(x: pb.point.x + pb.normal.x * reach, y: pb.point.y + pb.normal.y * reach)
+        var p = Path(); p.move(to: pa.point); p.addCurve(to: pb.point, control1: c1, control2: c2)
+        // The curve at t = 0.5, for a caption.
+        func at(_ t: Double, _ p0: Double, _ p1: Double, _ p2: Double, _ p3: Double) -> Double {
+            let u = 1 - t
+            return u * u * u * p0 + 3 * u * u * t * p1 + 3 * u * t * t * p2 + t * t * t * p3
+        }
+        let mid = CGPoint(x: at(0.5, pa.point.x, c1.x, c2.x, pb.point.x), y: at(0.5, pa.point.y, c1.y, c2.y, pb.point.y))
+        let tangent = CGPoint(x: pb.point.x - c2.x, y: pb.point.y - c2.y)
+        return (p, pa.point, pb.point, mid, tangent)
     }
 
     private var mapWithOverlays: some View {
         ZStack(alignment: .bottomTrailing) {
             map
             minimap.padding(12)
+            cameraHint
             ForEach(windows) { w in
                 FloatingWindowView(window: w, engine: engine, library: library, notebookId: notebookId ?? "",
                                    onClose: { windows.removeAll { $0.id == w.id } },
@@ -279,45 +397,43 @@ struct CanvasPane: View {
         .clipped()
     }
 
+    /// One quiet line, bottom left, until the map has been moved once.
+    private var cameraHint: some View {
+        Group {
+            if layout.viewport.zoom == 1 && layout.viewport.x == 0 && layout.viewport.y == 0 && pan == .zero && elicited == nil {
+                Text("Drag the floor to slide · scroll or pinch to fly in and out · double-click a card to fly to it · F for the whole map")
+                    .font(.caption).foregroundStyle(.secondary).padding(8).background(.regularMaterial, in: RoundedRectangle(cornerRadius: 8)).padding(12)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomLeading)
+                    .allowsHitTesting(false)
+            }
+        }
+    }
+
     private var map: some View {
-        ScrollView([.horizontal, .vertical]) {
-            ZStack(alignment: .topLeading) {
-                dotted.contentShape(Rectangle()).onTapGesture { selection = []; mapFocused = true }
-                edgesLayer
-                ForEach(layout.topicCards) { card in topicCard(card).position(x: centre(card).x, y: point(card).y + height(card) / 2) }
-                ForEach(layout.threads) { n in
-                    if !hidden.nodes.contains(n.id) { chip(n).position(x: centre(n).x, y: centre(n).y) }
-                }
-                if let l = linking, let from = layout.node(l.from) {
-                    Path { p in p.move(to: CGPoint(x: rect(from).maxX, y: centre(from).y)); p.addLine(to: l.to) }
-                        .stroke(Color(canvasHex: "#8b5cf6"), style: StrokeStyle(lineWidth: 2.5, lineCap: .round, dash: [6, 4]))
-                        .allowsHitTesting(false)
-                }
-            }
-            .coordinateSpace(name: "map")
-            .frame(width: bounds.width, height: bounds.height)
-            .scaleEffect(zoom, anchor: .topLeading)
-            .frame(width: bounds.width * zoom, height: bounds.height * zoom)
+        ZStack(alignment: .topLeading) {
+            floor
+                .contentShape(Rectangle())
+                .onTapGesture { selection = []; mapFocused = true }
+                .gesture(
+                    DragGesture(minimumDistance: 2)
+                        .onChanged { v in
+                            let start = panStart ?? pan
+                            if panStart == nil { panStart = pan }
+                            pan = CGSize(width: start.width + v.translation.width, height: start.height + v.translation.height)
+                        }
+                        .onEnded { _ in panStart = nil }
+                )
+            content
+                .scaleEffect(zoom, anchor: .topLeading)
+                .offset(pan)
         }
-        .scrollPosition($scroll)
-        .onScrollGeometryChange(for: CGRect.self) { g in g.visibleRect } action: { _, r in
-            visible = r
-            viewportSave?.cancel()
-            let z = zoom
-            viewportSave = Task { @MainActor in
-                try? await Task.sleep(for: .milliseconds(600))
-                guard !Task.isCancelled else { return }
-                engine.saveViewport(CanvasViewport(x: r.minX, y: r.minY, zoom: z))
-            }
-        }
-        .simultaneousGesture(
-            MagnifyGesture()
-                .onChanged { v in
-                    if zoomAtPinch == nil { zoomAtPinch = zoom }
-                    zoom = min(2.5, max(0.3, (zoomAtPinch ?? 1) * v.magnification))
-                }
-                .onEnded { _ in zoomAtPinch = nil }
-        )
+        .onGeometryChange(for: CGSize.self) { $0.size } action: { size in viewSize = size; settleView() }
+        .background(CanvasWheelCatcher(
+            onPan: { dx, dy in pan.width += dx; pan.height += dy },
+            onZoom: { p, factor in zoom(to: zoom * factor, at: p) },
+            isBlocked: { p in windows.contains { $0.frame.contains(p) } }))
+        .onChange(of: pan) { _, _ in scheduleViewportSave() }
+        .onChange(of: zoom) { _, _ in scheduleViewportSave() }
         .focusable()
         .focusEffectDisabled()
         .focused($mapFocused)
@@ -331,17 +447,38 @@ struct CanvasPane: View {
             engine.removeNodes(Array(selection)); selection = []
             return .handled
         }
+        .onKeyPress(phases: .down) { press in handle(press) }
         .background(Color(nsColor: .textBackgroundColor))
     }
 
-    /// The old map's dotted floor.
-    private var dotted: some View {
+    /// The map in its own space: cards and chips at their stored places, edges under them.
+    private var content: some View {
+        ZStack(alignment: .topLeading) {
+            edgesLayer
+            ForEach(layout.topicCards) { card in topicCard(card).position(x: centre(card).x, y: point(card).y + height(card) / 2) }
+            ForEach(layout.threads) { n in
+                if !hidden.nodes.contains(n.id) { chip(n).position(x: centre(n).x, y: centre(n).y) }
+            }
+            if let l = linking, let from = layout.node(l.from) {
+                Path { p in p.move(to: CGPoint(x: rect(from).maxX, y: centre(from).y)); p.addLine(to: l.to) }
+                    .stroke(Color(canvasHex: "#8b5cf6"), style: StrokeStyle(lineWidth: 2.5, lineCap: .round, dash: [6, 4]))
+                    .allowsHitTesting(false)
+            }
+        }
+        .coordinateSpace(name: "map")
+        .frame(width: 1, height: 1, alignment: .topLeading)
+    }
+
+    /// The old map's dotted floor, drawn in the view and slid with the camera, so it has no edge.
+    private var floor: some View {
         Canvas { ctx, size in
-            let step = 24.0
+            var step = 24.0 * zoom
+            while step < 14 { step *= 2 }
             let ink = Color.secondary.opacity(dark ? 0.22 : 0.18)
-            var x = 0.0
+            let ox = pan.width.truncatingRemainder(dividingBy: step), oy = pan.height.truncatingRemainder(dividingBy: step)
+            var x = ox - step
             while x < size.width {
-                var y = 0.0
+                var y = oy - step
                 while y < size.height { ctx.fill(Path(ellipseIn: CGRect(x: x - 0.75, y: y - 0.75, width: 1.5, height: 1.5)), with: .color(ink)); y += step }
                 x += step
             }
@@ -349,55 +486,60 @@ struct CanvasPane: View {
     }
 
     private var edgesLayer: some View {
-        Canvas { ctx, _ in
+        let b = bounds
+        return Canvas { ctx, _ in
+            ctx.translateBy(x: -b.minX, y: -b.minY)
             let nodes = Dictionary(layout.nodes.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
             let hiddenNow = hidden
             let fold = Set(collapsed)
             for e in layout.edges {
-                // Edges hidden by the lens vanish; edges into a folded card land on the card.
-                let aHidden = hiddenNow.nodes.contains(e.source) && !(nodes[e.source]?.topicId.map { fold.contains($0) } ?? false)
-                let bHidden = hiddenNow.nodes.contains(e.target) && !(nodes[e.target]?.topicId.map { fold.contains($0) } ?? false)
-                if aHidden || bHidden { continue }
-                guard let a = anchor(e.source, nodes: nodes), let b = anchor(e.target, nodes: nodes), a != b else { continue }
+                // Edges hidden by the lens vanish. An edge into a folded card lands on the card, except a made-from
+                // line: a folded card would fan one out to every source its threads used, so those wait for the fold.
+                let aFolded = nodes[e.source]?.topicId.map { fold.contains($0) } ?? false
+                let bFolded = nodes[e.target]?.topicId.map { fold.contains($0) } ?? false
+                if (hiddenNow.nodes.contains(e.source) && !aFolded) || (hiddenNow.nodes.contains(e.target) && !bFolded) { continue }
+                if e.state == "provenance" && (aFolded || bFolded) { continue }
+                guard let a = anchorNode(e.source, nodes: nodes), let bn = anchorNode(e.target, nodes: nodes), a.id != bn.id,
+                      let c = curve(from: a, to: bn) else { continue }
                 let st = CanvasPresentation.style(for: e.state)
                 let alpha = CanvasPresentation.recency(e.createdAt) * (e.state == "provenance" ? 0.7 : 1)
-                var p = Path(); p.move(to: a); p.addLine(to: b)
-                ctx.stroke(p, with: .color(Color(canvasHex: st.hex).opacity(alpha)), style: StrokeStyle(lineWidth: st.width, lineCap: .round, dash: st.dash.map { CGFloat($0) }))
-                if st.directed { arrow(ctx, from: a, to: b, color: Color(canvasHex: st.hex).opacity(alpha)) }
+                let color = Color(canvasHex: st.hex).opacity(alpha)
+                ctx.stroke(c.path, with: .color(color), style: StrokeStyle(lineWidth: st.width, lineCap: .round, dash: st.dash.map { CGFloat($0) }))
+                if st.directed { arrow(ctx, at: c.end, along: c.endTangent, color: color) }
                 let caption = CanvasPresentation.caption(e)
                 if !caption.isEmpty {
-                    let mid = CGPoint(x: (a.x + b.x) / 2, y: (a.y + b.y) / 2)
                     let text = Text(caption).font(.caption2).foregroundStyle(Color(canvasHex: st.hex))
                     let r = ctx.resolve(text)
                     let size = r.measure(in: CGSize(width: 180, height: 40))
-                    ctx.fill(Path(roundedRect: CGRect(x: mid.x - size.width / 2 - 4, y: mid.y - size.height / 2 - 2, width: size.width + 8, height: size.height + 4), cornerRadius: 4), with: .color(Color(nsColor: .textBackgroundColor).opacity(0.9)))
-                    ctx.draw(r, at: mid)
+                    ctx.fill(Path(roundedRect: CGRect(x: c.mid.x - size.width / 2 - 4, y: c.mid.y - size.height / 2 - 2, width: size.width + 8, height: size.height + 4), cornerRadius: 4), with: .color(Color(nsColor: .textBackgroundColor).opacity(0.9)))
+                    ctx.draw(r, at: c.mid)
                 }
             }
             if showCandidates {
                 let joined = Set(layout.edges.filter { $0.state != "candidate" }.map { [$0.source, $0.target].sorted().joined(separator: "|") })
                 let st = CanvasPresentation.style(for: "candidate")
-                for c in engine.candidates where c.score >= 0.7 && !joined.contains([c.a, c.b].sorted().joined(separator: "|")) {
-                    guard !hiddenNow.nodes.contains(c.a), !hiddenNow.nodes.contains(c.b), let a = anchor(c.a, nodes: nodes), let b = anchor(c.b, nodes: nodes), a != b else { continue }
-                    var p = Path(); p.move(to: a); p.addLine(to: b)
-                    ctx.stroke(p, with: .color(Color(canvasHex: st.hex).opacity(0.25 + c.score * 0.3)), style: StrokeStyle(lineWidth: st.width, dash: st.dash.map { CGFloat($0) }))
+                for cand in engine.candidates where cand.score >= 0.7 && !joined.contains([cand.a, cand.b].sorted().joined(separator: "|")) {
+                    guard !hiddenNow.nodes.contains(cand.a), !hiddenNow.nodes.contains(cand.b),
+                          let a = anchorNode(cand.a, nodes: nodes), let bn = anchorNode(cand.b, nodes: nodes), a.id != bn.id,
+                          let c = curve(from: a, to: bn) else { continue }
+                    ctx.stroke(c.path, with: .color(Color(canvasHex: st.hex).opacity(0.25 + cand.score * 0.3)), style: StrokeStyle(lineWidth: st.width, dash: st.dash.map { CGFloat($0) }))
                 }
             }
         }
+        .frame(width: b.width, height: b.height)
+        .offset(x: b.minX, y: b.minY)
         .allowsHitTesting(false)
     }
 
-    private func arrow(_ ctx: GraphicsContext, from a: CGPoint, to b: CGPoint, color: Color) {
-        let dx = b.x - a.x, dy = b.y - a.y
-        let len = max(1, (dx * dx + dy * dy).squareRoot())
-        let ux = dx / len, uy = dy / len
-        // Stop short of the chip's edge so the head shows.
-        let tip = CGPoint(x: b.x - ux * 46, y: b.y - uy * 20)
-        let size = 7.0
+    /// An arrowhead with its tip at `tip`, pointing along `along`.
+    private func arrow(_ ctx: GraphicsContext, at tip: CGPoint, along: CGPoint, color: Color) {
+        let len = max(1, (along.x * along.x + along.y * along.y).squareRoot())
+        let ux = along.x / len, uy = along.y / len
+        let size = 8.0
         var head = Path()
         head.move(to: tip)
-        head.addLine(to: CGPoint(x: tip.x - ux * size - uy * size * 0.6, y: tip.y - uy * size + ux * size * 0.6))
-        head.addLine(to: CGPoint(x: tip.x - ux * size + uy * size * 0.6, y: tip.y - uy * size - ux * size * 0.6))
+        head.addLine(to: CGPoint(x: tip.x - ux * size - uy * size * 0.55, y: tip.y - uy * size + ux * size * 0.55))
+        head.addLine(to: CGPoint(x: tip.x - ux * size + uy * size * 0.55, y: tip.y - uy * size - ux * size * 0.55))
         head.closeSubpath()
         ctx.fill(head, with: .color(color))
     }
@@ -441,10 +583,11 @@ struct CanvasPane: View {
         .background(RoundedRectangle(cornerRadius: 14).fill(Color.accentColor.opacity(folded ? 0.10 : 0.06)))
         .overlay(RoundedRectangle(cornerRadius: 14).stroke(chosen ? Color.accentColor : Color.secondary.opacity(0.25), lineWidth: chosen ? 2 : 1))
         .overlay(alignment: .bottomTrailing) { if chosen && !folded { resizeGrip(card) } }
-        .onTapGesture(count: 2) { toggleFold(card.id) }
+        .onTapGesture(count: 2) { if folded { collapsed.remove(card.id) } else { collapsed.insert(card.id) }; fly(to: card) }
         .onTapGesture { select(card.id) }
         .gesture(dragGesture(card))
         .contextMenu {
+            Button("Fly here") { fly(to: card) }
             Button(folded ? "Open the card" : "Fold the card") { toggleFold(card.id) }
             Button("Remove the card and its threads", role: .destructive) { engine.removeNodes([card.id] + members.map(\.id)); selection.remove(card.id) }
         }
@@ -550,7 +693,7 @@ struct CanvasPane: View {
     private func dragGesture(_ n: CanvasNode) -> some Gesture {
         DragGesture(minimumDistance: 3, coordinateSpace: .named("map"))
             .onChanged { v in
-                if dragging?.id != n.id { dragging = (n.id, CGPoint(x: n.x, y: n.y)); frozenBounds = bounds }
+                if dragging?.id != n.id { dragging = (n.id, CGPoint(x: n.x, y: n.y)) }
                 guard let d = dragging, let current = layout.node(n.id) else { return }
                 let nx = d.start.x + v.translation.width, ny = d.start.y + v.translation.height
                 let ddx = nx - current.x, ddy = ny - current.y
@@ -559,7 +702,7 @@ struct CanvasPane: View {
                     for m in layout.members(of: n.id) { engine.move(m.id, x: m.x + ddx, y: m.y + ddy) }
                 }
             }
-            .onEnded { _ in dragging = nil; frozenBounds = nil; engine.save() }
+            .onEnded { _ in dragging = nil; engine.save() }
     }
 
     private func select(_ id: String) {
@@ -571,6 +714,7 @@ struct CanvasPane: View {
     @ViewBuilder private func nodeMenu(_ n: CanvasNode) -> some View {
         Button("Open here") { openWindow(for: n) }
         Button("Open in its pane") { open(n) }
+        Button("Fly here") { fly(to: n) }
         if selection.count == 2, selection.contains(n.id) {
             let other = selection.first { $0 != n.id }!
             Button("Connect these two") { engine.connect(n.id, other) }
@@ -605,24 +749,30 @@ struct CanvasPane: View {
 
     // MARK: minimap
 
+    /// The whole map, small, with the view's window on it; click or drag to fly there.
     private var minimap: some View {
-        let w = 160.0, h = max(40, min(120, 160 * bounds.height / max(1, bounds.width)))
-        let sx = w / max(1, bounds.width), sy = h / max(1, bounds.height)
+        let b = bounds
+        let w = 160.0, h = max(48, min(120, 160 * b.height / max(1, b.width)))
+        let sx = w / max(1, b.width), sy = h / max(1, b.height)
+        let seen = visibleMapRect
         return Canvas { ctx, _ in
             ctx.fill(Path(roundedRect: CGRect(x: 0, y: 0, width: w, height: h), cornerRadius: 6), with: .color(Color(nsColor: .controlBackgroundColor).opacity(0.92)))
             for c in layout.topicCards {
                 let r = rect(c)
-                ctx.fill(Path(roundedRect: CGRect(x: r.minX * sx, y: r.minY * sy, width: max(3, r.width * sx), height: max(3, r.height * sy)), cornerRadius: 2), with: .color(Color.accentColor.opacity(0.25)))
+                ctx.fill(Path(roundedRect: CGRect(x: (r.minX - b.minX) * sx, y: (r.minY - b.minY) * sy, width: max(3, r.width * sx), height: max(3, r.height * sy)), cornerRadius: 2), with: .color(Color.accentColor.opacity(0.3)))
             }
             for n in layout.threads where !hidden.nodes.contains(n.id) {
                 let r = rect(n)
                 let look = CanvasPresentation.look(refType: n.kind == CanvasNode.artifactKind ? n.refType : n.kind, studioKind: n.snapshot.metadata?.studioKind, insightKind: n.snapshot.metadata?.insightKind)
-                ctx.fill(Path(CGRect(x: r.minX * sx, y: r.minY * sy, width: max(2, r.width * sx), height: max(2, r.height * sy))), with: .color(Color(canvasHex: look.hex).opacity(0.8)))
+                ctx.fill(Path(CGRect(x: (r.minX - b.minX) * sx, y: (r.minY - b.minY) * sy, width: max(2, r.width * sx), height: max(2, r.height * sy))), with: .color(Color(canvasHex: look.hex).opacity(0.8)))
             }
-            if visible.width > 0 {
-                let v = CGRect(x: visible.minX / zoom * sx, y: visible.minY / zoom * sy, width: visible.width / zoom * sx, height: visible.height / zoom * sy)
-                let inter = v.intersection(CGRect(x: 0, y: 0, width: w, height: h))
-                if !inter.isNull, inter.width > 0 { ctx.stroke(Path(roundedRect: inter, cornerRadius: 2), with: .color(.secondary), lineWidth: 1) }
+            if seen.width > 0 {
+                let v = CGRect(x: (seen.minX - b.minX) * sx, y: (seen.minY - b.minY) * sy, width: seen.width * sx, height: seen.height * sy)
+                    .intersection(CGRect(x: 0, y: 0, width: w, height: h))
+                if !v.isNull, v.width > 0 {
+                    ctx.fill(Path(roundedRect: v, cornerRadius: 2), with: .color(Color.primary.opacity(0.08)))
+                    ctx.stroke(Path(roundedRect: v, cornerRadius: 2), with: .color(.secondary), lineWidth: 1)
+                }
             }
         }
         .frame(width: w, height: h)
@@ -630,11 +780,11 @@ struct CanvasPane: View {
         .gesture(
             DragGesture(minimumDistance: 0)
                 .onChanged { v in
-                    let cx = v.location.x / sx * zoom - visible.width / 2, cy = v.location.y / sy * zoom - visible.height / 2
-                    scroll.scrollTo(x: max(0, cx), y: max(0, cy))
+                    let mx = v.location.x / sx + b.minX, my = v.location.y / sy + b.minY
+                    pan = CGSize(width: viewSize.width / 2 - mx * zoom, height: viewSize.height / 2 - my * zoom)
                 }
         )
-        .help("The whole map; drag to look around")
+        .help("The whole map, and where you are; click or drag to look there")
     }
 
     // MARK: inspector
@@ -652,7 +802,8 @@ struct CanvasPane: View {
                     Text("\(layout.threads.count) things on the map · \(layout.topicCards.count) cards · \(layout.edges.filter { $0.state == "user" }.count) connections you drew")
                         .font(.caption).foregroundStyle(.secondary)
                     if !layout.orphans.isEmpty { Text("\(layout.orphans.count) question\(layout.orphans.count == 1 ? "" : "s") not in a card yet. Click “explore?” on one and say what you were exploring; it joins or starts a card.").font(.caption).foregroundStyle(.secondary) }
-                    Text("Double-click a chip to open it here. Drag the violet handle on a chip's right edge onto another to connect them. Amber dots are suggestions.").font(.caption).foregroundStyle(.secondary)
+                    Text("Double-click a card to fly into it; double-click a chip to open it here. Drag the violet handle on a chip's right edge onto another to connect them. Amber dots are suggestions.").font(.caption).foregroundStyle(.secondary)
+                    cardList
                     legend
                 }
                 if let lastAnswer {
@@ -664,6 +815,27 @@ struct CanvasPane: View {
             .padding(12)
         }
         .background(Color(nsColor: .windowBackgroundColor))
+    }
+
+    /// Every card, newest first, with what it holds; click one to fly there.
+    @ViewBuilder private var cardList: some View {
+        let cards = layout.topicCards.sorted { ($0.createdAt ?? "") > ($1.createdAt ?? "") }
+        if !cards.isEmpty {
+            Text("Cards").font(.caption.weight(.semibold)).padding(.top, 6)
+            ForEach(cards) { c in
+                let n = layout.members(of: c.id).count
+                Button { selection = [c.id]; fly(to: c) } label: {
+                    HStack(spacing: 6) {
+                        Image(systemName: collapsed.contains(c.id) ? "chevron.right" : "chevron.down").font(.caption2).foregroundStyle(.tertiary).frame(width: 10)
+                        Text(c.title).font(.caption).lineLimit(1)
+                        Spacer()
+                        Text("\(n)").font(.caption2.monospacedDigit()).foregroundStyle(.secondary)
+                    }
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+            }
+        }
     }
 
     private var legend: some View {
@@ -688,7 +860,24 @@ struct CanvasPane: View {
             if !t.summary.isEmpty { Text(t.summary).font(.callout) }
             let mix = CanvasPresentation.composition(layout)[n.id] ?? []
             Text(mix.map { "\(CanvasPresentation.look(refType: $0.refType, studioKind: nil, insightKind: nil).label) · \($0.count)" }.joined(separator: ", ")).font(.caption).foregroundStyle(.secondary)
-            Button(collapsed.contains(n.id) ? "Open the card" : "Fold the card") { toggleFold(n.id) }.controlSize(.small)
+            HStack {
+                Button("Fly here") { fly(to: n) }
+                Button(collapsed.contains(n.id) ? "Open the card" : "Fold the card") { toggleFold(n.id) }
+            }
+            .controlSize(.small)
+            let members = layout.members(of: n.id).sorted { ($0.createdAt ?? "") < ($1.createdAt ?? "") }
+            if !members.isEmpty {
+                Text("In this card").font(.subheadline.weight(.semibold))
+                ForEach(members) { m in
+                    HStack(spacing: 6) {
+                        Image(systemName: Self.symbol(m)).foregroundStyle(Self.tint(m)).font(.caption)
+                        Text(m.title).font(.caption).lineLimit(1)
+                        Spacer()
+                        Button { selection = [m.id]; fly(to: m) } label: { Image(systemName: "scope") }.buttonStyle(.borderless).help("Fly to it")
+                        Button { openWindow(for: m) } label: { Image(systemName: "arrow.up.forward.square") }.buttonStyle(.borderless).help("Open here")
+                    }
+                }
+            }
         } else {
             Text(n.snapshot.payload.replacingOccurrences(of: "**", with: "")).font(.callout).textSelection(.enabled).lineLimit(14)
         }
@@ -697,6 +886,7 @@ struct CanvasPane: View {
         connections(n)
         HStack {
             Button("Open here") { openWindow(for: n) }.disabled(n.isTopic)
+            Button("Open in its pane") { open(n) }.disabled(n.isTopic)
             Button("Keep as finding") { keep(n) }.disabled(n.isTopic)
             if n.kind == CanvasNode.chatKind, n.topicId == nil { Button("What was I exploring?") { intentFor = n } }
         }
@@ -750,7 +940,7 @@ struct CanvasPane: View {
                 .onTapGesture {
                     let id = CanvasNode.derivedId(refType: "exploration_query", refId: g.refId)
                     selection = [id]; showGaps = false
-                    if let t = layout.node(id)?.topicId { collapsed.remove(t) }
+                    if let n = layout.node(id) { fly(to: n) }
                 }
             }
         }
@@ -848,6 +1038,66 @@ extension Color {
         if s.hasPrefix("#") { s.removeFirst() }
         guard s.count == 6, let v = UInt32(s, radix: 16) else { self = .gray; return }
         self.init(red: Double((v >> 16) & 0xff) / 255, green: Double((v >> 8) & 0xff) / 255, blue: Double(v & 0xff) / 255)
+    }
+}
+
+// MARK: - the wheel over the map
+
+/// Catches the trackpad and the mouse wheel over the map, which SwiftUI has no event for: two-finger scroll slides
+/// the map, a pinch or a mouse wheel (or ⌘-scroll) flies in and out around the pointer. A local event monitor, so
+/// chips and cards above still get every click; events over a floating window are left to it.
+struct CanvasWheelCatcher: NSViewRepresentable {
+    let onPan: @MainActor (CGFloat, CGFloat) -> Void
+    let onZoom: @MainActor (CGPoint, CGFloat) -> Void
+    let isBlocked: @MainActor (CGPoint) -> Bool
+
+    func makeNSView(context: Context) -> Catcher {
+        let v = Catcher()
+        v.onPan = onPan; v.onZoom = onZoom; v.isBlocked = isBlocked
+        v.install()
+        return v
+    }
+    func updateNSView(_ v: Catcher, context: Context) { v.onPan = onPan; v.onZoom = onZoom; v.isBlocked = isBlocked }
+    static func dismantleNSView(_ v: Catcher, coordinator: ()) { v.uninstall() }
+
+    final class Catcher: NSView {
+        var onPan: (@MainActor (CGFloat, CGFloat) -> Void)?
+        var onZoom: (@MainActor (CGPoint, CGFloat) -> Void)?
+        var isBlocked: (@MainActor (CGPoint) -> Bool)?
+        private var monitor: Any?
+
+        override var isFlipped: Bool { true }
+        override func hitTest(_ point: NSPoint) -> NSView? { nil }        // never in the way of a click
+
+        func install() {
+            guard monitor == nil else { return }
+            monitor = NSEvent.addLocalMonitorForEvents(matching: [.scrollWheel, .magnify]) { [weak self] event in
+                guard let self else { return event }
+                return MainActor.assumeIsolated { self.take(event) } ? nil : event
+            }
+        }
+        func uninstall() {
+            if let monitor { NSEvent.removeMonitor(monitor) }
+            monitor = nil
+        }
+
+        /// True when the event was over the map and used.
+        private func take(_ event: NSEvent) -> Bool {
+            guard let window, event.window === window else { return false }
+            let p = convert(event.locationInWindow, from: nil)
+            guard bounds.contains(p), !(isBlocked?(p) ?? false) else { return false }
+            if event.type == .magnify {
+                onZoom?(p, 1 + event.magnification)
+                return true
+            }
+            if event.modifierFlags.contains(.command) || !event.hasPreciseScrollingDeltas {
+                let d = event.hasPreciseScrollingDeltas ? event.scrollingDeltaY : event.scrollingDeltaY * 6
+                onZoom?(p, exp(d * 0.01))
+            } else {
+                onPan?(event.scrollingDeltaX, event.scrollingDeltaY)
+            }
+            return true
+        }
     }
 }
 

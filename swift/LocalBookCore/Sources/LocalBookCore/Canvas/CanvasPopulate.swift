@@ -197,6 +197,9 @@ public enum CanvasPopulate {
     public static let chipWidth = 220.0
     public static let chipHeight = 96.0
     public static let chipGap = 16.0
+    /// Between cards, and between the cards and the shelves of loose questions, Studio items and sources below.
+    public static let cardGap = 48.0
+    public static let sectionGap = 72.0
 
     /// Lays the whole map out again: every topic card a block with its threads inside in rows of three, cards flowing
     /// in rows across; orphan questions in a column to the right, artifacts next, sources at the bottom. The cards'
@@ -205,7 +208,7 @@ public enum CanvasPopulate {
         var out = layout
         let cards = layout.topicCards.sorted { ($0.createdAt ?? "") < ($1.createdAt ?? "") }
         var cursorX = 0.0, cursorY = 0.0, rowBottom = 0.0
-        let maxRowWidth = 3 * (3 * chipWidth + 2 * chipGap + 2 * cardPadding) + 2 * 80
+        let maxRowWidth = 3 * (3 * chipWidth + 2 * chipGap + 2 * cardPadding) + 2 * cardGap
         var placed = Set<String>()
         func place(_ id: String, _ x: Double, _ y: Double, width: Double? = nil, height: Double? = nil) {
             guard let i = out.nodes.firstIndex(where: { $0.id == id }) else { return }
@@ -219,27 +222,27 @@ public enum CanvasPopulate {
             let rows = max(1, (members.count + cols - 1) / cols)
             let w = Double(cols) * chipWidth + Double(cols - 1) * chipGap + 2 * cardPadding
             let h = Double(rows) * chipHeight + Double(rows - 1) * chipGap + 2 * cardPadding + 36
-            if cursorX > 0, cursorX + w > maxRowWidth { cursorX = 0; cursorY = rowBottom + 80 }
+            if cursorX > 0, cursorX + w > maxRowWidth { cursorX = 0; cursorY = rowBottom + cardGap }
             place(card.id, cursorX, cursorY, width: w, height: h)
             for (i, m) in members.enumerated() {
                 let c = i % cols, r = i / cols
                 place(m.id, cursorX + cardPadding + Double(c) * (chipWidth + chipGap), cursorY + 36 + cardPadding + Double(r) * (chipHeight + chipGap))
             }
             rowBottom = max(rowBottom, cursorY + h)
-            cursorX += w + 80
+            cursorX += w + cardGap
         }
-        var y = cards.isEmpty ? 0 : rowBottom + 120
+        var y = cards.isEmpty ? 0 : rowBottom + sectionGap
         let orphans = layout.nodes.filter { !$0.isTopic && $0.topicId == nil && $0.kind != CanvasNode.sourceKind && $0.kind != CanvasNode.artifactKind }
             .sorted { ($0.createdAt ?? "") < ($1.createdAt ?? "") }
         let artifacts = layout.nodes.filter { $0.kind == CanvasNode.artifactKind && $0.topicId == nil }.sorted { ($0.createdAt ?? "") < ($1.createdAt ?? "") }
         let sources = layout.nodes.filter { $0.kind == CanvasNode.sourceKind }.sorted { $0.title < $1.title }
         for (label, group) in [("orphans", orphans), ("artifacts", artifacts), ("sources", sources)] where !group.isEmpty {
             _ = label
-            let cols = 4
+            let cols = 6
             for (i, n) in group.enumerated() where !placed.contains(n.id) {
                 place(n.id, Double(i % cols) * (chipWidth + chipGap), y + Double(i / cols) * (chipHeight + chipGap))
             }
-            y += Double((group.count + cols - 1) / cols) * (chipHeight + chipGap) + 80
+            y += Double((group.count + cols - 1) / cols) * (chipHeight + chipGap) + sectionGap
         }
         out.nodes = out.nodes.map { var n = $0; n.updatedAt = CanvasStore.stamp(); return n }
         return out

@@ -49,7 +49,15 @@ else is taken as passed.
    you had…** reads the old database (no old app needed; a folder picker if the entitlement did not take): "Brought n questions" and the
    map builds from them. **Build the map** (or **Refresh · n new**). **Pass:** cards arrive folded with kind icons and counts; double-click
    opens one; **Cards › Expand all**. Chips carry a coloured kind label and "i/n"; older chips are fainter; made-from lines are aqua
-   with arrows. ▾ › **Rebuild from scratch…** › Rebuild: the map is made again from the same journey, your arrangement gone.
+   curves that leave from the edge of a chip (none fan out of a folded card). ▾ › **Rebuild from scratch…** › Rebuild: the map is made
+   again from the same journey, your arrangement gone.
+8a. The map explores like the sky. **Pass:** drag the dotted floor to slide it (the floor has no edge); two-finger scroll slides;
+    pinch, a mouse wheel or ⌘-scroll flies in and out around the pointer; W A S D and the arrows slide; + − 0 zoom; **F** (or the
+    overview button) shows the whole map. Double-click a folded card: it opens and the camera flies into it; double-click again:
+    it folds. Inspector (nothing selected) › **Cards** lists every card: click one to fly there. Select a card: the inspector lists
+    what is in it with a fly-to and an open button each. The minimap bottom right shows the whole map with a box where you are;
+    click anywhere on it to go there. The toolbar's buttons are icons with tooltips and nothing is cut off. Quit and relaunch: the
+    map comes back where you left it. **Send back:** anything about the feel (scroll direction, speed) that is wrong.
 9. Drag a chip, then drag a card (its chips come along). **Pass:** the chip stays under the pointer the whole way, nothing else on the
    map shifts, no jump at the edge of the map. **Build the map** again: both stay put. **Tidy up** re-arranges. Drag a chip's violet
    right-edge handle onto another chip: a thick violet line. Amber dots are suggestions; click one: joined.
