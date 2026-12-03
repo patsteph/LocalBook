@@ -26,6 +26,43 @@ final class ModelLabModel {
     var errorMessage: String?
     private var task: Task<Void, Never>?
 
+    // Fast jobs
+    private(set) var fastResults: [FastJobs.Result] = FastJobs.history(in: ParityDiagnostics.folder)
+    private(set) var fastRunning = false
+    private(set) var fastReportURL: URL?
+    var profileName: String = FastJobs.profiles[0].name
+    var profile: FastJobs.MachineProfile { FastJobs.profiles.first { $0.name == profileName } ?? FastJobs.profiles[0] }
+    var baseline: FastJobs.Result? { fastResults.first { $0.setup == "Answer model alone" } }
+    var answerModelGB: Double { Double(AnswerModels.downloaded().first { $0.id == AnswerModels.chosenId }?.bytes ?? 0) / 1_073_741_824 }
+
+    func runFast(library: LibraryModel, head: Bool) {
+        guard !running, !fastRunning else { return }
+        fastRunning = true
+        progress = .init(done: 0, total: 1, line: head ? "Decision head…" : "Starting…")
+        let id = candidateId
+        task = Task { [weak self] in
+            let r: FastJobs.Result
+            if head { r = await library.runDecisionHead() } else { r = await library.runFastJobs(modelId: id) { p in self?.progress = p } }
+            guard let self else { return }
+            fastResults.removeAll { $0.setup == r.setup }          // one row per set-up, the latest
+            fastResults.insert(r, at: 0)
+            FastJobs.save(fastResults, in: ParityDiagnostics.folder)
+            writeFastReport()
+            fastRunning = false
+        }
+    }
+
+    func writeFastReport() {
+        let url = ParityDiagnostics.folder.appending(path: "fast-jobs-\(Int(Date().timeIntervalSince1970)).md")
+        try? FastJobs.markdown(fastResults, answerModelGB: answerModelGB, profile: profile).data(using: .utf8)?.write(to: url)
+        fastReportURL = url
+    }
+
+    func forgetFast(_ setup: String) {
+        fastResults.removeAll { $0.setup == setup }
+        FastJobs.save(fastResults, in: ParityDiagnostics.folder)
+    }
+
     func openFixture(_ url: URL) {
         let scoped = url.startAccessingSecurityScopedResource()
         defer { if scoped { url.stopAccessingSecurityScopedResource() } }
@@ -95,10 +132,12 @@ struct ModelLabView: View {
     var body: some View {
         Form {
             setup
-            if lab.running { progressSection }
+            if lab.running || lab.fastRunning { progressSection }
             if let r = lab.last { resultSection(r) }
             historySection
             compareSection
+            fastSection
+            if !lab.fastResults.isEmpty { fastResultsSection }
         }
         .formStyle(.grouped)
         .onAppear { lab.pickNotebook(library); if !candidates.contains(lab.candidateId) { lab.candidateId = AnswerModels.chosenId } }
@@ -142,7 +181,7 @@ struct ModelLabView: View {
                 } else {
                     Button("Run the course") { lab.run(library: library) }
                         .buttonStyle(.borderedProminent)
-                        .disabled(!canRun)
+                        .disabled(!canRun || lab.fastRunning)
                 }
             }
             if library.answerModelState != .ready, !lab.running { Text("The answer model is still loading; the lab waits for it.").font(.footnote).foregroundStyle(.secondary) }
@@ -161,7 +200,7 @@ struct ModelLabView: View {
                 Text(lab.progress.line.isEmpty ? "Working…" : lab.progress.line).lineLimit(1)
             }
             Text("Questions asked in the Ask bar during a run go to the model under test.").font(.footnote).foregroundStyle(.secondary)
-        } header: { Text("Running · \(AnswerModels.shortName(lab.candidateId))") }
+        } header: { Text(lab.fastRunning ? "Running fast jobs" : "Running · \(AnswerModels.shortName(lab.candidateId))") }
     }
 
     // MARK: one run
@@ -275,6 +314,71 @@ struct ModelLabView: View {
                 .font(.callout).monospacedDigit()
             }
         }
+    }
+
+    // MARK: fast jobs (System 1)
+
+    private var fastSection: some View {
+        Section {
+            Picker("Judge on", selection: $lab.profileName) {
+                ForEach(FastJobs.profiles) { p in Text(p.name).tag(p.name) }
+            }
+            HStack {
+                Button("Run fast jobs on \(AnswerModels.shortName(lab.candidateId))") { lab.runFast(library: library, head: false) }
+                    .disabled(!canRun || lab.fastRunning || lab.running)
+                Button("Run the decision head") { lab.runFast(library: library, head: true) }
+                    .disabled(lab.fastRunning || lab.running || library.searchState != .ready)
+                Spacer()
+                if lab.fastRunning { Button("Stop", role: .destructive) { lab.stop() } }
+            }
+        } header: { Text("Fast jobs · is a System 1 worth it?") } footer: {
+            Text("The old app gave Phi-4-mini the small jobs: which action a line means (\(FastJobs.heldOut.count) held-out lines over \(FastJobs.routes.count) actions), three follow-up questions (\(FastJobs.followUpCases.count) cases) and a rewritten search query (\(FastJobs.rewriteCases.count) cases). Run the answer model alone first (the model marked “answering now”), then any other model on this Mac, then the decision head: a prototype per action in the search embedder's vector space, trained on \(FastJobs.seeds.count) seed lines, nothing loaded. Times are measured here and projected onto the Mac chosen above by memory bandwidth; a projection, not a measurement. The bar, fixed before any result: \(FastJobs.bar)")
+        }
+    }
+
+    private var fastResultsSection: some View {
+        Section {
+            ForEach(lab.fastResults) { r in fastRow(r) }
+            HStack {
+                if let url = lab.fastReportURL { Button("Open report") { NSWorkspace.shared.open(url) } }
+                Button("Write report") { lab.writeFastReport() }
+                Spacer()
+                if lab.baseline == nil { Text("Run the answer model alone first: everything is judged against it.").font(.footnote).foregroundStyle(.orange) }
+            }
+        } header: { Text("Fast jobs · results, projected onto \(lab.profile.name)") } footer: {
+            Text("Right-click a row to remove it. One row per set-up: a new run replaces the old.")
+        }
+    }
+
+    private func fastRow(_ r: FastJobs.Result) -> some View {
+        let p = r.projected(lab.profile)
+        let together = r.setup == "Answer model alone" ? lab.answerModelGB : lab.answerModelGB + r.modelGB
+        let verdict: FastJobs.Verdict? = (r.setup != "Answer model alone" && lab.baseline != nil) ? FastJobs.verdict(r, against: lab.baseline!, answerModelGB: lab.answerModelGB, profile: lab.profile) : nil
+        return VStack(alignment: .leading, spacing: 3) {
+            HStack {
+                Text(r.setup).font(.body)
+                Text("· \(r.family)").font(.caption).foregroundStyle(.secondary)
+                Spacer()
+                if let v = verdict {
+                    Label(v.passes ? "Passes the bar" : "Below the bar", systemImage: v.passes ? "checkmark.seal.fill" : "xmark.seal")
+                        .foregroundStyle(v.passes ? Color.green : Color.orange).font(.callout)
+                } else if r.setup == "Answer model alone" {
+                    Text("the baseline").font(.callout).foregroundStyle(.secondary)
+                }
+            }
+            Text(fastLine(r, p, together)).font(.caption).monospacedDigit().foregroundStyle(.secondary)
+            if let v = verdict { ForEach(v.lines, id: \.self) { Text($0).font(.caption2).foregroundStyle($0.hasPrefix("✓") ? Color.secondary : Color.orange) } }
+            ForEach(r.problems.prefix(2), id: \.self) { Text($0).font(.caption2).foregroundStyle(.orange) }
+        }
+        .contextMenu { Button("Remove", role: .destructive) { lab.forgetFast(r.setup) } }
+    }
+
+    private func fastLine(_ r: FastJobs.Result, _ p: (routing: Double, followUps: Double?, rewrites: Double?), _ together: Double) -> String {
+        var parts = ["routing \(Int((100 * r.routingAccuracy).rounded()))% (\(r.routingCorrect)/\(r.routingTotal)\(r.routingUnsure > 0 ? ", \(r.routingUnsure) unsure" : "")) in \(num(p.routing, 2)) s"]
+        if let f = r.followUps, let fs = p.followUps { parts.append("follow-ups \(Int((100 * f).rounded()))% in \(num(fs, 1)) s") }
+        if let w = r.rewrites, let ws = p.rewrites { parts.append("rewrites \(Int((100 * w).rounded()))% in \(num(ws, 1)) s") }
+        parts.append("\(num(together, 1)) GB loaded: \(FastJobs.fit(modelsGB: together, on: lab.profile))")
+        return parts.joined(separator: " · ")
     }
 
     private func verdict(_ a: ModelLab.Run, _ b: ModelLab.Run) -> String {

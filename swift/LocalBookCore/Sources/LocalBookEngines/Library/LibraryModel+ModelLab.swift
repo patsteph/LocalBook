@@ -27,28 +27,17 @@ extension LibraryModel {
 
         // 1. The candidate takes the answer model's place.
         let swapped = modelId != AnswerModels.chosenId || gemma == nil
-        if swapped {
-            report("Loading \(AnswerModels.shortName(modelId))…")
-            stopAnswer()
-            gemma = nil
-            Memory.clearCache()
-            do {
-                Memory.cacheLimit = 64 * 1024 * 1024
-                let plain = try await AnswerModels.loadContainer(id: modelId)
-                if useStoppablePrefill { gemma = await StoppableLM.wrap(plain) } else { gemma = plain }
-            } catch {
-                problems.append("\(AnswerModels.shortName(modelId)) did not load: \(error.localizedDescription)")
-                let run = ModelLab.Run(modelId: modelId, model: AnswerModels.shortName(modelId), family: ModelLab.family(of: modelId),
-                                       device: DeviceInfo.current().model, notebookTitle: notebook.map { notebookTitle($0) } ?? "none",
-                                       answers: [], probes: [], speed: nil, problems: problems, durationSeconds: Date().timeIntervalSince(started))
-                await restoreAnswerModel()
-                return run
-            }
-        }
-        guard let container = gemma else {
-            return ModelLab.Run(modelId: modelId, model: AnswerModels.shortName(modelId), family: ModelLab.family(of: modelId),
-                                device: DeviceInfo.current().model, notebookTitle: notebook.map { notebookTitle($0) } ?? "none",
-                                answers: [], probes: [], speed: nil, problems: ["no answer model is loaded"], durationSeconds: Date().timeIntervalSince(started))
+        if swapped { report("Loading \(AnswerModels.shortName(modelId))…") }
+        let container: ModelContainer
+        do {
+            container = try await labContainer(for: modelId)
+        } catch {
+            problems.append("\(AnswerModels.shortName(modelId)) did not load: \(error.localizedDescription)")
+            let run = ModelLab.Run(modelId: modelId, model: AnswerModels.shortName(modelId), family: ModelLab.family(of: modelId),
+                                   device: DeviceInfo.current().model, notebookTitle: notebook.map { notebookTitle($0) } ?? "none",
+                                   answers: [], probes: [], speed: nil, problems: problems, durationSeconds: Date().timeIntervalSince(started))
+            if swapped { await restoreAnswerModel() }
+            return run
         }
 
         // 2. Speed.
@@ -110,8 +99,23 @@ extension LibraryModel {
         return run
     }
 
+    /// The loaded answer model when `modelId` is the one answering; otherwise the chosen model is dropped (two of this
+    /// size do not fit side by side) and `modelId` is loaded in its place, wrapped as the chosen one would be.
+    func labContainer(for modelId: String) async throws -> ModelContainer {
+        if modelId == AnswerModels.chosenId, let gemma { return gemma }
+        stopAnswer()
+        gemma = nil
+        Memory.clearCache()
+        Memory.cacheLimit = 64 * 1024 * 1024
+        let plain = try await AnswerModels.loadContainer(id: modelId)
+        let c: ModelContainer
+        if useStoppablePrefill { c = await StoppableLM.wrap(plain) } else { c = plain }
+        gemma = c
+        return c
+    }
+
     /// Drops whatever is loaded and loads the chosen model again.
-    private func restoreAnswerModel() async {
+    func restoreAnswerModel() async {
         gemma = nil
         Memory.clearCache()
         await reloadAnswerModel()
