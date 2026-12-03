@@ -5,7 +5,7 @@ closed in its own thread (C4 explained, C6 15 of 15). This plan covers what is l
 sidebar, the Constellation explorer, the Canvas at the old depth, the menu bar item, deep answers), and drops what the first plan
 checked twice. About 50 minutes at the Mac, plus two unattended runs (the research bench, the model lab), plus two optional parts.
 
-**Before:** `git pull origin dev && git log --oneline -1` (expect the latest dev commit, at or after ce7e98e, CI green), rebuild
+**Before:** `git pull origin dev && git log --oneline -1` (expect the latest dev commit, at or after 73d346b, CI green), rebuild
 in Xcode. Old app quit. Two Terminals, left running: `cd testdata/flights && python3 -m http.server 8765` and
 `python3 scripts/flights_mailserver.py testdata/flights/mail`. Harbor Lights and Harbor Insights exist from the first sitting; if
 Harbor Insights is gone, make it again from `testdata/flights/insights-notebook/` (five files, a minute). Everything below is the
@@ -198,7 +198,18 @@ else is taken as passed.
     fast jobs on …** (about 2 minutes: 24 routing lines, 3 follow-up cases, 3 rewrites). **Pass:** a row "Answer model alone · Gemma
     (Google) · the baseline" with routing n/24, follow-ups %, rewrites %, seconds projected onto the M2, and "x GB loaded: fits".
     **Run the decision head** (seconds, nothing loads). **Pass:** a row "Decision head" with routing n/24, "k unsure", a time in
-    hundredths of a second, and a green **Passes the bar** or orange **Below the bar** with the check lines under it (✓/✗). If
+    hundredths of a second, and a green **Passes the bar** or orange **Below the bar** with the check lines under it (✓/✗).
+    Pick **Apple Foundation Model · Apple on-device (Apple) · on this Mac, nothing to load** under "Model under test" (it is in the
+    list only when the caption says Apple Intelligence is on) and **Run fast jobs on Apple Foundation Model** (about a minute). **Pass:** a row "Apple Foundation Model · Apple on-device (Apple) · beside the answer model"
+    with routing n/24, follow-ups %, rewrites %, "x GB loaded: fits", its own Passes/Below the bar and check lines, and the
+    orange note that its memory is counted as 1.5 GB, not measured. Gemma stays "Answering" in the Locker throughout.
+37a. Still with Apple Foundation Model under test and "Ask the notebook questions too" on, **Run the course** (a few minutes;
+    Gemma stays loaded, Ask still works). **Pass:** a result card "Apple Foundation Model · Apple on-device (Apple)" with the six
+    categories and Speed; no **Use this model** button (Apple's model cannot be the answer model); orange lines saying how many
+    questions had passages dropped for Apple's 4,096-token window and the projected seconds per answer on M2 · 16 GB. Then
+    **Compare two runs** with A = Gemma's run from step 35 and B = Apple's: **Send back:** the Notebook answers and Notebook
+    boundary deltas, the speed line, and the dropped-passages line. No loss on those two categories is the bar for Apple
+    answering anything itself. If
     Phi-4-mini or another model is on this Mac, select it and **Run fast jobs on …** too. **Open report**: the Markdown has "The bar"
     and a verdict per set-up. **Send back:** every row's line and verdict as it reads. This is the evidence; nothing in the app
     changed either way.
