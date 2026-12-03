@@ -105,7 +105,10 @@ final class MigrationController {
             report = r
             fraction = 1
             model.importDone()
-            SoakTrace.log("migration: done, \(r.notebooks) notebooks, \(r.problems.count) problems")
+            if let primary = r.agents.primaryNotebook { model.selection = .notebook(primary) }
+            // The old Mac's phones are pinned here already; the pairing window opens so the phone's half is one step.
+            if r.agents.phones > 0 || !model.phoneHost.phones.isEmpty { await model.phoneHost.openPairing() }
+            SoakTrace.log("migration: done, \(r.notebooks) notebooks, \(r.agents.collectors) collectors, \(r.agents.phones) phones, \(r.problems.count) problems")
             phase = .done
         } catch {
             phase = .failed(error.localizedDescription)

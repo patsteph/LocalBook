@@ -17,6 +17,8 @@ public enum LibraryImport {
 
     public struct Report: Sendable {
         public var notebooks = 0, sources = 0, chunks = 0, texts = 0, notes = 0, studio = 0, agentKeys = 0
+        /// The agents' set-ups, the pinned phones and the preferred notebook, read from the old folder.
+        public var agents = OldLibrary.AgentImport()
         public var seconds = 0.0
         public var problems: [String] = []
     }
@@ -138,8 +140,10 @@ public enum LibraryImport {
         progress("Topics…")
         let topicProblems = await TopicsPull.pull(call: call, root: "/migrate", store: store, notebooks: await store.notebooks().map(\.id))
         if !topicProblems.isEmpty { report.problems.append("Topics: \(topicProblems.count) notebook(s) had none readable (\(topicProblems.values.first ?? ""))") }
-        progress("Agent keys…")
+        progress("Agent keys and set-ups…")
         report.agentKeys = OldLibrary.importAgentKeys(from: app.folder)
+        report.agents = OldLibrary.importAgents(from: app.folder, notebooks: Set(await store.notebooks().map(\.id)))
+        report.problems.append(contentsOf: report.agents.problems)
         try await store.setMeta("imported_from", app.folder.path)
         try await store.setMeta("imported_at", ISO8601DateFormatter().string(from: Date()))
         fraction(1)

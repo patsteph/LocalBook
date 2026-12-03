@@ -122,3 +122,158 @@ public enum OldLibrary {
         return added
     }
 }
+
+// MARK: - Agents, phones and settings
+
+extension OldLibrary {
+    /// What came over besides the library.
+    public struct AgentImport: Sendable {
+        public var collectors = 0, people = 0, curator = false, routedSenders = 0, phones = 0
+        public var primaryNotebook: String?
+        public var problems: [String] = []
+    }
+
+    /// The old app's agent set-ups, read straight from its folder: Collector configs (`documents` kind
+    /// `collector_config`, one per notebook), the Curator profile (`curator_config`), People notebooks
+    /// (`people_config`), the Correspondent's sender routing (`sender_routing.json`), the phones it had pinned
+    /// (`sync/sync.db`, key `phones`) and the preferred notebook (`user_preferences.json`). Each lands only where this
+    /// app has nothing yet, so running the move again changes nothing the person has since set up here.
+    /// `notebooks` are the ids this app now holds; configs for other notebooks are left behind.
+    public static func importAgents(from folder: URL, notebooks: Set<String>) -> AgentImport {
+        var out = AgentImport()
+        let docs = documents(in: folder.appending(path: "localbook.db"))
+
+        for (key, body) in docs["collector_config"] ?? [:] where notebooks.contains(key) {
+            guard !CollectorStore.load(notebook: key).config.isConfigured else { continue }
+            do {
+                let config = try lenientDecoder.decode(CollectorConfig.self, from: body)
+                guard config.isConfigured else { continue }
+                CollectorStore.save(CollectorState(config: config), notebook: key)
+                out.collectors += 1
+            } catch { out.problems.append("Collector for \(key.prefix(8)): \(error.localizedDescription)") }
+        }
+
+        for (key, body) in docs["people_config"] ?? [:] where notebooks.contains(key) {
+            guard PeopleStore.load(notebook: key).isEmpty else { continue }
+            if let config = PeopleStore.importOld(body, notebook: key), !config.isEmpty {
+                PeopleStore.save(config, notebook: key)
+                out.people += 1
+            } else {
+                out.problems.append("People set-up for \(key.prefix(8)) could not be read")
+            }
+        }
+
+        if let body = docs["curator_config"]?["main"] {
+            var state = CuratorStore.load()
+            if state.profile == CuratorProfile() {   // untouched here
+                // The old voice was a dictionary of narrative settings; this app's is one of three names.
+                if var obj = try? JSONSerialization.jsonObject(with: body) as? [String: Any] {
+                    if !(obj["voice"] is String) { obj["voice"] = nil }
+                    if let data = try? JSONSerialization.data(withJSONObject: obj),
+                       let profile = try? lenientDecoder.decode(CuratorProfile.self, from: data) {
+                        state.profile = profile
+                        CuratorStore.save(state)
+                        out.curator = true
+                    }
+                }
+            }
+        }
+
+        if let data = try? Data(contentsOf: folder.appending(path: "sender_routing.json")),
+           let routing = try? JSONSerialization.jsonObject(with: data) as? [String: [String: Int]], !routing.isEmpty {
+            var state = CorrespondentStore.load()
+            var added = 0
+            for (sender, counts) in routing where state.senderRouting[sender] == nil {
+                let kept = counts.filter { notebooks.contains($0.key) }
+                if !kept.isEmpty { state.senderRouting[sender] = kept; added += 1 }
+            }
+            if added > 0 { CorrespondentStore.save(state); out.routedSenders = added }
+        }
+
+        out.phones = importPhones(from: folder)
+
+        if let data = try? Data(contentsOf: folder.appending(path: "user_preferences.json")),
+           let prefs = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+           let primary = prefs["primary_notebook_id"] as? String, notebooks.contains(primary) {
+            out.primaryNotebook = primary
+        }
+        return out
+    }
+
+    /// The phones the old Mac had pinned, pinned here too (their certificates authenticate them, so once the phone
+    /// pairs with this Mac it is recognised at once). Nothing is pinned twice.
+    static func importPhones(from folder: URL) -> Int {
+        let db = folder.appending(path: "sync", directoryHint: .isDirectory).appending(path: "sync.db")
+        guard let raw = kv(in: db, key: "phones"),
+              let all = try? JSONSerialization.jsonObject(with: raw) as? [String: [String: Any]] else { return 0 }
+        let store = PhoneHostStore.shared
+        let have = Set(store.phones().map(\.deviceId))
+        var added = 0
+        for (id, p) in all where p["revoked_at"] == nil && !have.contains(id) {
+            guard let pem = p["cert_pem"] as? String, let der = PhoneSignature.der(pem) else { continue }
+            let pairedAt = (p["paired_at"] as? Double).map { Date(timeIntervalSince1970: $0) } ?? Date()
+            let seen = (p["last_seen"] as? Double).map { Date(timeIntervalSince1970: $0) }
+            store.pin(PairedPhone(deviceId: id, name: p["name"] as? String ?? "iPhone", certPEM: pem,
+                                  fingerprint: MacLink.fingerprint(of: der), pairedAt: pairedAt, lastSeen: seen))
+            added += 1
+        }
+        return added
+    }
+
+    /// Dates the Python app wrote (ISO 8601 with six fractional digits, or none) and this app's own; anything else
+    /// becomes now rather than failing the whole record.
+    static var lenientDecoder: JSONDecoder {
+        let d = JSONDecoder()
+        d.dateDecodingStrategy = .custom { decoder in
+            let c = try decoder.singleValueContainer()
+            if let s = try? c.decode(String.self) { return isoDate(s) ?? Date() }
+            if let n = try? c.decode(Double.self) { return n > 1e11 ? Date(timeIntervalSince1970: n / 1000) : Date(timeIntervalSince1970: n) }
+            return Date()
+        }
+        return d
+    }
+
+    static func isoDate(_ s: String) -> Date? {
+        var t = s.trimmingCharacters(in: .whitespaces)
+        if let r = t.range(of: #"\.\d{4,}"#, options: .regularExpression) {      // six fractional digits → three
+            t.replaceSubrange(r, with: String(t[r].prefix(4)))
+        }
+        if !t.hasSuffix("Z"), t.range(of: #"[+-]\d\d:\d\d$"#, options: .regularExpression) == nil { t += "Z" }
+        let f = ISO8601DateFormatter()
+        f.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
+        if let d = f.date(from: t) { return d }
+        f.formatOptions = [.withInternetDateTime]
+        return f.date(from: t)
+    }
+
+    /// `documents` rows of the old `localbook.db`, by kind then key, read-only without touching its journal.
+    static func documents(in url: URL) -> [String: [String: Data]] {
+        var out: [String: [String: Data]] = [:]
+        var db: OpaquePointer?
+        let uri = "file:\(url.path(percentEncoded: true))?mode=ro&immutable=1"
+        guard sqlite3_open_v2(uri, &db, SQLITE_OPEN_READONLY | SQLITE_OPEN_URI, nil) == SQLITE_OK, let db else { return out }
+        defer { sqlite3_close(db) }
+        var stmt: OpaquePointer?
+        guard sqlite3_prepare_v2(db, "SELECT kind, key, body_json FROM documents WHERE kind IN ('collector_config','people_config','curator_config')", -1, &stmt, nil) == SQLITE_OK, let stmt else { return out }
+        defer { sqlite3_finalize(stmt) }
+        while sqlite3_step(stmt) == SQLITE_ROW {
+            guard let k = sqlite3_column_text(stmt, 0), let key = sqlite3_column_text(stmt, 1), let body = sqlite3_column_text(stmt, 2) else { continue }
+            out[String(cString: k), default: [:]][String(cString: key)] = Data(String(cString: body).utf8)
+        }
+        return out
+    }
+
+    /// One value of the old sync state's `kv` table.
+    static func kv(in url: URL, key: String) -> Data? {
+        var db: OpaquePointer?
+        let uri = "file:\(url.path(percentEncoded: true))?mode=ro&immutable=1"
+        guard sqlite3_open_v2(uri, &db, SQLITE_OPEN_READONLY | SQLITE_OPEN_URI, nil) == SQLITE_OK, let db else { return nil }
+        defer { sqlite3_close(db) }
+        var stmt: OpaquePointer?
+        guard sqlite3_prepare_v2(db, "SELECT value FROM kv WHERE key = ?", -1, &stmt, nil) == SQLITE_OK, let stmt else { return nil }
+        defer { sqlite3_finalize(stmt) }
+        sqlite3_bind_text(stmt, 1, key, -1, unsafeBitCast(-1, to: sqlite3_destructor_type.self))
+        guard sqlite3_step(stmt) == SQLITE_ROW, let v = sqlite3_column_text(stmt, 0) else { return nil }
+        return Data(String(cString: v).utf8)
+    }
+}
