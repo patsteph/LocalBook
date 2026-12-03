@@ -3,9 +3,9 @@
 The first sitting (SITTING.md) passed sections A, C, D and F steps 20–21 on 12/01–12/02, and the visuals close-out (its section E)
 closed in its own thread (C4 explained, C6 15 of 15). This plan covers what is left, folds in the work that landed since (the new
 sidebar, the Constellation explorer, the Canvas at the old depth, the menu bar item, deep answers), and drops what the first plan
-checked twice. About 50 minutes at the Mac, plus one unattended bench run, plus two optional parts.
+checked twice. About 50 minutes at the Mac, plus two unattended runs (the research bench, the model lab), plus two optional parts.
 
-**Before:** `git pull origin dev && git log --oneline -1` (expect the latest dev commit, at or after 8f355f8, CI green), rebuild
+**Before:** `git pull origin dev && git log --oneline -1` (expect the latest dev commit, at or after 1073623, CI green), rebuild
 in Xcode. Old app quit. Two Terminals, left running: `cd testdata/flights && python3 -m http.server 8765` and
 `python3 scripts/flights_mailserver.py testdata/flights/mail`. Harbor Lights and Harbor Insights exist from the first sitting; if
 Harbor Insights is gone, make it again from `testdata/flights/insights-notebook/` (five files, a minute). Everything below is the
@@ -154,6 +154,27 @@ else is taken as passed.
     the footer; **Open LocalBook** (⌘O), Settings, the lock and Quit are in the footer. With the lock on, lock LocalBook and click the
     item: only the header, "The agents keep working behind the lock", **Unlock**, Open and Quit; ⌃⌥L opens the lock screen.
     **Send back:** anything the old tray told you that the item still does not. Set the lock to "only at launch" afterwards if you prefer.
+
+## 10. The model lab (3 minutes at the Mac, then one unattended run of about 5 minutes)
+
+33. Settings › **Diagnostics**: scroll to the bottom. **Pass:** a **Developer tools** switch, off. Settings › **Models**: four segments
+    (Locker · Browse · Evaluator · Hardware), no Lab. Switch Developer tools on, back to Models. **Pass:** a fifth segment, **Lab**.
+34. **Lab**: "Model under test" lists only models on this Mac, each as `name · family (maker)`, the current one marked "answering now".
+    "Ask the notebook questions too" on, Notebook = Harbor Insights, Questions "8 · built-in (Harbor Insights)". **Run the course**.
+    **Pass:** a progress bar whose line walks Speed test → Probe: numbered-5 … boundary-refusal → Answer: each of the 8 questions →
+    Done. While it runs, ask Harbor Lights something in the Ask bar: it still answers (the lab's note says questions go to the model
+    under test). Do not switch models in the Locker during the run.
+35. When it ends: a result card headed `model · family` with the overall percent and a letter on the right; six category rows
+    (Notebook answers, Instruction following, Structured output, Quick follow-up, Needle in prose, Notebook boundary), a Speed line,
+    seconds per notebook answer. **Open report**: a Markdown file with every probe's output and every answer. The run is now the
+    first row under **Runs on this Mac**. **Send back:** the six category percents, the overall and letter, the Speed line, and any
+    orange "problem" lines.
+36. Only if a second model is already on this Mac (Browse needs the internet): pick it under "Model under test", **Run the course**
+    again. **Pass:** Settings › Models › Locker still shows the first model as "Answering" afterwards (the lab never switches models);
+    **Compare two runs** appears with A = the first run and B = the new one, a table with B − A coloured green/red, a one-line verdict;
+    **Open the comparison** writes a file with the answers side by side, question by question; **Use this model** on the result card
+    switches the answer model (then switch back in the Locker). **Send back:** the comparison table as it reads.
+37. Switch Developer tools off in Diagnostics. **Pass:** the Lab segment is gone from Models; the runs are kept for next time.
 
 ## Optional: Mac-to-Mac sync (10 minutes, a second Mac with the Swift app from the same commit)
 
