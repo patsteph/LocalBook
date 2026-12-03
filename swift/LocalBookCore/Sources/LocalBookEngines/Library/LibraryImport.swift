@@ -11,6 +11,8 @@ public enum LibraryImport {
         public let token: String
         public let port: Int
         public let name: String
+        /// The old app's device id, the one a pairing made from this app would have pinned.
+        public let deviceId: String
         public let notebooks: Int
         public let deviceOnly: Int
     }
@@ -52,7 +54,7 @@ public enum LibraryImport {
         }
         guard let r = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else { throw LabError.model("The old app gave an answer this app cannot read.") }
         return OldApp(folder: folder, token: token, port: port, name: r["name"] as? String ?? "LocalBook",
-                      notebooks: r["notebooks"] as? Int ?? 0, deviceOnly: r["device_only"] as? Int ?? 0)
+                      deviceId: r["device_id"] as? String ?? "", notebooks: r["notebooks"] as? Int ?? 0, deviceOnly: r["device_only"] as? Int ?? 0)
     }
 
     static func loopback(token: String, port: Int) -> LibraryCall {

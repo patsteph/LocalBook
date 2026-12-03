@@ -420,10 +420,16 @@ final class AppModel {
     /// Remove the pairing and the copy of the library on this Mac.
     func forgetMac() async {
         await library.wipeLibrary()
+        forgetPairingKeepingLibrary()
+        selection = nil
+    }
+
+    /// Drop the pairing but keep the copy of the library: this Mac answers from what it has and holds its own library
+    /// from now on (the migration does this for a pairing with the old app on the same Mac).
+    func forgetPairingKeepingLibrary() {
         MacLink.paired = nil
         paired = false
         applyScheduleRole()
-        selection = nil
     }
 
     /// Keep the sidebar on the notebook the engine is scoped to (set by `refresh()` to the last one, or the first).

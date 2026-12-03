@@ -256,6 +256,10 @@ library, so first put it back to a first launch.
 44. The phone: the Done screen says "Your iPhone needs one tap to follow" and this Mac is listening. On the iPhone, Settings › Mac ›
     **Pair with a Mac**, pick this Mac: the code appears on both screens; **Codes match** on the Done screen. **Pass:** the phone syncs
     from the Swift Mac within a minute, with the same notebooks. Quit the old app.
+45. Pairing with the old app on this Mac: after the move, Settings › **Sync** no longer says "Paired with" the old LocalBook and the
+    subtitle never says "Mac not reachable, showing local copy" once the old app is quit; the sidebar's Sync button is gone. Pair with the
+    old app once more (its Sync › Let a device pair), then Settings › Sync › **Forget the pairing, keep the library here** › confirm:
+    the pairing goes, every notebook stays and still answers.
 
 ## Also in this folder
 
