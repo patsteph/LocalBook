@@ -35,14 +35,22 @@ final class ModelLabModel {
     var baseline: FastJobs.Result? { fastResults.first { $0.setup == "Answer model alone" } }
     var answerModelGB: Double { Double(AnswerModels.downloaded().first { $0.id == AnswerModels.chosenId }?.bytes ?? 0) / 1_073_741_824 }
 
-    func runFast(library: LibraryModel, head: Bool) {
+    enum FastKind { case model, head, apple }
+
+    func runFast(library: LibraryModel, head: Bool) { runFast(library: library, kind: head ? .head : .model) }
+
+    func runFast(library: LibraryModel, kind: FastKind) {
         guard !running, !fastRunning else { return }
         fastRunning = true
-        progress = .init(done: 0, total: 1, line: head ? "Decision head…" : "Starting…")
+        progress = .init(done: 0, total: 1, line: kind == .head ? "Decision head…" : "Starting…")
         let id = candidateId
         task = Task { [weak self] in
             let r: FastJobs.Result
-            if head { r = await library.runDecisionHead() } else { r = await library.runFastJobs(modelId: id) { p in self?.progress = p } }
+            switch kind {
+            case .head: r = await library.runDecisionHead()
+            case .model: r = await library.runFastJobs(modelId: id) { p in self?.progress = p }
+            case .apple: r = await AppleFastJobs.run { p in self?.progress = p }
+            }
             guard let self else { return }
             fastResults.removeAll { $0.setup == r.setup }          // one row per set-up, the latest
             fastResults.insert(r, at: 0)
@@ -328,11 +336,19 @@ struct ModelLabView: View {
                     .disabled(!canRun || lab.fastRunning || lab.running)
                 Button("Run the decision head") { lab.runFast(library: library, head: true) }
                     .disabled(lab.fastRunning || lab.running || library.searchState != .ready)
+                Button("Run fast jobs on Apple's model") { lab.runFast(library: library, kind: .apple) }
+                    .disabled(lab.fastRunning || lab.running || AppleFastJobs.unavailable != nil)
                 Spacer()
                 if lab.fastRunning { Button("Stop", role: .destructive) { lab.stop() } }
             }
+            if let why = AppleFastJobs.unavailable {
+                Label(why, systemImage: "apple.intelligence").font(.caption).foregroundStyle(.orange)
+            } else {
+                Label("Apple Intelligence is on: Apple's on-device model can take the small jobs beside the answer model, nothing to download.", systemImage: "apple.intelligence")
+                    .font(.caption).foregroundStyle(.secondary)
+            }
         } header: { Text("Fast jobs · is a System 1 worth it?") } footer: {
-            Text("The old app gave Phi-4-mini the small jobs: which action a line means (\(FastJobs.heldOut.count) held-out lines over \(FastJobs.routes.count) actions), three follow-up questions (\(FastJobs.followUpCases.count) cases) and a rewritten search query (\(FastJobs.rewriteCases.count) cases). Run the answer model alone first (the model marked “answering now”), then any other model on this Mac, then the decision head: a prototype per action in the search embedder's vector space, trained on \(FastJobs.seeds.count) seed lines, nothing loaded. Times are measured here and projected onto the Mac chosen above by memory bandwidth; a projection, not a measurement. The bar, fixed before any result: \(FastJobs.bar)")
+            Text("The old app gave Phi-4-mini the small jobs: which action a line means (\(FastJobs.heldOut.count) held-out lines over \(FastJobs.routes.count) actions), three follow-up questions (\(FastJobs.followUpCases.count) cases) and a rewritten search query (\(FastJobs.rewriteCases.count) cases). Run the answer model alone first (the model marked “answering now”), then any other model on this Mac, then Apple's on-device model (the set-up Patrick leans to: it runs in the system's own memory while the answer model answers, so the small jobs can start as soon as retrieval is done), then the decision head: a prototype per action in the search embedder's vector space, trained on \(FastJobs.seeds.count) seed lines, nothing loaded. Times are measured here and projected onto the Mac chosen above by memory bandwidth; a projection, not a measurement. The bar, fixed before any result: \(FastJobs.bar)")
         }
     }
 

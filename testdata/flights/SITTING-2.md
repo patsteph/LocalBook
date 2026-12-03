@@ -185,7 +185,11 @@ else is taken as passed.
     fast jobs on …** (about 2 minutes: 24 routing lines, 3 follow-up cases, 3 rewrites). **Pass:** a row "Answer model alone · Gemma
     (Google) · the baseline" with routing n/24, follow-ups %, rewrites %, seconds projected onto the M2, and "x GB loaded: fits".
     **Run the decision head** (seconds, nothing loads). **Pass:** a row "Decision head" with routing n/24, "k unsure", a time in
-    hundredths of a second, and a green **Passes the bar** or orange **Below the bar** with the check lines under it (✓/✗). If
+    hundredths of a second, and a green **Passes the bar** or orange **Below the bar** with the check lines under it (✓/✗).
+    **Run fast jobs on Apple's model** (about a minute; the caption above it says Apple Intelligence is on, or why not, and the
+    button is grey when it is off). **Pass:** a row "Apple Foundation Model · Apple on-device (Apple) · beside the answer model"
+    with routing n/24, follow-ups %, rewrites %, "x GB loaded: fits", its own Passes/Below the bar and check lines, and the
+    orange note that its memory is counted as 1.5 GB, not measured. Gemma stays "Answering" in the Locker throughout. If
     Phi-4-mini or another model is on this Mac, select it and **Run fast jobs on …** too. **Open report**: the Markdown has "The bar"
     and a verdict per set-up. **Send back:** every row's line and verdict as it reads. This is the evidence; nothing in the app
     changed either way.
