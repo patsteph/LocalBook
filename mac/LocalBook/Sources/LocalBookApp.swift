@@ -7,7 +7,7 @@ import LocalBookCore
 @main
 struct LocalBookApp: App {
     @State private var model = AppModel()
-    @AppStorage(BackgroundMenu.keepRunningKey) private var keepRunning = true
+    @AppStorage(MenuBarPanel.keepRunningKey) private var keepRunning = true
 
     init() { SoakTrace.startSession("LocalBook for Mac") }
 
@@ -43,13 +43,17 @@ struct LocalBookApp: App {
                 .environment(model)
         }
 
-        // The menu bar item that keeps the agents company while the window is closed (Settings › Security).
+        // The menu bar item that keeps the agents company while the window is closed (Settings › Security), and
+        // since flight 13 the place to glance at the app and reach it from anywhere: `MenuBarItem.swift`.
         // `isInserted` is a one-way constant on purpose: given the @AppStorage binding itself, SwiftUI (macOS 27.3)
         // wrote the value back on every scene update, which re-fired the defaults change, re-ran the App body,
         // reconfigured the item, wrote it back again, and so on; the main thread never left that loop and the
         // library never opened (2026-11-29). The setting still rules: a change in Settings re-evaluates this body.
-        MenuBarExtra("LocalBook", systemImage: "book.closed", isInserted: .constant(keepRunning)) {
-            BackgroundMenu().environment(model)
+        MenuBarExtra(isInserted: .constant(keepRunning)) {
+            MenuBarPanel().environment(model)
+        } label: {
+            MenuBarLabel().environment(model)
         }
+        .menuBarExtraStyle(.window)
     }
 }

@@ -106,6 +106,10 @@ enum Shortcuts {
     // Help
     static let keyboardShortcuts = KeyShortcut("Keyboard Shortcuts", "/")
 
+    // From any app (Carbon hot keys, `GlobalHotKeys`; Settings › Security turns them off)
+    static let askAnywhere = KeyShortcut("Ask LocalBook from any app", display: "⌃⌥L")
+    static let noteAnywhere = KeyShortcut("Start a note from any app", display: "⌃⌥N")
+
     /// The guide, in menu order, then the shortcuts views own themselves.
     static let groups: [Group] = [
         Group(name: "File", items: [newNotebook, newNote, addSources, addWebPage, findSources, exportNotebook]),
@@ -126,6 +130,8 @@ enum Shortcuts {
                                      KeyShortcut("Save the note", "s"),
                                      KeyShortcut("Bold, Italic, Link", display: "⌘B  ⌘I  ⌘K"),
                                      KeyShortcut("Numbered, bulleted, checklist", display: "⇧⌘7  ⇧⌘8  ⇧⌘9")]),
+        Group(name: "Anywhere", items: [askAnywhere, noteAnywhere,
+                                        KeyShortcut("In the menu bar item: Open LocalBook, Settings, Quit", display: "⌘O  ⌘,  ⌘Q")]),
         Group(name: "Window", items: [openInNewWindow,
                                       KeyShortcut("Settings", ","),
                                       KeyShortcut("Close a sheet or popover", display: "Esc"),

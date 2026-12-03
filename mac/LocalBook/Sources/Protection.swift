@@ -145,10 +145,11 @@ enum LoginItem {
 /// Settings › Security › the protection and background sections.
 struct ProtectionSettings: View {
     @Environment(AppModel.self) private var model
-    @AppStorage(BackgroundMenu.keepRunningKey) private var keepRunning = true
+    @AppStorage(MenuBarPanel.keepRunningKey) private var keepRunning = true
     @State private var fileVault: FileVaultStatus.State = .unknown("checking…")
     @State private var loginOn = LoginItem.isOn
     @State private var loginProblem: String?
+    @State private var hotKeys = GlobalHotKeys.enabled
 
     var body: some View {
         let lock = model.lock
@@ -179,7 +180,10 @@ struct ProtectionSettings: View {
         }
         Section("While the window is closed") {
             Toggle("Keep LocalBook in the menu bar when its window is closed", isOn: $keepRunning)
-            Text("Closing the window leaves LocalBook running, so the Collector, the Correspondent, the People profiler and the daily backup keep their schedules. The menu bar item shows what is running and opens the window again. Quit from there, or with ⌘Q, to stop everything.")
+            Text("Closing the window leaves LocalBook running, so the Collector, the Correspondent, the People profiler and the daily backup keep their schedules. The menu bar item shows what is running, takes a question, a note, a paste or a meeting recording, and opens the window again. Quit from there, or with ⌘Q, to stop everything.")
+                .font(.callout).foregroundStyle(.secondary)
+            Toggle("Ask (⌃⌥L) or start a note (⌃⌥N) from any app", isOn: $hotKeys)
+            Text("A small panel appears over whatever you are doing. A note is saved from the panel; a question opens LocalBook on that notebook with the answer.")
                 .font(.callout).foregroundStyle(.secondary)
             Toggle("Open LocalBook when I log in", isOn: Binding(get: { loginOn }, set: { v in loginProblem = LoginItem.set(v); loginOn = LoginItem.isOn }))
             if LoginItem.needsApproval {
@@ -193,38 +197,6 @@ struct ProtectionSettings: View {
                 .font(.callout).foregroundStyle(.secondary)
         }
         .task { fileVault = await FileVaultStatus.read(); loginOn = LoginItem.isOn }
-    }
-}
-
-/// The menu bar item: what is running, the three "now" actions, open the window, quit.
-struct BackgroundMenu: View {
-    static let keepRunningKey = "LocalBook.keepRunningInMenuBar"
-    @Environment(AppModel.self) private var model
-    @Environment(\.openWindow) private var openWindow
-
-    var body: some View {
-        let collector = Agents.collector, mail = Agents.correspondent, people = Agents.people
-        Group {
-            if model.lock.locked { Text("Locked").foregroundStyle(.secondary) }
-            if let s = mail.status { Text("Mail: \(s)") }
-            else if let s = collector.status.values.first { Text("Collector: \(s)") }
-            else if let s = people.status.values.first { Text("People: \(s)") }
-            else { Text(model.readiness) }
-            if mail.state.queue.count + collector.pendingTotal > 0 {
-                Text("\(mail.state.queue.count + collector.pendingTotal) waiting for your approval").foregroundStyle(.secondary)
-            }
-            Divider()
-            Button("Open LocalBook") { openWindow(id: "main"); NSApp.activate() }.keyboardShortcut("o")
-            Divider()
-            Button("Check Mail Now") { NotificationCenter.default.post(name: .correspondentAction, object: "check"); Task { await mail.pollAll(library: model.library) } }
-                .disabled(mail.state.accounts.isEmpty || model.lock.locked)
-            Button("Collect Now") { Task { for id in CollectorStore.notebooks() { if let nb = model.library.notebooks.first(where: { $0.id == id }) { await collector.collect(notebook: nb, library: model.library) } } } }
-                .disabled(CollectorStore.notebooks().isEmpty || model.lock.locked)
-            Button("Read Profiles Now") { Task { for id in PeopleStore.notebooks() { if let nb = model.library.notebooks.first(where: { $0.id == id }) { await people.collectAll(notebook: nb, library: model.library) } } } }
-                .disabled(PeopleStore.notebooks().isEmpty || model.lock.locked)
-            Divider()
-            if model.lock.enabled, !model.lock.locked { Button("Lock LocalBook") { model.lock.lockNow() } }
-            Button("Quit LocalBook") { NSApp.terminate(nil) }.keyboardShortcut("q")
-        }
+        .onChange(of: hotKeys) { _, on in GlobalHotKeys.enabled = on }
     }
 }

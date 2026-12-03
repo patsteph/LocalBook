@@ -328,7 +328,8 @@ final class MeetingSession {
 /// Record › Start Meeting Recording (⇧⌘R) opens this pane and starts at once.
 struct MeetingsPane: View {
     @Environment(AppModel.self) private var model
-    @State private var session = MeetingSession()
+    /// The app's one recorder (`AppModel.meeting`): the menu bar item can start and stop it with the window closed.
+    private var session: MeetingSession { model.meeting }
     @State private var recordings: [URL] = []
     @State private var title = ""
     @State private var destination: String?

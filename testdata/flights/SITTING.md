@@ -289,7 +289,35 @@ and delete `testdata/flights/mail/outbox/` when done (it is git-ignored).
     where you left it, at the same zoom. **Send back:** which of these did not happen, and anything that felt heavier than the old
     canvas.
 
+## N. Flight 13: the menu bar item (6 minutes; Harbor Lights exists; the mail server from "Before" may be up)
+
+49. Close the window (⌘W). **Pass:** the menu bar shows LocalBook's own glyph (the fan of three notebooks, monochrome, right
+    in light and dark), not a book symbol. Click it: a small window, not a menu: "LocalBook" with one line under it ("Ready", or
+    what is running) and a coloured dot at the right (green ready, blue busy, orange attention, grey getting ready or locked);
+    rows for **Models** (the answer model's name and state, search, the image model), **Sync** (last synced, paired devices),
+    **Agents** (Collector next run, mail last checked, profiles) and **Keeping** (last backup, the local API with its key count);
+    "n waiting for your approval" when the Correspondent or Collector queued something (click it: the window opens on that
+    pane). **Send back:** the four rows as they read.
+50. In the item's **Ask** field type `What is the harbor lights handbook about?` and press Return. **Pass:** the window opens on
+    Harbor Lights with the question in its own conversation and the answer streaming; while it streams the item's line says
+    "Answering in “Harbor Lights”…" and the dot is blue. Open another notebook, then ask again from the item: it goes to that
+    notebook, never the other one.
+51. Switch to Safari or Notes. Press **⌃⌥N**. **Pass:** a floating panel appears over the app you were in, LocalBook does not
+    come forward; type `Menu bar note from Safari` (⌥Return makes a new line), choose Harbor Lights in the picker, Return:
+    "Saved to “Harbor Lights”", the panel closes itself; in LocalBook › Notes the note is there with that title. Press **⌃⌥L**,
+    type a question, Return: LocalBook comes forward with the answer. **Esc** closes the panel. Settings › Security › turn the
+    "from any app" switch off: the keys do nothing; turn it back on.
+52. Copy a web address (e.g. `https://en.wikipedia.org/wiki/Lighthouse`) in Safari, click the item, **Paste**. **Pass:** the button
+    says "Pasting…", the line says "Adding to the notebook…", and the page arrives in the current notebook's sources.
+53. Click **Record** in the item. **Pass:** the menu bar glyph becomes a waveform with the clock counting, the line says "Recording
+    0:05"; say a few words; click **Stop 0:nn**: the window opens on Meetings showing the write-up, the glyph returns to the fan.
+    **Check Mail** / **Collect** / **Profiles** / **Sync** sit above the footer and are greyed until that agent is set up;
+    **Open LocalBook** (⌘O), the gear (Settings), the lock (when the lock is on) and the power symbol (Quit) are in the footer.
+54. With the lock on (section J), lock LocalBook and click the item. **Pass:** only the header, "The agents keep working behind
+    the lock", **Unlock**, Open and Quit; ⌃⌥L opens the lock screen instead of the panel. **Send back:** anything the old tray
+    told you that the item still does not.
+
 ## What to send back, in one message
 
 The step numbers that did not pass with what you saw (one line each), the C4 rate and three differences, the C6 Reveal line,
-the Collector run lines (25), the Correspondent run line (30), the Activity frequency word and the Changes lines (34, 35), the FileVault line (38), the deep answer's Check and Verify lines (44), the research bench summary rows, blind verdicts and key (47), the deep research's Check line and time (48), the Constellation counts and questions and the Canvas misses (section M), and section K's lines if you ran it. Everything else is taken as passed.
+the Collector run lines (25), the Correspondent run line (30), the Activity frequency word and the Changes lines (34, 35), the FileVault line (38), the menu bar rows (49), the deep answer's Check and Verify lines (44), the research bench summary rows, blind verdicts and key (47), the deep research's Check line and time (48), the Constellation counts and questions and the Canvas misses (section M), and section K's lines if you ran it. Everything else is taken as passed.

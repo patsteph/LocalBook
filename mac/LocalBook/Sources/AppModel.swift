@@ -36,6 +36,12 @@ final class AppModel {
     let backup = BackupController()
     /// Touch ID lock (Settings › Security).
     let lock = AppLock()
+    /// The meeting recorder, one for the app: the Meetings pane shows it, and the menu bar item starts and stops it
+    /// with the window closed (flight 13).
+    let meeting = MeetingSession()
+    /// Opens the main window through the scene; the menu bar window and the main window each hand theirs over
+    /// (`showMainWindow`, in `MenuBarItem.swift`).
+    var openMainWindow: (@MainActor () -> Void)?
 
     enum Destination: Hashable {
         case notebook(String)
@@ -321,6 +327,8 @@ final class AppModel {
     /// composer is live in under a second and the first question never waits for a model to load.
     func start() async {
         lock.start()                          // locked from the first frame when the setting is on
+        QuickCapture.shared.model = self
+        GlobalHotKeys.apply()                 // ⌃⌥L and ⌃⌥N from any app, unless Settings says not
         applyImageModel()
         backup.applyPendingRestore()          // a staged restore goes in before anything opens the library
         await library.open()
