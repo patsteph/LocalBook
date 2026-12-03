@@ -1,0 +1,263 @@
+import LocalBookCore
+import LocalBookEngines
+import SwiftUI
+
+/// The migration sheet: found your library → Migrate → a calm picture while everything moves → done → What's New.
+/// Replaces the folder-first import sheet; the folder chooser remains as the fallback when the sandbox will not let
+/// the usual folder be read.
+struct MigrationSheet: View {
+    @Environment(AppModel.self) private var model
+    @Environment(\.dismiss) private var dismiss
+    @State private var migration = MigrationController.shared
+
+    var body: some View {
+        VStack(spacing: 0) {
+            Group {
+                switch migration.phase {
+                case .looking: looking
+                case .nothingFound: nothingFound
+                case .offer: offer
+                case .waking(let s): waking(s)
+                case .running: running
+                case .done: done
+                case .failed(let why): failed(why)
+                case .whatsNew: WhatsNewView(afterMigration: migration.report != nil)
+                }
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            Divider()
+            footer.padding(16)
+        }
+        .frame(width: 620, height: 520)
+        .onAppear { migration.look() }
+        .interactiveDismissDisabled(migration.phase == .running || isWaking)
+    }
+
+    private var isWaking: Bool { if case .waking = migration.phase { return true } else { return false } }
+
+    // MARK: Steps
+
+    private var looking: some View {
+        VStack(spacing: 12) { ProgressView(); Text("Looking for your LocalBook library…").foregroundStyle(.secondary) }
+    }
+
+    private var nothingFound: some View {
+        VStack(spacing: 14) {
+            Image(systemName: "books.vertical").font(.system(size: 40)).foregroundStyle(.secondary)
+            Text("No earlier LocalBook library found").font(.title2.weight(.semibold))
+            Text("The LocalBook you had keeps its library in Library › Application Support › LocalBook in your home folder. If it is there and this app could not read it, point to the folder once.")
+                .font(.callout).foregroundStyle(.secondary).multilineTextAlignment(.center).frame(maxWidth: 440)
+            Button("Choose the folder…") { migration.chooseFolder() }
+        }
+        .padding(24)
+    }
+
+    private var offer: some View {
+        VStack(spacing: 18) {
+            MigrationScene(fraction: 0, moving: false).frame(height: 150).padding(.top, 8)
+            Text("Your LocalBook library is on this Mac").font(.title2.weight(.semibold))
+            if let f = migration.found {
+                Text(summary(f)).font(.callout).multilineTextAlignment(.center).frame(maxWidth: 480)
+                if !f.notebookTitles.isEmpty {
+                    Text(titles(f))
+                        .font(.footnote).foregroundStyle(.secondary).lineLimit(2).multilineTextAlignment(.center).frame(maxWidth: 480)
+                }
+            }
+            Text("Migrate brings every notebook over with its sources, passages, notes, Studio items and agent keys. The LocalBook you had keeps its own copy and is not changed; if it is closed, it is opened quietly in the background to hand things over.")
+                .font(.footnote).foregroundStyle(.secondary).multilineTextAlignment(.center).frame(maxWidth: 500)
+        }
+        .padding(24)
+    }
+
+    /// One line about what was found, built in steps (a long interpolation stalls the type checker).
+    private func summary(_ f: OldLibrary.Found) -> String {
+        var line = "\(f.notebooks) notebook" + (f.notebooks == 1 ? "" : "s")
+        line += " with \(f.sources.formatted()) source" + (f.sources == 1 ? "" : "s")
+        if f.agentKeys > 0 { line += " and \(f.agentKeys) agent key" + (f.agentKeys == 1 ? "" : "s") }
+        if !f.version.isEmpty { line += ", from LocalBook \(f.version)" }
+        if f.isDevFolder { line += " (the development folder)" }
+        return line + "."
+    }
+
+    private func titles(_ f: OldLibrary.Found) -> String {
+        var line = f.notebookTitles.prefix(6).joined(separator: " · ")
+        if f.notebookTitles.count > 6 { line += " · and \(f.notebookTitles.count - 6) more" }
+        return line
+    }
+
+    private func waking(_ seconds: Int) -> some View {
+        VStack(spacing: 18) {
+            MigrationScene(fraction: 0, moving: true).frame(height: 150).padding(.top, 8)
+            Text("Waking the LocalBook you had").font(.title2.weight(.semibold))
+            Text(seconds < 20 ? "It is opening in the background; its first start can take a minute while its engine loads."
+                              : "Still starting (\(seconds) s). Large libraries take a little longer.")
+                .font(.callout).foregroundStyle(.secondary).multilineTextAlignment(.center).frame(maxWidth: 440)
+            ProgressView().controlSize(.small)
+        }
+        .padding(24)
+    }
+
+    private var running: some View {
+        VStack(spacing: 18) {
+            MigrationScene(fraction: migration.fraction, moving: true).frame(height: 150).padding(.top, 8)
+            Text("Moving your library").font(.title2.weight(.semibold))
+            ProgressView(value: migration.fraction).frame(maxWidth: 360)
+            Text(migration.line.isEmpty ? "Starting…" : migration.line).font(.callout).foregroundStyle(.secondary).lineLimit(2).multilineTextAlignment(.center).frame(maxWidth: 480)
+            if let total = migration.found?.notebooks, total > 0 {
+                Text("\(min(total, model.library.notebooks.count)) of \(total) notebooks here").font(.footnote).foregroundStyle(.tertiary)
+            }
+        }
+        .padding(24)
+    }
+
+    private var done: some View {
+        VStack(spacing: 14) {
+            MigrationScene(fraction: 1, moving: false).frame(height: 150).padding(.top, 8)
+            Text("Everything is here").font(.title2.weight(.semibold))
+            if let r = migration.report {
+                Grid(alignment: .leading, horizontalSpacing: 24, verticalSpacing: 4) {
+                    GridRow { stat(r.notebooks, "notebooks"); stat(r.sources, "sources copied"); stat(r.chunks, "passages") }
+                    GridRow { stat(r.texts, "full texts"); stat(r.notes, "notes"); stat(r.studio, "Studio items") }
+                    GridRow { stat(r.agentKeys, "agent keys"); Text("\(Int(r.seconds)) s").font(.callout).foregroundStyle(.secondary).gridCellColumns(2) }
+                }
+                if !r.problems.isEmpty {
+                    Text("\(r.problems.count) item\(r.problems.count == 1 ? "" : "s") could not be copied: \(r.problems.prefix(2).joined(separator: "; "))")
+                        .font(.footnote).foregroundStyle(.orange).lineLimit(2).frame(maxWidth: 480)
+                }
+            }
+            Text("The LocalBook you had still holds its copy. Quit it when you are done with it; both apps use the same door for agents, so only one at a time can answer them.")
+                .font(.footnote).foregroundStyle(.secondary).multilineTextAlignment(.center).frame(maxWidth: 480)
+        }
+        .padding(24)
+    }
+
+    private func stat(_ n: Int, _ label: String) -> some View {
+        HStack(spacing: 6) {
+            Text(n.formatted()).font(.callout.weight(.semibold).monospacedDigit())
+            Text(label).font(.callout).foregroundStyle(.secondary)
+        }
+    }
+
+    private func failed(_ why: String) -> some View {
+        VStack(spacing: 14) {
+            Image(systemName: "exclamationmark.triangle.fill").font(.system(size: 36)).foregroundStyle(.orange)
+            Text("The move did not finish").font(.title2.weight(.semibold))
+            Text(why).font(.callout).multilineTextAlignment(.center).frame(maxWidth: 480)
+            Text("Nothing is lost: what came over stays, and running Migrate again copies only what is still missing.")
+                .font(.footnote).foregroundStyle(.secondary).multilineTextAlignment(.center).frame(maxWidth: 440)
+        }
+        .padding(24)
+    }
+
+    // MARK: Footer
+
+    @ViewBuilder private var footer: some View {
+        HStack {
+            switch migration.phase {
+            case .offer:
+                Button("Not now") { migration.notNow(); dismiss() }.keyboardShortcut(.cancelAction)
+                Spacer()
+                Button("Migrate") { migration.migrate(model: model) }.keyboardShortcut(.defaultAction).buttonStyle(.borderedProminent)
+            case .nothingFound, .looking:
+                Button("Close") { dismiss() }.keyboardShortcut(.cancelAction)
+                Spacer()
+            case .waking, .running:
+                Text("Keep this window open.").font(.footnote).foregroundStyle(.secondary)
+                Spacer()
+            case .done:
+                Button("Done") { dismiss() }.keyboardShortcut(.cancelAction)
+                Spacer()
+                Button("See what's new") { migration.showWhatsNew() }.keyboardShortcut(.defaultAction).buttonStyle(.borderedProminent)
+            case .failed:
+                Button("Close") { dismiss() }.keyboardShortcut(.cancelAction)
+                Spacer()
+                Button("Try again") { migration.look() }.buttonStyle(.borderedProminent)
+            case .whatsNew:
+                Spacer()
+                Button("Done") { dismiss() }.keyboardShortcut(.defaultAction).buttonStyle(.borderedProminent)
+            }
+        }
+    }
+}
+
+/// The picture: pages drift from the book you had, on the left, into this one, on the right. Calm, slow, and still
+/// when motion is reduced or nothing is moving. Everything is drawn in one Canvas; no images.
+struct MigrationScene: View {
+    /// How full the right-hand book is (0…1).
+    let fraction: Double
+    /// Whether pages are in flight.
+    let moving: Bool
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    var body: some View {
+        TimelineView(.animation(minimumInterval: 1.0 / 30.0, paused: !moving || reduceMotion)) { context in
+            Canvas { ctx, size in
+                let t = context.date.timeIntervalSinceReferenceDate
+                draw(&ctx, size: size, time: moving && !reduceMotion ? t : 0)
+            }
+        }
+        .accessibilityLabel(moving ? "Pages moving from your old LocalBook into this one" : "Your library, ready")
+    }
+
+    private func draw(_ ctx: inout GraphicsContext, size: CGSize, time: Double) {
+        let accent = Color.accentColor
+        let w = size.width, h = size.height
+        let bookW = min(96, w * 0.18), bookH = bookW * 1.25
+        let leftRect = CGRect(x: w * 0.14 - bookW / 2, y: h / 2 - bookH / 2, width: bookW, height: bookH)
+        let rightRect = CGRect(x: w * 0.86 - bookW / 2, y: h / 2 - bookH / 2, width: bookW, height: bookH)
+
+        // The book you had: a closed cover, fading as its pages leave.
+        let leftFade = 1 - 0.45 * fraction
+        ctx.fill(Path(roundedRect: leftRect, cornerRadius: 8), with: .color(Color.secondary.opacity(0.18 * leftFade)))
+        ctx.stroke(Path(roundedRect: leftRect, cornerRadius: 8), with: .color(Color.secondary.opacity(0.5 * leftFade)), lineWidth: 1.5)
+        var spine = Path(); spine.move(to: CGPoint(x: leftRect.minX + 12, y: leftRect.minY)); spine.addLine(to: CGPoint(x: leftRect.minX + 12, y: leftRect.maxY))
+        ctx.stroke(spine, with: .color(Color.secondary.opacity(0.35 * leftFade)), lineWidth: 1)
+
+        // This LocalBook: an open book filling with pages.
+        ctx.fill(Path(roundedRect: rightRect, cornerRadius: 8), with: .color(accent.opacity(0.10 + 0.14 * fraction)))
+        ctx.stroke(Path(roundedRect: rightRect, cornerRadius: 8), with: .color(accent.opacity(0.65)), lineWidth: 1.5)
+        let lines = Int((fraction * 7).rounded(.down))
+        for i in 0..<lines {
+            let y = rightRect.minY + 14 + CGFloat(i) * 12
+            var p = Path(); p.move(to: CGPoint(x: rightRect.minX + 12, y: y)); p.addLine(to: CGPoint(x: rightRect.maxX - 12 - CGFloat(i % 3) * 8, y: y))
+            ctx.stroke(p, with: .color(accent.opacity(0.55)), lineWidth: 2)
+        }
+
+        // The path between them: a gentle arc, drawn faintly.
+        let start = CGPoint(x: leftRect.maxX + 6, y: h / 2)
+        let end = CGPoint(x: rightRect.minX - 6, y: h / 2)
+        let control = CGPoint(x: w / 2, y: h * 0.18)
+        var arc = Path(); arc.move(to: start); arc.addQuadCurve(to: end, control: control)
+        ctx.stroke(arc, with: .color(Color.secondary.opacity(0.12)), style: StrokeStyle(lineWidth: 1, dash: [3, 5]))
+
+        guard time > 0 else {
+            if fraction >= 1 {
+                // Done: a small check over the full book.
+                let c = CGPoint(x: rightRect.midX, y: rightRect.maxY + 16)
+                var check = Path()
+                check.move(to: CGPoint(x: c.x - 7, y: c.y)); check.addLine(to: CGPoint(x: c.x - 2, y: c.y + 5)); check.addLine(to: CGPoint(x: c.x + 8, y: c.y - 6))
+                ctx.stroke(check, with: .color(accent), style: StrokeStyle(lineWidth: 2.5, lineCap: .round, lineJoin: .round))
+            }
+            return
+        }
+
+        // Pages in flight: nine of them, staggered along the arc, each four seconds from cover to cover.
+        let period = 4.0
+        for i in 0..<9 {
+            let phase = (time / period + Double(i) / 9.0).truncatingRemainder(dividingBy: 1)
+            let u = CGFloat(phase)
+            // Quadratic Bézier point and a little bob.
+            let x = (1 - u) * (1 - u) * start.x + 2 * (1 - u) * u * control.x + u * u * end.x
+            let y = (1 - u) * (1 - u) * start.y + 2 * (1 - u) * u * control.y + u * u * end.y + CGFloat(sin(time * 2 + Double(i))) * 2
+            let alpha = Double(sin(Double(u) * .pi))            // fade in, fade out
+            let tilt = CGFloat(sin(time * 1.3 + Double(i) * 0.7)) * 0.25
+            var page = Path(roundedRect: CGRect(x: -7, y: -9, width: 14, height: 18), cornerRadius: 2)
+            page = page.applying(CGAffineTransform(rotationAngle: tilt).concatenating(CGAffineTransform(translationX: x, y: y)))
+            ctx.fill(page, with: .color(accent.opacity(0.22 * alpha)))
+            ctx.stroke(page, with: .color(accent.opacity(0.7 * alpha)), lineWidth: 1)
+            var l = Path(); l.move(to: CGPoint(x: x - 4, y: y - 3)); l.addLine(to: CGPoint(x: x + 4, y: y - 3))
+            l.move(to: CGPoint(x: x - 4, y: y + 1)); l.addLine(to: CGPoint(x: x + 2, y: y + 1))
+            ctx.stroke(l, with: .color(accent.opacity(0.5 * alpha)), lineWidth: 1)
+        }
+    }
+}

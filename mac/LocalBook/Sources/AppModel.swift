@@ -176,8 +176,11 @@ final class AppModel {
     }
     /// The pairing sheet (menu: Notebook › Pair with a Mac…, or the empty states).
     var showPairing = false
-    /// The import sheet: move the library of the LocalBook already on this Mac into this app.
+    /// The migration sheet: move the library of the LocalBook already on this Mac into this app (offered by itself
+    /// at the first launch when that library is here; see Migration.swift).
     var showImport = false
+    /// Help › What's New in LocalBook.
+    var showWhatsNew = false
     var showFindSources = false
     /// Help › Keyboard Shortcuts (⌘/): the guide to every shortcut.
     var showShortcuts = false
@@ -343,6 +346,7 @@ final class AppModel {
         if paired { Task { await runSync(); await loadSections() } }
         // A library moved over from the old app answers without a pairing; the models warm for it too.
         if paired || !library.notebooks.isEmpty { await startModels() }
+        await offerMigrationIfNeeded()           // first launch next to the old app: one Migrate offer
     }
 
     /// A notebook made here was created on the paired Mac under its own id: the selection follows it.

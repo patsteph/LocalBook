@@ -16,7 +16,7 @@ public enum LibraryImport {
     }
 
     public struct Report: Sendable {
-        public var notebooks = 0, sources = 0, chunks = 0, texts = 0, notes = 0, studio = 0
+        public var notebooks = 0, sources = 0, chunks = 0, texts = 0, notes = 0, studio = 0, agentKeys = 0
         public var seconds = 0.0
         public var problems: [String] = []
     }
@@ -71,16 +71,29 @@ public enum LibraryImport {
 
     /// Everything, in order: notebooks with their chunks and vectors (the sync, from the old app), the whole text of
     /// every source, the Canvas notes, then the Studio items. Safe to run again: each step skips what is here.
+    /// `fraction` says how far along the whole move is (0…1), for a progress bar: notebooks with their passages are
+    /// the first two thirds, full texts and notes the next quarter, Studio items, topics and keys the rest.
     public static func run(_ app: OldApp, store: LibraryStore, onNotebook: @escaping @Sendable () -> Void = {},
+                           fraction: @escaping @Sendable (Double) -> Void = { _ in },
                            progress: @escaping @Sendable (String) -> Void) async throws -> Report {
         let started = Date()
         let call = loopback(token: app.token, port: app.port)
         var report = Report()
-        let sum = try await LibrarySync.run(store: store, call: call, origin: .oldAppOnThisMac, onNotebook: onNotebook, progress: progress)
+        fraction(0.01)
+        let total = max(1, app.notebooks)
+        let counted = ProgressCounter()
+        let sum = try await LibrarySync.run(store: store, call: call, origin: .oldAppOnThisMac, onNotebook: {
+            let n = counted.next()
+            fraction(0.02 + 0.63 * min(1, Double(n) / Double(total)))
+            onNotebook()
+        }, progress: progress)
         report.notebooks = sum.notebooks; report.sources = sum.sourcesFetched; report.chunks = sum.chunksFetched
+        fraction(0.65)
 
         // The whole text of each source, for reading (the chunks are pieces of it).
-        for nb in await store.notebooks() {
+        let books = await store.notebooks()
+        for (index, nb) in books.enumerated() {
+            fraction(0.65 + 0.25 * Double(index) / Double(max(1, books.count)))
             let sources = await store.sources(notebook: nb.id).filter { !$0.isLocal }
             var done = 0
             for s in sources {
@@ -113,6 +126,7 @@ public enum LibraryImport {
             progress("\(nb.title): text and notes moved")
         }
 
+        fraction(0.9)
         progress("Studio items…")
         let before = StudioStore.all(notebook: nil).count
         if await StudioPull.pull(call: call, root: "/migrate/studio") {
@@ -120,14 +134,26 @@ public enum LibraryImport {
         } else if let why = await StudioPull.lastProblem {
             report.problems.append("Studio items: \(why)")
         }
+        fraction(0.96)
         progress("Topics…")
         let topicProblems = await TopicsPull.pull(call: call, root: "/migrate", store: store, notebooks: await store.notebooks().map(\.id))
         if !topicProblems.isEmpty { report.problems.append("Topics: \(topicProblems.count) notebook(s) had none readable (\(topicProblems.values.first ?? ""))") }
+        progress("Agent keys…")
+        report.agentKeys = OldLibrary.importAgentKeys(from: app.folder)
         try await store.setMeta("imported_from", app.folder.path)
+        try await store.setMeta("imported_at", ISO8601DateFormatter().string(from: Date()))
+        fraction(1)
         report.seconds = Date().timeIntervalSince(started)
         SoakTrace.log("import: \(report.notebooks) notebooks, \(report.chunks) chunks, \(report.texts) texts, \(report.notes) notes, \(report.studio) studio in \(Int(report.seconds)) s; \(report.problems.count) problems")
         return report
     }
+}
+
+/// Counts notebooks as the sync hands them over, from any thread.
+final class ProgressCounter: @unchecked Sendable {
+    private let lock = NSLock()
+    private var n = 0
+    func next() -> Int { lock.lock(); defer { lock.unlock() }; n += 1; return n }
 }
 
 extension LibraryModel {
@@ -135,11 +161,12 @@ extension LibraryModel {
     public func importedNotes(in notebook: String?) async -> [LibraryStore.ImportedNote] { await store?.importedNotes(notebook: notebook) ?? [] }
 
     /// Runs the import against the open library, as a sync: progress shows where sync does, the lists reload after.
-    public func importOldApp(_ app: LibraryImport.OldApp, progress: @escaping @Sendable (String) -> Void) async throws -> LibraryImport.Report {
+    public func importOldApp(_ app: LibraryImport.OldApp, fraction: @escaping @Sendable (Double) -> Void = { _ in },
+                             progress: @escaping @Sendable (String) -> Void) async throws -> LibraryImport.Report {
         guard let store else { throw LabError.model("The library is not open.") }
         syncState = .syncing("Moving your library…")
         do {
-            let report = try await LibraryImport.run(app, store: store, onNotebook: { Task { @MainActor in await self.refresh() } }) { line in
+            let report = try await LibraryImport.run(app, store: store, onNotebook: { Task { @MainActor in await self.refresh() } }, fraction: fraction) { line in
                 Task { @MainActor in if case .syncing = self.syncState { self.syncState = .syncing(line) } }
                 progress(line)
             }

@@ -99,6 +99,11 @@ targets:
         com.apple.security.device.camera: true
         # Letting the user grant a folder once (the folder watcher) and keep it across launches.
         com.apple.security.files.bookmarks.app-scope: true
+        # The migration reads the old LocalBook's folder (its database for the offer, its token to talk to it, its
+        # agent keys) without a folder chooser. Read-only; nothing in it is ever written.
+        com.apple.security.temporary-exception.files.home-relative-path.read-only:
+          - /Library/Application Support/LocalBook/
+          - /Library/Application Support/LocalBook-dev/
         # The Correspondent asks Mail to move, mark, delete and send messages (the Mail-on-this-Mac path).
         com.apple.security.automation.apple-events: true
         com.apple.security.temporary-exception.apple-events:
