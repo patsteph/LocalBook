@@ -106,10 +106,11 @@ import Testing
         let out = CanvasPopulate.arrange(layout)
         let rects = out.topicCards.map { CGRect(x: $0.x, y: $0.y, width: $0.width!, height: $0.height!) }
         for i in rects.indices { for j in rects.indices where j > i { #expect(!rects[i].intersects(rects[j])) } }
-        // The biggest card is nearest the middle.
+        // The biggest card is nearest the middle (the step grows with it, so the distance is relative).
+        func distance(_ n: CanvasNode) -> Double { ((n.x + n.width! / 2) * (n.x + n.width! / 2) + (n.y + n.height! / 2) * (n.y + n.height! / 2)).squareRoot() }
         let big = out.node("T0")!
-        let centre = (big.x + big.width! / 2, big.y + big.height! / 2)
-        #expect(abs(centre.0) < CanvasPopulate.spiralSpacing && abs(centre.1) < CanvasPopulate.spiralSpacing)
+        #expect(out.topicCards.allSatisfy { distance(big) <= distance($0) })
+        #expect(distance(big) < CanvasPopulate.spiralSpacing * 2)
         #expect(CanvasPopulate.cardSize(for: 12).cols == 4)
     }
 

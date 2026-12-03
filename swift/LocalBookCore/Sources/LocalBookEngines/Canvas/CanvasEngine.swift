@@ -269,7 +269,10 @@ public final class CanvasEngine {
 
     /// Latent connections between the threads on the map: similar meaning, shared sources, shared named things from
     /// the knowledge graph when one has been made.
-    public func refreshCandidates(notebook: String) {
+    public func refreshCandidates(notebook: String) { candidates = Self.candidates(for: layout, vectors: vectors, notebook: notebook) }
+
+    /// The candidates for any layout (the away-time pass uses this too, on a notebook that is not open).
+    static func candidates(for layout: CanvasLayout, vectors: [String: [Float]], notebook: String) -> [CanvasCandidates.Candidate] {
         let graph = InsightStore.all(notebook: notebook).first(where: { $0.kind == .graph })?.decode(GraphInsight.self)
         let names = graph?.nodes.map { ($0.id, $0.name.lowercased()) } ?? []
         let inputs = layout.nodes.filter { !$0.isTopic }.prefix(60).map { n in
@@ -277,7 +280,17 @@ public final class CanvasEngine {
             let concepts = Set(names.filter { text.contains($0.1) }.map(\.0))
             return CanvasCandidates.Input(id: n.id, vector: vectors[n.id] ?? [], sourceIds: Set(n.sourceIds), concepts: concepts)
         }
-        candidates = CanvasCandidates.compute(Array(inputs), existing: layout.edges)
+        return CanvasCandidates.compute(Array(inputs), existing: layout.edges)
+    }
+
+    /// Reads the map again from disk after another part of the app (the away-time pass) changed it; the view's own
+    /// state (zoom, selection, folded cards) is untouched. Nothing happens mid-build.
+    public func reload() {
+        guard let notebookId, !working else { return }
+        layout = CanvasStore.load(notebook: notebookId)
+        vectors = Self.loadVectors(notebook: notebookId)
+        gaps = CanvasGaps.find(JourneyStore.turns(notebook: notebookId))
+        refreshCandidates(notebook: notebookId)
     }
 
     /// Promotes the confident candidates (≥ 0.7) to kept dashed edges.
@@ -362,11 +375,11 @@ public final class CanvasEngine {
     static func preview(of item: Insight) -> String { item.kind.label + " · " + item.created.formatted(date: .abbreviated, time: .omitted) }
 
     private static func vectorsURL(notebook: String) -> URL { CanvasStore.folder.appendingPathComponent(CanvasStore.safe(notebook) + ".vectors.json") }
-    private static func loadVectors(notebook: String) -> [String: [Float]] {
+    static func loadVectors(notebook: String) -> [String: [Float]] {
         guard let data = try? Data(contentsOf: vectorsURL(notebook: notebook)) else { return [:] }
         return (try? JSONDecoder().decode([String: [Float]].self, from: data)) ?? [:]
     }
-    private static func saveVectors(_ v: [String: [Float]], notebook: String) {
+    static func saveVectors(_ v: [String: [Float]], notebook: String) {
         if let data = try? JSONEncoder().encode(v) { try? data.write(to: vectorsURL(notebook: notebook), options: .atomic) }
     }
 }

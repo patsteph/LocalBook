@@ -60,6 +60,14 @@ else is taken as passed.
     what is in it with a fly-to and an open button each. The minimap bottom right shows the whole map with a box where you are;
     click anywhere on it to go there. The toolbar's buttons are icons with tooltips and nothing is cut off. Quit and relaunch: the
     map comes back where you left it. **Send back:** anything about the feel (scroll direction, speed) that is wrong.
+8b. Leave the Mac alone. Ten minutes of no mouse or keys (the app may be behind other windows, but open): on the maps that have two or more
+    things, the strongest suggested pairs become lavender dashed **Curator** lines, at most four per map per pass, and the inspector
+    (nothing selected) says "While you were away: n connections drawn". Half an hour away with a network: one gap (a question the
+    notebook could not answer, else a loose question) gets a rose **Researched →** arrow to its nearest card-mate, captioned with
+    what Wikipedia or arXiv said; its chip shows the same line with a lightbulb; selecting it offers "Read where it came from". One
+    lookup per pass, then three hours' rest. **Pass:** the camera does not move when the lines appear; nothing stalls; Wi-Fi off
+    during the half hour: the lavender lines still come, no rose line, no error anywhere. **Send back:** whether the first lavender
+    pairs are sensible.
 9. Drag a chip, then drag a card (its chips come along). **Pass:** the chip stays under the pointer the whole way, nothing else on the
    map shifts, no jump at the edge of the map. **Build the map** again: both stay put. **Tidy up** re-arranges. Drag a chip's violet
    right-edge handle onto another chip: a thick violet line. Amber dots are suggestions; click one: joined.

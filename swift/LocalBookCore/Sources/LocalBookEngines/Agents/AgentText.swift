@@ -54,4 +54,6 @@ public enum Agents {
     public static let research = ResearchEngine()
     public static let correspondent = CorrespondentEngine()
     public static let people = PeopleEngine()
+    /// The Canvas's away-time pass: connections while the Mac is quiet, one web lookup while its owner is away.
+    public static let canvasIdle = CanvasIdleEngine()
 }

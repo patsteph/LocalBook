@@ -343,6 +343,7 @@ final class AppModel {
         Agents.correspondent.mailFolder = MailFolderAccess.restore()
         Agents.correspondent.startSchedule(library: library)
         Agents.people.startSchedule(library: library)   // due People profilers read while the app is open
+        Agents.canvasIdle.startSchedule(library: library)   // the Canvas connects and looks one gap up while the Mac is quiet
         if paired { Task { await runSync(); await loadSections() } }
         // A library moved over from the old app answers without a pairing; the models warm for it too.
         if paired || !library.notebooks.isEmpty { await startModels() }

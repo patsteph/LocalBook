@@ -42,10 +42,15 @@ public struct CanvasNode: Codable, Identifiable, Sendable, Hashable {
         public var studioKind: String?
         public var insightKind: String?
         public var gap: String?            // why the notebook answered weakly, when it did
-        public init(sources: Int? = nil, answered: Bool? = nil, preview: String? = nil, topics: [String]? = nil, sourceIds: [String]? = nil, studioKind: String? = nil, insightKind: String? = nil, gap: String? = nil) {
+        public var researchInsight: String?   // what the away-time pass found about it on the web (the old research_insight)
+        public var researchUrl: String?
+        public init(sources: Int? = nil, answered: Bool? = nil, preview: String? = nil, topics: [String]? = nil, sourceIds: [String]? = nil, studioKind: String? = nil, insightKind: String? = nil, gap: String? = nil,
+                    researchInsight: String? = nil, researchUrl: String? = nil) {
             self.sources = sources; self.answered = answered; self.preview = preview; self.topics = topics; self.sourceIds = sourceIds; self.studioKind = studioKind; self.insightKind = insightKind; self.gap = gap
+            self.researchInsight = researchInsight; self.researchUrl = researchUrl
         }
-        enum CodingKeys: String, CodingKey { case sources, answered, preview, topics, sourceIds = "source_ids", studioKind = "studio_kind", insightKind = "insight_kind", gap }
+        enum CodingKeys: String, CodingKey { case sources, answered, preview, topics, sourceIds = "source_ids", studioKind = "studio_kind", insightKind = "insight_kind", gap,
+                                             researchInsight = "research_insight", researchUrl = "research_url" }
     }
 
     enum CodingKeys: String, CodingKey {

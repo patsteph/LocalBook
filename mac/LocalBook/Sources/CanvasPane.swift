@@ -70,6 +70,11 @@ struct CanvasPane: View {
         }
         .onChange(of: library.scopeToNotebook) { _, id in if let id { notebookId = id } }
         .onChange(of: notebookId, initial: true) { _, id in if let id { open(notebook: id) } }
+        // The away-time pass drew on this map while nobody was looking: show it, without moving the camera.
+        .onReceive(NotificationCenter.default.publisher(for: .canvasEnriched)) { note in
+            guard let id = note.userInfo?["notebook"] as? String, id == notebookId, !engine.working, dragging == nil, linking == nil else { return }
+            engine.reload()
+        }
         .sheet(isPresented: $reviewing) { ReviewSheet(engine: engine) }
         .sheet(item: $intentFor) { node in
             IntentSheet(node: node) { intent in
@@ -621,7 +626,9 @@ struct CanvasPane: View {
                     .buttonStyle(.plain).help(look.playable ? "Play here" : "Open here")
             }
             Text(n.title).font(.callout.weight(.medium)).lineLimit(2)
-            if let p = n.snapshot.metadata?.preview, !p.isEmpty { Text(p).font(.caption).foregroundStyle(.secondary).lineLimit(2) }
+            if let found = n.snapshot.metadata?.researchInsight, !found.isEmpty {
+                Label(found, systemImage: "lightbulb").font(.caption).italic().foregroundStyle(Color(canvasHex: "#f43f5e")).lineLimit(2).help("Looked up while you were away: " + found)
+            } else if let p = n.snapshot.metadata?.preview, !p.isEmpty { Text(p).font(.caption).foregroundStyle(.secondary).lineLimit(2) }
             else if n.kind == CanvasNode.noteKind { Text(n.snapshot.payload).font(.caption).foregroundStyle(.secondary).lineLimit(2) }
             Spacer(minLength: 0)
             HStack(spacing: 4) {
@@ -801,6 +808,7 @@ struct CanvasPane: View {
                     Text(notebook?.title ?? "Canvas").font(.headline)
                     Text("\(layout.threads.count) things on the map · \(layout.topicCards.count) cards · \(layout.edges.filter { $0.state == "user" }.count) connections you drew")
                         .font(.caption).foregroundStyle(.secondary)
+                    awayLine
                     if !layout.orphans.isEmpty { Text("\(layout.orphans.count) question\(layout.orphans.count == 1 ? "" : "s") not in a card yet. Click “explore?” on one and say what you were exploring; it joins or starts a card.").font(.caption).foregroundStyle(.secondary) }
                     Text("Double-click a card to fly into it; double-click a chip to open it here. Drag the violet handle on a chip's right edge onto another to connect them. Amber dots are suggestions.").font(.caption).foregroundStyle(.secondary)
                     cardList
@@ -815,6 +823,20 @@ struct CanvasPane: View {
             .padding(12)
         }
         .background(Color(nsColor: .windowBackgroundColor))
+    }
+
+    /// What the map did on its own while the Mac was quiet: lavender connections, and a web lookup when its owner was away.
+    @ViewBuilder private var awayLine: some View {
+        let drawn = layout.edges.filter { $0.meta["origin"] == CanvasIdle.origin && $0.state == "curator" }.count
+        let looked = layout.nodes.filter { $0.snapshot.metadata?.researchInsight != nil }.count
+        if drawn > 0 || looked > 0 {
+            let when = notebookId.flatMap { Agents.canvasIdle.reports[$0] }.map { ", last at " + $0.when.formatted(date: .omitted, time: .shortened) } ?? ""
+            Text("While you were away\(when): \(drawn) connection\(drawn == 1 ? "" : "s") drawn" + (looked > 0 ? ", \(looked) question\(looked == 1 ? "" : "s") looked up on the web (rose lines)" : "") + ".")
+                .font(.caption).foregroundStyle(.secondary)
+        } else {
+            Text("Left alone for ten minutes, the map draws the connections it is sure of (lavender); away for half an hour with a network, it looks one gap up on the web (rose). Offline it only connects.")
+                .font(.caption2).foregroundStyle(.tertiary)
+        }
     }
 
     /// Every card, newest first, with what it holds; click one to fly there.
@@ -882,6 +904,7 @@ struct CanvasPane: View {
             Text(n.snapshot.payload.replacingOccurrences(of: "**", with: "")).font(.callout).textSelection(.enabled).lineLimit(14)
         }
         if let gap = n.snapshot.metadata?.gap { Label(gap, systemImage: "questionmark.circle").font(.caption).foregroundStyle(.orange) }
+        researchLine(n)
         if let intent = n.intent, !intent.isEmpty { Label(intent, systemImage: "sparkle").font(.caption).foregroundStyle(.secondary) }
         connections(n)
         HStack {
@@ -898,6 +921,14 @@ struct CanvasPane: View {
                 if let s = layout.recall[n.id] { Text("next \(s.nextDue.formatted(date: .abbreviated, time: .omitted))").font(.caption2).foregroundStyle(.tertiary) }
             }
             .controlSize(.mini)
+        }
+    }
+
+    /// What the away-time pass found on the web about this question, with where it came from.
+    @ViewBuilder private func researchLine(_ n: CanvasNode) -> some View {
+        if let found = n.snapshot.metadata?.researchInsight, !found.isEmpty {
+            Label(found, systemImage: "lightbulb").font(.caption).foregroundStyle(Color(canvasHex: "#f43f5e"))
+            if let u = n.snapshot.metadata?.researchUrl, let url = URL(string: u) { Link("Read where it came from", destination: url).font(.caption) }
         }
     }
 
@@ -1202,6 +1233,10 @@ struct QuestionWindow: View {
                 Text(node.title).font(.title3.weight(.semibold))
                 if let s = node.snapshot.metadata?.sources, s > 0 { Text("\(s) source\(s == 1 ? "" : "s") read").font(.caption).foregroundStyle(.secondary) }
                 if let gap = node.snapshot.metadata?.gap { Label(gap, systemImage: "questionmark.circle").font(.caption).foregroundStyle(.orange) }
+                if let found = node.snapshot.metadata?.researchInsight, !found.isEmpty {
+                    Label(found, systemImage: "lightbulb").font(.caption).foregroundStyle(Color(canvasHex: "#f43f5e"))
+                    if let u = node.snapshot.metadata?.researchUrl, let url = URL(string: u) { Link("Read where it came from", destination: url).font(.caption) }
+                }
                 MarkdownText(text: node.snapshot.payload).textSelection(.enabled)
                 if let t = node.snapshot.metadata?.topics, !t.isEmpty { FlowChips(words: t) }
                 Button("Ask again on the map") { onAsk(node.title) }.controlSize(.small)
