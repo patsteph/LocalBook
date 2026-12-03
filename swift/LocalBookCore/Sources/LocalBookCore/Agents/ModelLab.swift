@@ -319,6 +319,20 @@ public enum ModelLab {
         return "unknown family"
     }
 
+    /// The maker alone ("Google") and where it is based, from the family line; "unknown" stays unknown.
+    public static func maker(of id: String) -> (name: String, country: String) {
+        let f = family(of: id)
+        guard let open = f.firstIndex(of: "("), let close = f.lastIndex(of: ")"), open < close else { return ("unknown maker", "") }
+        let name = String(f[f.index(after: open)..<close])
+        let countries: [String: String] = [
+            "Google": "US", "Alibaba": "China", "Meta": "US", "Microsoft": "US", "Mistral AI": "France", "Allen AI": "US", "Hugging Face": "US",
+            "DeepSeek": "China", "Zhipu": "China", "IBM": "US", "OpenAI": "US", "NVIDIA": "US", "TII": "UAE", "Shanghai AI Lab": "China",
+            "01.AI": "China", "Cohere": "Canada", "LG": "South Korea", "Tencent": "China", "Moonshot": "China", "OpenBMB": "China",
+            "Swiss AI": "Switzerland", "Liquid AI": "US", "OpenLLM France": "France",
+        ]
+        return (name, countries[name] ?? "")
+    }
+
     // MARK: comparing two runs
 
     public struct Delta: Codable, Sendable, Hashable, Identifiable {

@@ -52,7 +52,7 @@ final class LLMStudioModel {
     func search() async {
         searching = true; searchProblem = nil
         defer { searching = false }
-        do { found = try await AnswerModels.search(query) } catch { searchProblem = error.localizedDescription; found = [] }
+        do { found = try await AnswerModels.search(query) } catch { searchProblem = AnswerModels.friendly(error); found = [] }
         await checkFound()
     }
 
@@ -74,7 +74,7 @@ final class LLMStudioModel {
         downloads[id] = 0; downloadProblem = nil
         do {
             try await AnswerModels.download(id) { fraction in Task { @MainActor [weak self] in self?.downloads[id] = fraction } }
-        } catch { downloadProblem = "\(AnswerModels.shortName(id)): \(error.localizedDescription)" }
+        } catch { downloadProblem = "\(AnswerModels.shortName(id)): \(AnswerModels.friendly(error))" }
         downloads[id] = nil
         reload()
     }
@@ -106,6 +106,7 @@ struct LLMStudioView: View {
     @AppStorage("developerTools") private var developerTools = false
     @State private var lab = ModelLabModel()
     @State private var browseRole = "answer"
+    @State private var fitsOnly = false
     @AppStorage(AppModel.imageModelKey) private var imageModel = AppModel.imageModelChoice
 
     private var library: LibraryModel { model.library }
@@ -223,77 +224,133 @@ struct LLMStudioView: View {
         }
     }
 
+    /// Browse as the old app had it: a shelf of cards, each saying at a glance what the model is, who made it and where,
+    /// how big it is and whether it fits this Mac, which jobs it can take, with one button. The picks come first and are
+    /// there with no network; a search adds more from Hugging Face, already filtered to what this build can load.
     private var browseAnswers: some View {
-        Form {
-            Section {
-                HStack {
-                    TextField("Search Hugging Face for MLX models", text: Bindable(studio).query)
+        ScrollView {
+            VStack(alignment: .leading, spacing: 14) {
+                HStack(spacing: 10) {
+                    TextField("Search Hugging Face for more", text: Bindable(studio).query)
                         .textFieldStyle(.roundedBorder)
                         .onSubmit { Task { await studio.search() } }
+                        .frame(maxWidth: 320)
                     Button("Search") { Task { await studio.search() } }.disabled(studio.searching)
+                    if studio.searching { ProgressView().controlSize(.small) }
+                    Spacer()
+                    Toggle("Only what fits this Mac", isOn: $fitsOnly).toggleStyle(.checkbox)
                 }
-                Text("Empty search: the trending MLX models. Sizes are the weights alone; “fits” allows for the context and the search model. Only models this build can load are listed; the rest are checked and left out.")
+                if let p = studio.searchProblem { Label(p, systemImage: "wifi.slash").font(.callout).foregroundStyle(.orange) }
+                if let p = studio.downloadProblem { Label(p, systemImage: "exclamationmark.triangle").font(.callout).foregroundStyle(.orange) }
+                Text("Picks").font(.headline)
+                cardGrid(pickCards)
+                if !moreCards.isEmpty || studio.checking > 0 || studio.hidden > 0 {
+                    HStack {
+                        Text("More from Hugging Face").font(.headline)
+                        if studio.checking > 0 { ProgressView().controlSize(.small); Text("checking \(studio.checking) more…").font(.caption).foregroundStyle(.secondary) }
+                    }
+                    if !moreCards.isEmpty { cardGrid(moreCards) }
+                    if studio.hidden > 0 {
+                        Text("\(studio.hidden) of the \(studio.found.count) found cannot run in this build and are not shown.").font(.caption).foregroundStyle(.secondary)
+                    }
+                }
+                Text("Sizes are the weights alone; “fits” allows for the context and the search model. Only models this build can load are offered.")
                     .font(.footnote).foregroundStyle(.secondary)
-                if let p = studio.searchProblem { Text(p).font(.footnote).foregroundStyle(.orange) }
-                if let p = studio.downloadProblem { Text(p).font(.footnote).foregroundStyle(.orange) }
             }
-            Section {
-                if studio.searching { HStack { ProgressView().controlSize(.small); Text("Looking…").foregroundStyle(.secondary) } }
-                if studio.found.isEmpty, !studio.searching { Text("Nothing found yet.").foregroundStyle(.secondary) }
-                if studio.found.isEmpty == false, runnable.isEmpty, !studio.searching, studio.checking == 0 { Text("None of the models found can run in this build.").foregroundStyle(.secondary) }
-                ForEach(runnable) { f in foundRow(f) }
-            } header: { Text("Models that run here") } footer: {
-                if studio.checking > 0 {
-                    Label("Checking \(studio.checking) more…", systemImage: "hourglass")
-                } else if studio.hidden > 0 {
-                    Text("\(studio.hidden) of the \(studio.found.count) models found cannot run in this build (another architecture, or no MLX weights) and are not shown.")
+            .padding(20)
+        }
+        .task { if studio.found.isEmpty, studio.searchProblem == nil { await studio.search() } }
+    }
+
+    /// One card's worth of facts, whether it came from the picks or from a search.
+    private struct BrowseCard: Identifiable {
+        let id: String
+        let name: String
+        let about: String
+        let bytes: Int64?
+        let roles: [String]
+        let gated: Bool
+        let downloads: Int?
+    }
+
+    private var pickCards: [BrowseCard] {
+        AnswerModels.picks.map { BrowseCard(id: $0.id, name: $0.name, about: $0.about, bytes: $0.bytes, roles: $0.roles, gated: false, downloads: nil) }
+            .filter { !fitsOnly || fits($0.bytes) != .tooBig }
+    }
+
+    private var moreCards: [BrowseCard] {
+        runnable.filter { f in !AnswerModels.picks.contains { $0.id == f.id } }
+            .map { f in
+                let c = studio.compat[f.id]
+                return BrowseCard(id: f.id, name: AnswerModels.shortName(f.id), about: c.map { "Loads as \($0.modelType)." } ?? "", bytes: f.bytes,
+                                  roles: ["answer"], gated: f.gated, downloads: f.downloads)
+            }
+            .filter { !fitsOnly || fits($0.bytes) != .tooBig }
+    }
+
+    private func fits(_ bytes: Int64?) -> AnswerModels.Fit? { bytes.map { AnswerModels.fit(bytes: $0, budget: studio.budget) } }
+
+    private func cardGrid(_ cards: [BrowseCard]) -> some View {
+        LazyVGrid(columns: [GridItem(.adaptive(minimum: 280), spacing: 12)], alignment: .leading, spacing: 12) {
+            ForEach(cards) { card in modelCard(card) }
+        }
+    }
+
+    private func modelCard(_ c: BrowseCard) -> some View {
+        let have = studio.downloaded.contains { $0.id == c.id }
+        let chosen = c.id == studio.chosenId
+        let maker = ModelLab.maker(of: c.id)
+        let fit = fits(c.bytes)
+        return VStack(alignment: .leading, spacing: 6) {
+            HStack(alignment: .firstTextBaseline) {
+                Text(c.name).font(.headline).lineLimit(1)
+                Spacer()
+                if let fit { fitBadge(fit) }
+            }
+            Text("\(maker.name)\(maker.country.isEmpty ? "" : " · \(maker.country)")").font(.caption).foregroundStyle(.secondary)
+            if !c.about.isEmpty { Text(c.about).font(.callout).foregroundStyle(.secondary).lineLimit(3).fixedSize(horizontal: false, vertical: true) }
+            HStack(spacing: 6) {
+                ForEach(c.roles, id: \.self) { r in roleChip(r) }
+                Spacer()
+                if let b = c.bytes { Text(bytes(b)).font(.caption).monospacedDigit().foregroundStyle(.secondary) }
+                if let d = c.downloads { Label(d.formatted(.number.notation(.compactName)), systemImage: "arrow.down.circle").font(.caption).foregroundStyle(.secondary) }
+            }
+            HStack {
+                Spacer()
+                if chosen {
+                    Label("Answering", systemImage: "checkmark.circle.fill").foregroundStyle(.green).font(.callout)
+                } else if have {
+                    Button("Use") { Task { await studio.choose(c.id, library: library) } }
+                } else if let p = studio.downloads[c.id] {
+                    ProgressView(value: p).frame(width: 120)
+                } else if c.gated {
+                    Text("needs a Hugging Face licence").font(.caption).foregroundStyle(.orange)
+                } else {
+                    Button("Download") { Task { await studio.download(c.id) } }.disabled(fit == .tooBig)
                 }
             }
         }
-        .formStyle(.grouped)
-        .task { if studio.found.isEmpty { await studio.search() } }
+        .padding(12)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(RoundedRectangle(cornerRadius: 10).fill(Color(nsColor: .controlBackgroundColor)))
+        .overlay(RoundedRectangle(cornerRadius: 10).stroke(chosen ? Color.accentColor.opacity(0.6) : Color.secondary.opacity(0.15)))
+    }
+
+    private func fitBadge(_ fit: AnswerModels.Fit) -> some View {
+        Text(fitLabel(fit))
+            .font(.caption2).padding(.horizontal, 6).padding(.vertical, 2)
+            .background(Capsule().fill((fit == .tooBig ? Color.red : fit == .tight ? Color.orange : Color.green).opacity(0.15)))
+            .foregroundStyle(fit == .tooBig ? Color.red : fit == .tight ? Color.orange : Color.green)
+    }
+
+    private func roleChip(_ role: String) -> some View {
+        Text(role == "vision" ? "Sees pictures" : role == "fast" ? "Quick jobs" : "Answers")
+            .font(.caption2).padding(.horizontal, 6).padding(.vertical, 2)
+            .background(Capsule().fill(Color.secondary.opacity(0.12)))
     }
 
     /// Only models this build can load are listed (Patrick, 2026-12-03); the rest are counted, not shown.
     private var runnable: [AnswerModels.Found] { studio.found.filter { studio.compat[$0.id]?.runs == true } }
-
-    private func foundRow(_ f: AnswerModels.Found) -> some View {
-        let have = studio.downloaded.contains { $0.id == f.id }
-        let fit = f.bytes.map { AnswerModels.fit(bytes: $0, budget: studio.budget) }
-        return HStack(alignment: .center) {
-            VStack(alignment: .leading, spacing: 2) {
-                Text(AnswerModels.shortName(f.id)).font(.body)
-                HStack(spacing: 6) {
-                    Text(f.author)
-                    Text("·"); Label(f.downloads.formatted(.number.notation(.compactName)), systemImage: "arrow.down.circle")
-                    Text("·"); Label(f.likes.formatted(.number.notation(.compactName)), systemImage: "heart")
-                    if let b = f.bytes { Text("·"); Text(bytes(b)) }
-                    if let fit { Text("·"); Text(fitLabel(fit)).foregroundStyle(fit == .tooBig ? .red : fit == .tight ? .orange : .green) }
-                    if f.gated { Text("·"); Text("needs a Hugging Face licence").foregroundStyle(.orange) }
-                }
-                .font(.caption).foregroundStyle(.secondary).labelStyle(.titleAndIcon)
-                compatLine(f)
-            }
-            Spacer()
-            if have {
-                Label("Downloaded", systemImage: "checkmark.circle").foregroundStyle(.green).font(.callout)
-            } else if let p = studio.downloads[f.id] {
-                ProgressView(value: p).frame(width: 90)
-            } else {
-                Button("Download") { Task { await studio.download(f.id) } }.disabled(f.gated || studio.compat[f.id]?.runs != true)
-            }
-        }
-    }
-
-    /// Family and maker for every model, and the architecture this build loads it as.
-    private func compatLine(_ f: AnswerModels.Found) -> some View {
-        HStack(spacing: 6) {
-            Text(ModelLab.family(of: f.id))
-            Text("·")
-            if let c = studio.compat[f.id] { Label(c.line, systemImage: "checkmark.circle").foregroundStyle(Color.green) }
-        }
-        .font(.caption).foregroundStyle(.secondary).labelStyle(.titleAndIcon)
-    }
 
     // MARK: Evaluator
 

@@ -151,6 +151,38 @@ public enum AnswerModels {
         return total
     }
 
+    // MARK: the picks
+
+    /// A short, curated shelf of answer models known to run in this build, so Browse has something to show with no
+    /// search and no network: what each is for, its weights' size, and which jobs it can take. Sizes are the 4-bit
+    /// weights, rounded; "fits" is judged against this Mac like any other model. The chosen default comes first.
+    public struct Pick: Identifiable, Sendable, Hashable {
+        public let id: String
+        public let name: String
+        public let about: String
+        public let bytes: Int64
+        /// "answer", "vision", "fast"
+        public let roles: [String]
+    }
+
+    public static let picks: [Pick] = [
+        Pick(id: defaultId, name: "Gemma 4 E4B", about: "The default. Answers, Studio, agents, and it can look at pictures. The model every part of the app is tuned for.", bytes: 4_800_000_000, roles: ["answer", "vision"]),
+        Pick(id: "mlx-community/gemma-4-e2b-it-4bit", name: "Gemma 4 E2B", about: "Gemma 4's small sibling: quicker and lighter, for a Mac with less memory.", bytes: 2_900_000_000, roles: ["answer", "vision"]),
+        Pick(id: "mlx-community/Phi-4-mini-instruct-4bit", name: "Phi-4 mini", about: "The old app's fast model: short jobs, quick answers, a second opinion from another family.", bytes: 2_100_000_000, roles: ["answer", "fast"]),
+        Pick(id: "mlx-community/Llama-3.2-3B-Instruct-4bit", name: "Llama 3.2 3B", about: "A small, well-known all-rounder for quick answers.", bytes: 1_900_000_000, roles: ["answer", "fast"]),
+        Pick(id: "mlx-community/SmolLM3-3B-4bit", name: "SmolLM3 3B", about: "A compact model that follows instructions well and runs anywhere.", bytes: 1_800_000_000, roles: ["answer", "fast"]),
+        Pick(id: "mlx-community/Mistral-7B-Instruct-v0.3-4bit", name: "Mistral 7B", about: "A stronger writer for a Mac with room; slower than the Gemmas.", bytes: 4_100_000_000, roles: ["answer"]),
+    ]
+
+    /// What to tell a person when Hugging Face cannot be reached, instead of the client's error code.
+    public static func friendly(_ error: Error) -> String {
+        let text = error.localizedDescription
+        if error is URLError || text.contains("HTTPClientError") || text.contains("network") || text.contains("offline") || text.contains("Internet") {
+            return "Hugging Face can't be reached. Check the connection and try again; the picks are always here."
+        }
+        return text
+    }
+
     // MARK: will it run here?
 
     /// Whether a Hugging Face model can run in this app, decided before a byte of weights is fetched: its architecture
