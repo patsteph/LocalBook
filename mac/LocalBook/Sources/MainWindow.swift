@@ -9,6 +9,8 @@ import UniformTypeIdentifiers
 struct MainWindow: View {
     @Environment(AppModel.self) private var model
     @State private var columns = NavigationSplitViewVisibility.all
+    /// The toolbar's quick note: the note sheet from anywhere, with a notebook picker in its corner.
+    @State private var quickNote = false
 
     var body: some View {
         @Bindable var model = model
@@ -49,13 +51,15 @@ struct MainWindow: View {
         .navigationSubtitle(model.readiness)
         .toolbar {
             ToolbarItemGroup(placement: .primaryAction) {
-                if model.currentNotebookId != nil {
+                if !model.library.notebooks.isEmpty {
+                    // A quick note, not Sources: sources are a pill in the strip once a conversation starts, and the
+                    // first screen has its own quiet Sources link (Patrick, 2026-12-03).
                     Button {
-                        model.show(model.view == .sources ? .ask : .sources)
+                        quickNote = true
                     } label: {
-                        Label("Sources", systemImage: "doc.text.magnifyingglass")
+                        Label("New Note", systemImage: "square.and.pencil")
                     }
-                    .help(Shortcuts.showSources.help("The notebook's sources"))
+                    .help(Shortcuts.newNote.help("A new note, in any notebook"))
                 }
                 if model.paired {
                     Button {
@@ -79,6 +83,9 @@ struct MainWindow: View {
             }
         }
         .modifier(EditPromptsHost())
+        .sheet(isPresented: $quickNote) {
+            if let id = model.currentNotebookId ?? model.library.notebooks.first?.id { NoteEditor(notebookId: id).environment(model) }
+        }
         .sheet(isPresented: $model.showPairing) { PairingSheet(model: model) }
         .sheet(isPresented: $model.showImport) { ImportSheet() }
         .sheet(isPresented: $model.showFindSources) { FindSourcesSheet() }

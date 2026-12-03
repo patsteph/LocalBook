@@ -4,7 +4,7 @@ About 12 minutes in the Swift Mac app. **Before:** `git pull origin dev && git l
 
 ## A. First screen (2 minutes)
 
-1. New notebook "Fresh" (⌘N). Select it. **Expect:** no strip along the top; the notebook's name large in the middle, one box under it, three chips to try, a quiet "Sources" link. Nothing else.
+1. New notebook "Fresh" (⌘N). Select it. **Expect:** no strip along the top; the notebook's name large in the middle, one box under it, three chips to try, a quiet "Sources" link. No blue Show Sources link, no Sources button in the toolbar (top right is New Note, then Sync). Nothing else.
 2. Click Sources. **Expect:** the strip appears (seven pills: Ask, Sources, Studio, Notes, Insights, Canvas, Constellation; no More) and the Sources pane shows. Drop two files from `testdata/phase3/` on the notebook. Click Ask. **Expect:** back to the one box (still no strip, nothing asked yet).
 3. Type a question, Return. **Expect:** the layout changes to the conversation with the composer at the bottom and the strip above; the answer streams. Switch to another notebook and back. **Expect:** Fresh keeps the conversation layout.
    **Send back:** anything that flickers or any control showing on the first screen besides the box, the chips and Sources.
@@ -28,3 +28,7 @@ About 12 minutes in the Swift Mac app. **Before:** `git pull origin dev && git l
 11. Settings › Library › Studio visuals. **Expect:** no Picture quality picker; the image model picker and the critic toggle remain. Maintenance: no "rewrite summaries" toggle.
 12. Collector › the notebook's settings › How it decides. **Expect:** Approval and Collect only, one line of explanation; no steppers, no slider.
    **Send back:** anything you miss from the removed controls.
+
+## E. Quick note (1 minute, added 2026-12-03)
+
+13. Top right: **New Note** (next to Sync). Click it. **Expect:** the note sheet, with a notebook menu at the top right of the sheet showing the selected notebook. Pick another notebook, type a line, Save. **Expect:** the note lands in the notebook you picked (check its Notes view). ⇧⌘N still opens a note in the selected notebook's Notes view as before.

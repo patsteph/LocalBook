@@ -49,7 +49,7 @@ What you read or make in a notebook is a **view** of it, chosen from a strip of 
 
 ## Toolbar
 
-Left to right: sidebar toggle (system), notebook picker (when the sidebar is hidden), **Sync** with inline progress, **Add Sources** (menu: Files, Web page, Folder, Paste), **Studio** (menu of the five kinds), **Record**, search, inspector toggle. Customisable the system way.
+Left to right: sidebar toggle (system), **New Note** (the note sheet from anywhere, with a notebook picker in its corner), **Sync** with inline progress (or Pair with a Mac), inspector toggle. Sources is not a toolbar button: it is a pill in the strip once a conversation starts, and the first screen of a notebook has its own quiet Sources link (one home per choice, 2026-12-03). Customisable the system way.
 
 ## Menu bar map
 

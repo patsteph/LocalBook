@@ -644,7 +644,6 @@ struct NotebookSummaryLine: View {
                 Text("\(sourceCount.map { "\($0) source\($0 == 1 ? "" : "s") · " } ?? "")\(notebook.chunks.formatted()) passages")
                     .font(.footnote).foregroundStyle(.secondary)
             }
-            Button("Show Sources") { model.selection = .sources }.font(.footnote).buttonStyle(.link)
         }
         .task(id: notebook.id) { sourceCount = await model.library.sources(in: notebook.id).count }
         .onReceive(NotificationCenter.default.publisher(for: .librarySynced)) { _ in

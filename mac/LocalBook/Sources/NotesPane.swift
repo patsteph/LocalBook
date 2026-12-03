@@ -177,6 +177,8 @@ extension NSImage {
 /// The text is Markdown, styled in place by `NoteTextView` (what the old app's BlockNote editor saved for search), with
 /// a formatting bar and the usual shortcuts; what is saved is exactly what was typed.
 struct NoteEditor: View {
+    /// The notebook the note starts in; a new note can be moved to another with the picker at the top right (the
+    /// toolbar's New Note is a quick note from anywhere, Patrick, 2026-12-03).
     let notebookId: String
     var startDictating = false
     var startText = ""
@@ -196,16 +198,27 @@ struct NoteEditor: View {
     @State private var pickMedia = false
     @State private var pickPicture = false
     @State private var error: String?
+    @State private var chosenNotebook = ""
 
     private var library: LibraryModel { model.library }
-    private var notebookTitle: String { library.notebooks.first { $0.id == notebookId }?.title ?? "Notebook" }
+    /// Where the note is saved: the picker's choice for a new note, the note's own notebook when editing.
+    private var savingTo: String { editing?.notebookId ?? (chosenNotebook.isEmpty ? notebookId : chosenNotebook) }
+    private var notebookTitle: String { library.notebooks.first { $0.id == savingTo }?.title ?? "Notebook" }
     private var words: Int { MarkdownEdit.wordCount(text) }
 
     var body: some View {
         VStack(spacing: 0) {
-            TextField("Title (optional)", text: $title)
-                .textFieldStyle(.plain).font(.title2.weight(.semibold))
-                .padding(.horizontal, 20).padding(.top, 16).padding(.bottom, 10)
+            HStack(alignment: .firstTextBaseline, spacing: 12) {
+                TextField("Title (optional)", text: $title)
+                    .textFieldStyle(.plain).font(.title2.weight(.semibold))
+                if editing == nil {
+                    Picker("Notebook", selection: $chosenNotebook) {
+                        ForEach(library.notebooks) { nb in Text(nb.title).tag(nb.id) }
+                    }
+                    .labelsHidden().fixedSize().help("The notebook this note is saved in")
+                }
+            }
+            .padding(.horizontal, 20).padding(.top, 16).padding(.bottom, 10)
             formatBar
             Divider()
             NoteTextView(text: $text, bridge: bridge, placeholder: "Write, dictate, or add a picture or a recording…")
@@ -253,6 +266,7 @@ struct NoteEditor: View {
             }
         }
         .task {
+            chosenNotebook = notebookId
             if let editing { title = editing.title; text = editing.text } else { text = startText }
             if startDictating { dictation.toggle { spoken in text = spoken } }
         }
@@ -340,7 +354,7 @@ struct NoteEditor: View {
         dictation.stop(); saving = true; defer { saving = false }
         do {
             let kind = editing?.kind ?? (fromPhoto ? "image" : "note")
-            try await library.saveNoteEdit(notebook: notebookId, title: title, text: text, kind: kind,
+            try await library.saveNoteEdit(notebook: savingTo, title: title, text: text, kind: kind,
                                            photo: photo.map { ($0.image, $0.jpeg) }, replacing: editing?.id)
             NotificationCenter.default.post(name: .librarySynced, object: nil)
             dismiss()
