@@ -43,9 +43,13 @@ else is taken as passed.
 
 ## 4. Canvas and Constellation at the old depth (10 minutes)
 
-8. Harbor Lights › **Canvas** pill (⌥⌘5) › **Build the map** (or **Refresh · n new**). **Pass:** cards arrive folded with kind icons and
-   counts; double-click opens one; **Cards › Expand all**. Chips carry a coloured kind label and "i/n"; older chips are fainter;
-   made-from lines are aqua with arrows.
+8. Harbor Lights › **Canvas** pill (⌥⌘5). With no questions asked yet it says **No journey yet** and explains that each answer in Ask
+   lands here as it finishes; if it does, go to Ask, ask two questions about the sources, come back: **Refresh · 2 new** (or
+   **Build the map**). On AI Research (moved from the old app) with no journey: the Build menu (▾) › **Bring the journey from the LocalBook
+   you had…** reads the old database (no old app needed; a folder picker if the entitlement did not take): "Brought n questions" and the
+   map builds from them. **Build the map** (or **Refresh · n new**). **Pass:** cards arrive folded with kind icons and counts; double-click
+   opens one; **Cards › Expand all**. Chips carry a coloured kind label and "i/n"; older chips are fainter; made-from lines are aqua
+   with arrows. ▾ › **Rebuild from scratch…** › Rebuild: the map is made again from the same journey, your arrangement gone.
 9. Drag a chip, then drag a card (its chips come along). **Pass:** the chip stays under the pointer the whole way, nothing else on the
    map shifts, no jump at the edge of the map. **Build the map** again: both stay put. **Tidy up** re-arranges. Drag a chip's violet
    right-edge handle onto another chip: a thick violet line. Amber dots are suggestions; click one: joined.
@@ -54,8 +58,9 @@ else is taken as passed.
     Contradictions insight exists, so a **red line** joins 01 and 02; click it: both claims in the inspector.
 11. Time lens **7d** hides older threads and shows "−n"; **All** brings them back. Double-click a chip: a floating window with the real
     thing (a question shows its answer; a source reads); open four, a fifth closes the oldest; drag the title bar; **Esc** closes the
-    top one. Select a chip, **Delete**: gone, and Refresh does not bring it back. Quit and relaunch: the map opens where you left it.
-    **Send back:** which of 8–11 did not happen, and anything that feels heavier than the old canvas.
+    top one. Select a chip, **Delete**: gone, and Refresh does not bring it back. Ask one more question in Ask and quit the app while
+    its answer is still on screen; relaunch: the map opens where you left it and **Refresh · 1 new** adds that last question (it used
+    to be lost). **Send back:** which of 8–11 did not happen, and anything that feels heavier than the old canvas.
 12. Harbor Lights › **More › Constellation** (⌥⌘6). If empty it builds itself: a progress bar with a percent and a step beside it,
     no spinner. **Pass:** theme stars with rings of key-word stars and named things; the toolbar counts "N themes · M things · K key
     words · L links"; the sky turns slowly and follows light and dark. Click a theme: the camera flies to it, the inspector shows key

@@ -34,6 +34,7 @@ struct CanvasPane: View {
     @State private var window: CanvasPresentation.TimeWindow = CanvasPresentation.timeWindows[0]
     @State private var windows: [FloatingWindow] = []
     @State private var elicited: String?
+    @State private var confirmRebuild = false
     @State private var pending = 0
     @State private var visible = CGRect.zero
     @State private var scroll = ScrollPosition(edge: .top)
@@ -62,7 +63,10 @@ struct CanvasPane: View {
             .frame(minWidth: 560, maxWidth: .infinity, maxHeight: .infinity)
             inspector.frame(minWidth: 260, idealWidth: 300, maxWidth: 380)
         }
-        .onAppear { if notebookId == nil || notebook == nil { notebookId = library.scopeToNotebook ?? library.notebooks.first?.id } }
+        .onAppear {
+            if notebookId == nil || notebook == nil { notebookId = library.scopeToNotebook ?? library.notebooks.first?.id }
+            else if let notebookId { pending = engine.pendingCount(notebook: notebookId) }     // questions asked since the map was last here
+        }
         .onChange(of: library.scopeToNotebook) { _, id in if let id { notebookId = id } }
         .onChange(of: notebookId, initial: true) { _, id in if let id { open(notebook: id) } }
         .sheet(isPresented: $reviewing) { ReviewSheet(engine: engine) }
@@ -103,15 +107,59 @@ struct CanvasPane: View {
         }
     }
 
+    /// Forgets the map and builds it again from the journey.
+    private func rebuild() {
+        guard let notebook else { return }
+        Task {
+            await engine.rebuildFromScratch(notebook: notebook, library: library)
+            collapsed = Set(layout.topicCards.map(\.id)); selection = []; windows = []
+            pending = engine.pendingCount(notebook: notebook.id)
+        }
+    }
+
+    /// The old app kept every question in its database; this brings this notebook's over (and its map, when there is
+    /// none here), then builds. The old folder is read through the entitlement, or chosen once when that is missing.
+    private func bringOldJourney() {
+        guard let notebook else { return }
+        var folder = OldLibrary.find()?.folder
+        if folder == nil {
+            let panel = NSOpenPanel()
+            panel.canChooseDirectories = true; panel.canChooseFiles = false; panel.allowsMultipleSelection = false
+            panel.directoryURL = OldLibrary.candidateFolders.first
+            panel.prompt = "Use This Folder"
+            panel.message = "Choose the folder of the LocalBook you had (Library › Application Support › LocalBook)."
+            guard panel.runModal() == .OK, let url = panel.url else { return }
+            _ = url.startAccessingSecurityScopedResource()
+            folder = url
+        }
+        guard let folder else { return }
+        let b = engine.bringOldJourney(folder: folder, notebook: notebook.id)
+        if b.turns == 0 && b.canvases == 0 {
+            elicited = "Nothing new there for \(notebook.title): no questions this notebook does not already have."
+            return
+        }
+        elicited = "Brought \(b.turns) question\(b.turns == 1 ? "" : "s")" + (b.canvases > 0 ? " and the old map." : ".")
+        open(notebook: notebook.id)
+        populate()
+    }
+
     // MARK: toolbar
 
     private var toolbar: some View {
         HStack(spacing: 8) {
-            Button { populate() } label: {
+            Menu {
+                Button("Rebuild from scratch…") { confirmRebuild = true }.disabled(layout.nodes.isEmpty)
+                Button("Bring the journey from the LocalBook you had…") { bringOldJourney() }
+            } label: {
                 Label(layout.nodes.isEmpty ? "Build the map" : (pending > 0 ? "Refresh · \(pending) new" : "Refresh"), systemImage: "arrow.triangle.2.circlepath")
-            }
+            } primaryAction: { populate() }
             .disabled(engine.working || notebook == nil)
             .help(pending > 0 ? "\(pending) thing\(pending == 1 ? "" : "s") on the journey not yet on the map" : "Add what is new on the journey")
+            .confirmationDialog("Rebuild the map from scratch?", isPresented: $confirmRebuild) {
+                Button("Rebuild", role: .destructive) { rebuild() }
+            } message: {
+                Text("Cards, places and connections you made go. The journey stays, and the map is built from it again.")
+            }
             Button { engine.tidy() } label: { Label("Tidy up", systemImage: "rectangle.3.group") }.disabled(layout.nodes.isEmpty)
             Menu {
                 Button("Expand all") { collapsed = [] }
@@ -165,12 +213,23 @@ struct CanvasPane: View {
     }
 
     private var empty: some View {
-        VStack(spacing: 10) {
+        let journey = notebook.map { engine.journeyCount(notebook: $0.id) } ?? 0
+        let title = notebook?.title ?? "this notebook"
+        return VStack(spacing: 10) {
             Image(systemName: "map").font(.system(size: 36)).foregroundStyle(.secondary)
-            Text("No map yet").font(.title3)
-            Text("Build the map from what you have asked in \(notebook?.title ?? "this notebook"), the sources those answers used, and what Studio and Insights made. New questions join it when you refresh.")
-                .font(.callout).foregroundStyle(.secondary).multilineTextAlignment(.center).frame(maxWidth: 440)
-            Button("Build the map") { populate() }.disabled(engine.working || notebook == nil)
+            Text(journey == 0 ? "No journey yet" : "No map yet").font(.title3)
+            if journey == 0 {
+                Text("The map is \(title)'s learning journey: every question answered in Ask lands here the moment it finishes, with the sources it used, and gathers into cards with what Studio and Insights made. Ask a question to start it, or bring the questions you asked in the LocalBook you had.")
+                    .font(.callout).foregroundStyle(.secondary).multilineTextAlignment(.center).frame(maxWidth: 460)
+                Button("Bring the journey from the LocalBook you had…") { bringOldJourney() }.disabled(engine.working || notebook == nil)
+            } else {
+                Text("\(journey) question\(journey == 1 ? "" : "s") on \(title)'s journey. Build the map from them, the sources those answers used, and what Studio and Insights made. New questions join it when you refresh.")
+                    .font(.callout).foregroundStyle(.secondary).multilineTextAlignment(.center).frame(maxWidth: 440)
+                Button("Build the map") { populate() }.disabled(engine.working || notebook == nil)
+            }
+            if engine.working { ProgressView().controlSize(.small); Text(engine.status).font(.caption).foregroundStyle(.secondary) }
+            else if let e = engine.error { Text(e).font(.caption).foregroundStyle(.orange).multilineTextAlignment(.center).frame(maxWidth: 460) }
+            if let e = elicited { Text(e).font(.caption).foregroundStyle(.secondary) }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
