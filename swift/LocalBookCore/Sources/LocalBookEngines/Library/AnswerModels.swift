@@ -151,11 +151,81 @@ public enum AnswerModels {
         return total
     }
 
+    // MARK: will it run here?
+
+    /// Whether a Hugging Face model can run in this app, decided before a byte of weights is fetched: its architecture
+    /// (`model_type`) must be one the MLX loaders in this build know, and the repository must hold safetensors weights
+    /// and a tokenizer. Nothing else may be downloaded (Patrick, 2026-12-03): a model that cannot load is refused with
+    /// the reason, never offered. The family and maker are named for every model, Qwen included.
+    public struct Compatibility: Sendable, Hashable {
+        public let id: String
+        public let modelType: String
+        public let family: String
+        public let quantized: Bool
+        /// nil when the model runs here; otherwise why it does not.
+        public let problem: String?
+        public var runs: Bool { problem == nil }
+        public var line: String {
+            if let problem { return "won't run here: \(problem)" }
+            return "runs here · \(modelType)\(quantized ? "" : " · full weights, not quantized")"
+        }
+    }
+
+    private static let compatibilityLock = NSLock()
+    nonisolated(unsafe) private static var compatibilityCache: [String: Compatibility] = [:]
+
+    public static func compatibility(of id: String) async -> Compatibility {
+        compatibilityLock.lock()
+        let cached = compatibilityCache[id]
+        compatibilityLock.unlock()
+        if let cached { return cached }
+        let c = await readCompatibility(of: id)
+        compatibilityLock.lock(); compatibilityCache[id] = c; compatibilityLock.unlock()
+        return c
+    }
+
+    static func readCompatibility(of id: String) async -> Compatibility {
+        let family = ModelLab.family(of: id)
+        func no(_ why: String, type: String = "") -> Compatibility { Compatibility(id: id, modelType: type, family: family, quantized: false, problem: why) }
+        guard let url = URL(string: "https://huggingface.co/api/models/\(id)") else { return no("not a model id") }
+        var request = URLRequest(url: url, timeoutInterval: 20)
+        request.setValue("application/json", forHTTPHeaderField: "Accept")
+        guard let answer = try? await URLSession.shared.data(for: request),
+              let http = answer.1 as? HTTPURLResponse else { return no("Hugging Face could not be reached, so it cannot be checked") }
+        let data = answer.0
+        guard http.statusCode == 200 else { return no(http.statusCode == 401 || http.statusCode == 403 ? "its licence must be accepted on Hugging Face first" : "Hugging Face answered \(http.statusCode)") }
+        guard let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else { return no("its description could not be read") }
+        let siblings = (json["siblings"] as? [[String: Any]])?.compactMap { $0["rfilename"] as? String } ?? []
+        let tags = json["tags"] as? [String] ?? []
+        let config = json["config"] as? [String: Any]
+        let type = (config?["model_type"] as? String) ?? ""
+        return await judge(id: id, family: family, type: type, files: siblings, tags: tags)
+    }
+
+    /// The decision itself, given what the repository says; pure apart from the loaders' registries.
+    static func judge(id: String, family: String, type: String, files: [String], tags: [String]) async -> Compatibility {
+        func no(_ why: String) -> Compatibility { Compatibility(id: id, modelType: type, family: family, quantized: false, problem: why) }
+        guard !type.isEmpty else { return no("its configuration names no architecture") }
+        var known = await LLMModelFactory.shared.typeRegistry.contains(type)
+        #if os(macOS)
+        if !known { known = await VLMModelFactory.shared.typeRegistry.contains(type) }
+        #endif
+        guard known else { return no("the \(type) architecture is not one this build of LocalBook can load") }
+        guard files.contains(where: { $0.hasSuffix(".safetensors") }) else { return no("it has no safetensors weights (MLX needs them)") }
+        guard files.contains(where: { $0 == "tokenizer.json" || $0 == "tokenizer.model" || $0 == "tokenizer_config.json" }) else { return no("it has no tokenizer files") }
+        guard files.contains("config.json") else { return no("it has no config.json") }
+        let quantized = tags.contains { $0.hasSuffix("-bit") } || id.lowercased().contains("bit") || id.lowercased().contains("q4") || id.lowercased().contains("q8")
+        return Compatibility(id: id, modelType: type, family: family, quantized: quantized, problem: nil)
+    }
+
     // MARK: downloading
 
     /// Fetches the files the loader needs (weights, configs, chat template) into the cache. `progress` is 0…1.
+    /// Refused, with the reason, for a model that cannot run here: this is the one door every download goes through.
     public static func download(_ id: String, progress: @escaping @Sendable (Double) -> Void) async throws {
         guard let repo = Repo.ID(rawValue: id) else { throw LabError.model("'\(id)' is not a model id (owner/name)") }
+        let c = await compatibility(of: id)
+        guard c.runs else { throw LabError.model("\(shortName(id)) \(c.line)") }
         _ = try await HubClient().downloadSnapshot(of: repo, matching: ["*.safetensors", "*.json", "*.jinja", "*.txt", "*.model"]) { p in
             progress(p.fractionCompleted)
         }

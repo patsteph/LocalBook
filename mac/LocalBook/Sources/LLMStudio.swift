@@ -13,6 +13,8 @@ import SwiftUI
 final class LLMStudioModel {
     private(set) var downloaded: [AnswerModels.Downloaded] = []
     private(set) var found: [AnswerModels.Found] = []
+    /// Whether each found model can run here, checked against the loaders before Download is offered.
+    private(set) var compat: [String: AnswerModels.Compatibility] = [:]
     private(set) var searching = false
     private(set) var searchProblem: String?
     /// 0…1 per model id while it downloads.
@@ -49,6 +51,20 @@ final class LLMStudioModel {
         searching = true; searchProblem = nil
         defer { searching = false }
         do { found = try await AnswerModels.search(query) } catch { searchProblem = error.localizedDescription; found = [] }
+        await checkFound()
+    }
+
+    /// Asks Hugging Face what each found model is and the loaders whether they can run it, a few at a time.
+    private func checkFound() async {
+        let ids = found.map(\.id).filter { compat[$0] == nil }
+        await withTaskGroup(of: AnswerModels.Compatibility.self) { group in
+            var next = ids.makeIterator()
+            for _ in 0..<min(6, ids.count) { if let id = next.next() { group.addTask { await AnswerModels.compatibility(of: id) } } }
+            for await c in group {
+                compat[c.id] = c
+                if let id = next.next() { group.addTask { await AnswerModels.compatibility(of: id) } }
+            }
+        }
     }
 
     func download(_ id: String) async {
@@ -170,7 +186,7 @@ struct LLMStudioView: View {
                         .onSubmit { Task { await studio.search() } }
                     Button("Search") { Task { await studio.search() } }.disabled(studio.searching)
                 }
-                Text("Empty search: the trending MLX models. Sizes are the weights alone; “fits” allows for the context and the search model.")
+                Text("Empty search: the trending MLX models. Sizes are the weights alone; “fits” allows for the context and the search model. Every model is checked against this build's loaders before Download is offered: only models that run here can be fetched.")
                     .font(.footnote).foregroundStyle(.secondary)
                 if let p = studio.searchProblem { Text(p).font(.footnote).foregroundStyle(.orange) }
                 if let p = studio.downloadProblem { Text(p).font(.footnote).foregroundStyle(.orange) }
@@ -200,6 +216,7 @@ struct LLMStudioView: View {
                     if f.gated { Text("·"); Text("needs a Hugging Face licence").foregroundStyle(.orange) }
                 }
                 .font(.caption).foregroundStyle(.secondary).labelStyle(.titleAndIcon)
+                compatLine(f)
             }
             Spacer()
             if have {
@@ -207,9 +224,23 @@ struct LLMStudioView: View {
             } else if let p = studio.downloads[f.id] {
                 ProgressView(value: p).frame(width: 90)
             } else {
-                Button("Download") { Task { await studio.download(f.id) } }.disabled(f.gated)
+                Button("Download") { Task { await studio.download(f.id) } }.disabled(f.gated || studio.compat[f.id]?.runs != true)
             }
         }
+    }
+
+    /// Family and maker for every model, then whether this build can run it; Download waits for a yes.
+    private func compatLine(_ f: AnswerModels.Found) -> some View {
+        HStack(spacing: 6) {
+            Text(ModelLab.family(of: f.id))
+            Text("·")
+            if let c = studio.compat[f.id] {
+                Label(c.line, systemImage: c.runs ? "checkmark.circle" : "xmark.octagon").foregroundStyle(c.runs ? Color.green : Color.red)
+            } else {
+                Label("checking whether it runs here…", systemImage: "hourglass")
+            }
+        }
+        .font(.caption).foregroundStyle(.secondary).labelStyle(.titleAndIcon)
     }
 
     // MARK: Evaluator
