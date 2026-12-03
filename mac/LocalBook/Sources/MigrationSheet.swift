@@ -111,24 +111,53 @@ struct MigrationSheet: View {
     }
 
     private var done: some View {
-        VStack(spacing: 14) {
-            MigrationScene(fraction: 1, moving: false).frame(height: 150).padding(.top, 8)
-            Text("Everything is here").font(.title2.weight(.semibold))
-            if let r = migration.report {
-                Grid(alignment: .leading, horizontalSpacing: 24, verticalSpacing: 4) {
-                    GridRow { stat(r.notebooks, "notebooks"); stat(r.sources, "sources copied"); stat(r.chunks, "passages") }
-                    GridRow { stat(r.texts, "full texts"); stat(r.notes, "notes"); stat(r.studio, "Studio items") }
-                    GridRow { stat(r.agentKeys, "agent keys"); Text("\(Int(r.seconds)) s").font(.callout).foregroundStyle(.secondary).gridCellColumns(2) }
+        ScrollView {
+            VStack(spacing: 14) {
+                MigrationScene(fraction: 1, moving: false).frame(height: 120).padding(.top, 4)
+                Text("Everything is here").font(.title2.weight(.semibold))
+                if let r = migration.report {
+                    Grid(alignment: .leading, horizontalSpacing: 24, verticalSpacing: 4) {
+                        GridRow { stat(r.notebooks, "notebooks"); stat(r.sources, "sources copied"); stat(r.chunks, "passages") }
+                        GridRow { stat(r.texts, "full texts"); stat(r.notes, "notes"); stat(r.studio, "Studio items") }
+                        GridRow { stat(r.agentKeys, "agent keys"); stat(r.agents.collectors, "Collectors"); stat(r.agents.people, "People set-ups") }
+                        GridRow { stat(r.agents.routedSenders, "mail senders routed"); Text(r.agents.curator ? "Curator profile" : "Curator left as is").font(.callout).foregroundStyle(.secondary); Text("\(Int(r.seconds)) s").font(.callout).foregroundStyle(.secondary) }
+                    }
+                    if !r.problems.isEmpty {
+                        Text("\(r.problems.count) item\(r.problems.count == 1 ? "" : "s") could not be copied: \(r.problems.prefix(2).joined(separator: "; "))")
+                            .font(.footnote).foregroundStyle(.orange).lineLimit(2).frame(maxWidth: 480)
+                    }
+                    if r.agents.phones > 0 || !model.phoneHost.phones.isEmpty { phoneHandoff(r.agents.phones) }
                 }
-                if !r.problems.isEmpty {
-                    Text("\(r.problems.count) item\(r.problems.count == 1 ? "" : "s") could not be copied: \(r.problems.prefix(2).joined(separator: "; "))")
-                        .font(.footnote).foregroundStyle(.orange).lineLimit(2).frame(maxWidth: 480)
+                Text("The LocalBook you had still holds its copy. Quit it when you are done with it; both apps use the same door for agents, so only one at a time can answer them.")
+                    .font(.footnote).foregroundStyle(.secondary).multilineTextAlignment(.center).frame(maxWidth: 480)
+            }
+            .padding(24)
+            .frame(maxWidth: .infinity)
+        }
+    }
+
+    /// The iPhone's half: this Mac already knows the phone (its certificate came over), but the phone still trusts
+    /// the old Mac's key, which lives in that app's Keychain and cannot be copied. One step on the phone finishes it.
+    private func phoneHandoff(_ count: Int) -> some View {
+        VStack(spacing: 8) {
+            Label(count == 1 ? "Your iPhone needs one tap to follow" : "Your iPhones need one tap to follow", systemImage: "iphone.and.arrow.right.inward")
+                .font(.body.weight(.medium))
+            Text("On the phone: LocalBook › Settings › Mac › Pair with a Mac, choose this Mac, and compare the code below. This Mac is listening for it now" + (model.phoneHost.pairingOpen ? "." : "; press Listen if the window has closed."))
+                .font(.footnote).foregroundStyle(.secondary).multilineTextAlignment(.center).frame(maxWidth: 480)
+            if !model.phoneHost.pairingOpen {
+                Button("Listen for the phone") { Task { await model.phoneHost.openPairing() } }
+            }
+            ForEach(model.phoneHost.requests) { request in
+                HStack(spacing: 12) {
+                    Text(request.name).font(.callout)
+                    Text(request.code).font(.title3.monospacedDigit().weight(.semibold))
+                    Button("Codes match") { Task { await model.phoneHost.confirm(request) } }.buttonStyle(.borderedProminent)
+                    Button("Not mine") { Task { await model.phoneHost.reject(request) } }
                 }
             }
-            Text("The LocalBook you had still holds its copy. Quit it when you are done with it; both apps use the same door for agents, so only one at a time can answer them.")
-                .font(.footnote).foregroundStyle(.secondary).multilineTextAlignment(.center).frame(maxWidth: 480)
         }
-        .padding(24)
+        .padding(12)
+        .background(RoundedRectangle(cornerRadius: 10).fill(Color.accentColor.opacity(0.08)))
     }
 
     private func stat(_ n: Int, _ label: String) -> some View {
