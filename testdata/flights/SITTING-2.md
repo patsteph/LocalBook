@@ -193,26 +193,26 @@ Added 2026-12-03 (5281b10). This is the one-click path a real user gets: the Swi
 old app in the background, moves everything under a progress picture, then shows What's New. Your Swift app already holds a copy of the
 library, so first put it back to a first launch.
 
-33. Quit the old app. In the Swift app, Settings › **Sync** › **Remove this Mac** › **Remove and delete library** (the move brings it all
+38. Quit the old app. In the Swift app, Settings › **Sync** › **Remove this Mac** › **Remove and delete library** (the move brings it all
     back; anything made only in the Swift app since the first sitting goes with it, so export it first if you care). Quit and relaunch
     the Swift app. **Pass:** a sheet comes up by itself: "Your LocalBook library is on this Mac", the notebook and source counts, the first
     notebook names, the old version number, two buttons. If instead it says "No earlier LocalBook library found", click **Choose the
     folder…**, pick Library › Application Support › LocalBook, and **send back** that the entitlement did not take.
-34. **Not now**, quit, relaunch: no sheet. Sidebar › **Move my library here…**: the same sheet. **Migrate**. **Pass:** "Waking the LocalBook
+39. **Not now**, quit, relaunch: no sheet. Sidebar › **Move my library here…**: the same sheet. **Migrate**. **Pass:** "Waking the LocalBook
     you had"; the old app's icon appears in the Dock with no window in front; within about a minute the sheet moves to "Moving your
     library": pages drift from the left book into the right one, the bar grows, the line names each notebook and its chunks, "n of N
     notebooks here" counts up, and notebooks appear in the sidebar as they finish. The window cannot be closed while it runs.
-35. **Pass at the end:** "Everything is here" with counts for notebooks, sources, passages, texts, notes, Studio items, agent keys and
+40. **Pass at the end:** "Everything is here" with counts for notebooks, sources, passages, texts, notes, Studio items, agent keys and
     seconds; the agent-key count matches the old app's Settings › Companions › Agent keys, and Settings › **Agents** in the Swift app lists
     them. **See what's new**: three groups (new, changed, not here yet). **Done**. Help › **What's New in LocalBook** opens it again.
-36. Ask Harbor Lights a question: it answers from the moved copy. Sidebar › **Move my library here…** › **Migrate** once more: a quick pass,
+41. Ask Harbor Lights a question: it answers from the moved copy. Sidebar › **Move my library here…** › **Migrate** once more: a quick pass,
     every notebook "up to date", Done within a minute. **Send back:** how long the first move took, the counts, and whether the picture
     ever stuttered or the fans came on.
-37. Agents came over: the Done screen's row shows Collectors, People set-ups, mail senders routed and "Curator profile" matching what
+42. Agents came over: the Done screen's row shows Collectors, People set-ups, mail senders routed and "Curator profile" matching what
     the old app had; **Collector** for a notebook that had one in the old app shows its feeds and keywords; **Curator** shows the old name
     and personality; Settings › **Sync** lists your iPhone under paired devices (from the old Mac). If the old app had a preferred
     notebook, the window opened on it.
-38. The phone: the Done screen says "Your iPhone needs one tap to follow" and this Mac is listening. On the iPhone, Settings › Mac ›
+43. The phone: the Done screen says "Your iPhone needs one tap to follow" and this Mac is listening. On the iPhone, Settings › Mac ›
     **Pair with a Mac**, pick this Mac: the code appears on both screens; **Codes match** on the Done screen. **Pass:** the phone syncs
     from the Swift Mac within a minute, with the same notebooks. Quit the old app.
 
