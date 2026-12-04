@@ -23,6 +23,8 @@ public enum LibraryImport {
         public var journey = 0, canvases = 0
         /// The agents' set-ups, the pinned phones and the preferred notebook, read from the old folder.
         public var agents = OldLibrary.AgentImport()
+        /// Memory, findings, highlights, videos and the watched folders to grant again.
+        public var more = OldLibrary.MoreImport()
         public var seconds = 0.0
         public var problems: [String] = []
     }
@@ -152,6 +154,9 @@ public enum LibraryImport {
         report.agentKeys = OldLibrary.importAgentKeys(from: app.folder)
         report.agents = OldLibrary.importAgents(from: app.folder, notebooks: Set(await store.notebooks().map(\.id)))
         report.problems.append(contentsOf: report.agents.problems)
+        progress("Memory, findings and videos…")
+        report.more = await OldLibrary.importMore(from: app.folder, notebooks: Set(await store.notebooks().map(\.id)))
+        report.problems.append(contentsOf: report.more.problems)
         try await store.setMeta("imported_from", app.folder.path)
         try await store.setMeta("imported_at", ISO8601DateFormatter().string(from: Date()))
         fraction(1)

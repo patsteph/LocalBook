@@ -121,7 +121,9 @@ struct MigrationSheet: View {
                         GridRow { stat(r.texts, "full texts"); stat(r.notes, "notes"); stat(r.studio, "Studio items") }
                         GridRow { stat(r.agentKeys, "agent keys"); stat(r.agents.collectors, "Collectors"); stat(r.agents.people, "People set-ups") }
                         GridRow { stat(r.agents.routedSenders, "mail senders routed"); Text(r.agents.curator ? "Curator profile" : "Curator left as is").font(.callout).foregroundStyle(.secondary); Text("\(Int(r.seconds)) s").font(.callout).foregroundStyle(.secondary) }
+                        GridRow { stat(r.more.memories, "memories"); stat(r.more.findings + r.more.highlights, "findings and highlights"); stat(r.more.videos, "videos") }
                     }
+                    if !r.more.watchedFolders.isEmpty { watchedFolders(r.more.watchedFolders) }
                     if !r.problems.isEmpty {
                         Text("\(r.problems.count) item\(r.problems.count == 1 ? "" : "s") could not be copied: \(r.problems.prefix(2).joined(separator: "; "))")
                             .font(.footnote).foregroundStyle(.orange).lineLimit(2).frame(maxWidth: 480)
@@ -134,6 +136,19 @@ struct MigrationSheet: View {
             .padding(24)
             .frame(maxWidth: .infinity)
         }
+    }
+
+    /// Folders the old app watched: the sandbox takes a folder only from a chooser, so each is re-added once.
+    private func watchedFolders(_ paths: [String]) -> some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Label(paths.count == 1 ? "One watched folder to add again" : "\(paths.count) watched folders to add again", systemImage: "folder.badge.gearshape").font(.body.weight(.medium))
+            Text("The LocalBook you had watched these folders. This app may only read a folder you choose, so add each one once under File › Watch Folder…").font(.footnote).foregroundStyle(.secondary)
+            ForEach(paths.prefix(5), id: \.self) { Text($0).font(.caption.monospaced()).foregroundStyle(.secondary).lineLimit(1).truncationMode(.middle) }
+            if paths.count > 5 { Text("and \(paths.count - 5) more").font(.caption).foregroundStyle(.tertiary) }
+        }
+        .padding(12)
+        .frame(maxWidth: 480)
+        .background(RoundedRectangle(cornerRadius: 10).fill(Color.secondary.opacity(0.08)))
     }
 
     /// The iPhone's half: this Mac already knows the phone (its certificate came over), but the phone still trusts

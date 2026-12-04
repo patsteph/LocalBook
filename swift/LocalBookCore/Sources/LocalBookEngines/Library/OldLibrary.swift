@@ -247,14 +247,15 @@ extension OldLibrary {
     }
 
     /// `documents` rows of the old `localbook.db`, by kind then key, read-only without touching its journal.
-    static func documents(in url: URL) -> [String: [String: Data]] {
+    static func documents(in url: URL, kinds: [String] = ["collector_config", "people_config", "curator_config"]) -> [String: [String: Data]] {
         var out: [String: [String: Data]] = [:]
         var db: OpaquePointer?
         let uri = "file:\(url.path(percentEncoded: true))?mode=ro&immutable=1"
         guard sqlite3_open_v2(uri, &db, SQLITE_OPEN_READONLY | SQLITE_OPEN_URI, nil) == SQLITE_OK, let db else { return out }
         defer { sqlite3_close(db) }
         var stmt: OpaquePointer?
-        guard sqlite3_prepare_v2(db, "SELECT kind, key, body_json FROM documents WHERE kind IN ('collector_config','people_config','curator_config')", -1, &stmt, nil) == SQLITE_OK, let stmt else { return out }
+        let list = kinds.map { "'" + $0.replacingOccurrences(of: "'", with: "") + "'" }.joined(separator: ",")
+        guard sqlite3_prepare_v2(db, "SELECT kind, key, body_json FROM documents WHERE kind IN (\(list))", -1, &stmt, nil) == SQLITE_OK, let stmt else { return out }
         defer { sqlite3_finalize(stmt) }
         while sqlite3_step(stmt) == SQLITE_ROW {
             guard let k = sqlite3_column_text(stmt, 0), let key = sqlite3_column_text(stmt, 1), let body = sqlite3_column_text(stmt, 2) else { continue }
@@ -275,5 +276,145 @@ extension OldLibrary {
         sqlite3_bind_text(stmt, 1, key, -1, unsafeBitCast(-1, to: sqlite3_destructor_type.self))
         guard sqlite3_step(stmt) == SQLITE_ROW, let v = sqlite3_column_text(stmt, 0) else { return nil }
         return Data(String(cString: v).utf8)
+    }
+}
+
+// MARK: - Everything else: memory, findings, highlights, videos, watched folders
+
+extension OldLibrary {
+    /// The rest of what the old app held, so nothing is left behind on purpose (Patrick, 2026-12-04: everything from the
+    /// old app comes over by default).
+    public struct MoreImport: Sendable {
+        public var memories = 0, findings = 0, highlights = 0, videos = 0
+        /// Folders the old app watched. The sandbox cannot be handed them; the person re-adds each one once.
+        public var watchedFolders: [String] = []
+        public var problems: [String] = []
+    }
+
+    public static func importMore(from folder: URL, notebooks: Set<String>) async -> MoreImport {
+        var out = MoreImport()
+        let db = folder.appending(path: "localbook.db")
+
+        // Memory: core facts (documents of kind core_memory, or memory/core_memory.json) and archival records.
+        do {
+            let memory = try MemoryStore()
+            let have = Set(try await memory.all().map(\.text))
+            var facts: [[String: Any]] = []
+            for (_, body) in documents(in: db, kinds: ["core_memory"])["core_memory"] ?? [:] {
+                if let obj = try? JSONSerialization.jsonObject(with: body) as? [String: Any] { facts.append(obj) }
+            }
+            if facts.isEmpty, let data = try? Data(contentsOf: folder.appending(path: "memory/core_memory.json")),
+               let obj = try? JSONSerialization.jsonObject(with: data) as? [String: Any] {
+                facts = (obj["entries"] as? [[String: Any]]) ?? (obj.values.compactMap { $0 as? [String: Any] })
+            }
+            for f in facts {
+                let key = (f["key"] as? String ?? "").trimmingCharacters(in: .whitespaces)
+                let value = (f["value"] as? String ?? "").trimmingCharacters(in: .whitespaces)
+                guard !value.isEmpty else { continue }
+                let text = key.isEmpty ? value : "\(key): \(value)"
+                guard !have.contains(text) else { continue }
+                _ = try await memory.add(.core, text: text, category: f["category"] as? String ?? "", source: "old-app")
+                out.memories += 1
+            }
+            let recall = folder.appending(path: "memory", directoryHint: .isDirectory).appending(path: "recall_memory.db")
+            for r in rows(in: recall, sql: "SELECT content, topics, source_notebook_id FROM archival_records ORDER BY created_at") {
+                let text = (r["content"] as? String ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+                guard !text.isEmpty, !have.contains(text) else { continue }
+                if let nb = r["source_notebook_id"] as? String, !nb.isEmpty, !notebooks.contains(nb) { continue }
+                let topics = (r["topics"] as? String).flatMap { try? JSONSerialization.jsonObject(with: Data($0.utf8)) as? [String] } ?? []
+                _ = try await memory.add(.archival, text: text, category: topics.prefix(3).joined(separator: ", "), source: "old-app")
+                out.memories += 1
+            }
+        } catch { out.problems.append("Memory: \(error.localizedDescription)") }
+
+        // Findings and highlights become findings here.
+        let haveFindings = Set(FindingsStore.all(notebook: nil).map(\.id))
+        for r in rows(in: db, sql: "SELECT id, notebook_id, type, title, content_json, tags, starred, created_at, updated_at FROM findings") {
+            guard let id = r["id"] as? String, let nb = r["notebook_id"] as? String, notebooks.contains(nb), !haveFindings.contains(id) else { continue }
+            let content = (r["content_json"] as? String).flatMap { try? JSONSerialization.jsonObject(with: Data($0.utf8)) as? [String: Any] } ?? [:]
+            var text = ""
+            for k in ["text", "content", "answer", "summary", "body", "quote", "note"] { if let v = content[k] as? String, !v.isEmpty { text = v; break } }
+            if text.isEmpty {
+                let strings: [String] = content.values.compactMap { $0 as? String }
+                text = strings.max { $0.count < $1.count } ?? ""
+            }
+            var refs: [String] = []
+            for k in ["source_ids", "sources", "citations"] { if let list = content[k] as? [String] { refs = list; break } }
+            if refs.isEmpty, let one = content["source_id"] as? String { refs = [one] }
+            let kind = Finding.Kind(rawValue: r["type"] as? String ?? "") ?? .answer
+            let tags = (r["tags"] as? String).flatMap { try? JSONSerialization.jsonObject(with: Data($0.utf8)) as? [String] } ?? []
+            FindingsStore.save(Finding(id: id, notebookId: nb, kind: kind, title: r["title"] as? String ?? "Finding", text: text, refs: refs, tags: tags,
+                                       starred: (r["starred"] as? Int64 ?? 0) != 0,
+                                       created: isoDate(r["created_at"] as? String ?? "") ?? Date(), updated: isoDate(r["updated_at"] as? String ?? "") ?? Date()))
+            out.findings += 1
+        }
+        for r in rows(in: db, sql: "SELECT highlight_id, notebook_id, source_id, highlighted_text, annotation, created_at, updated_at FROM highlights") {
+            guard let id = r["highlight_id"] as? String, let nb = r["notebook_id"] as? String, notebooks.contains(nb), !haveFindings.contains(id) else { continue }
+            let quote = (r["highlighted_text"] as? String ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+            guard !quote.isEmpty else { continue }
+            let note = (r["annotation"] as? String ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+            FindingsStore.save(Finding(id: id, notebookId: nb, kind: .highlight, title: String(quote.prefix(80)), text: note.isEmpty ? quote : quote + "\n\n" + note,
+                                       refs: [r["source_id"] as? String ?? ""].filter { !$0.isEmpty },
+                                       created: isoDate(r["created_at"] as? String ?? "") ?? Date(), updated: isoDate(r["updated_at"] as? String ?? "") ?? Date()))
+            out.highlights += 1
+        }
+
+        // Videos: the old app's files are copied in as Studio items (the phone route never carried video).
+        let haveStudio = Set(StudioStore.all(notebook: nil).map(\.id))
+        for r in rows(in: db, sql: "SELECT video_id, notebook_id, topic, narration_script, video_file_path, duration_seconds, created_at FROM video_generations WHERE status = 'completed'") {
+            guard let id = r["video_id"] as? String, let nb = r["notebook_id"] as? String, notebooks.contains(nb), !haveStudio.contains(id),
+                  let path = r["video_file_path"] as? String, !path.isEmpty else { continue }
+            var source = URL(fileURLWithPath: path)
+            if !FileManager.default.fileExists(atPath: source.path) {
+                source = folder.appending(path: "video", directoryHint: .isDirectory).appending(path: source.lastPathComponent)
+            }
+            guard FileManager.default.fileExists(atPath: source.path) else { out.problems.append("Video \(r["topic"] as? String ?? id): file missing"); continue }
+            let file = "old-\(id).\(source.pathExtension.isEmpty ? "mp4" : source.pathExtension)"
+            let dest = StudioStore.folder.appendingPathComponent(file)
+            do {
+                if !FileManager.default.fileExists(atPath: dest.path) { try FileManager.default.copyItem(at: source, to: dest) }
+                let bytes = (try? FileManager.default.attributesOfItem(atPath: dest.path)[.size] as? Int) ?? 0
+                var item = StudioItem(id: id, notebookId: nb, kind: .video, title: r["topic"] as? String ?? "Video",
+                                      created: isoDate(r["created_at"] as? String ?? "") ?? Date(), body: r["narration_script"] as? String ?? "", origin: "old-app")
+                item.mediaFile = file; item.mediaBytes = bytes
+                StudioStore.save(item)
+                out.videos += 1
+            } catch { out.problems.append("Video \(r["topic"] as? String ?? id): \(error.localizedDescription)") }
+        }
+
+        // Watched folders: listed for the person to grant again (the sandbox takes a folder only from a chooser).
+        for r in rows(in: db, sql: "SELECT path, notebook_id, enabled FROM folder_links WHERE enabled = 1") {
+            if let nb = r["notebook_id"] as? String, !nb.isEmpty, !notebooks.contains(nb) { continue }
+            if let path = r["path"] as? String, !path.isEmpty { out.watchedFolders.append(path) }
+        }
+        return out
+    }
+
+    /// Rows of one query against an old SQLite file, read-only and without touching its journal; text, integers and
+    /// reals come back as String, Int64 and Double. An unreadable file or a missing table gives no rows.
+    static func rows(in url: URL, sql: String) -> [[String: Any]] {
+        var out: [[String: Any]] = []
+        var db: OpaquePointer?
+        let uri = "file:\(url.path(percentEncoded: true))?mode=ro&immutable=1"
+        guard sqlite3_open_v2(uri, &db, SQLITE_OPEN_READONLY | SQLITE_OPEN_URI, nil) == SQLITE_OK, let db else { return out }
+        defer { sqlite3_close(db) }
+        var stmt: OpaquePointer?
+        guard sqlite3_prepare_v2(db, sql, -1, &stmt, nil) == SQLITE_OK, let stmt else { return out }
+        defer { sqlite3_finalize(stmt) }
+        let count = sqlite3_column_count(stmt)
+        while sqlite3_step(stmt) == SQLITE_ROW {
+            var row: [String: Any] = [:]
+            for i in 0..<count {
+                let name = String(cString: sqlite3_column_name(stmt, i))
+                switch sqlite3_column_type(stmt, i) {
+                case SQLITE_INTEGER: row[name] = sqlite3_column_int64(stmt, i)
+                case SQLITE_FLOAT: row[name] = sqlite3_column_double(stmt, i)
+                case SQLITE_TEXT: if let c = sqlite3_column_text(stmt, i) { row[name] = String(cString: c) }
+                default: break
+                }
+            }
+            out.append(row)
+        }
+        return out
     }
 }

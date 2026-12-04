@@ -257,10 +257,13 @@ library, so first put it back to a first launch.
 42. Ask Harbor Lights a question: it answers from the moved copy. Sidebar › **Move my library here…** › **Migrate** once more: a quick pass,
     every notebook "up to date", Done within a minute. **Send back:** how long the first move took, the counts, and whether the picture
     ever stuttered or the fans came on.
-43. Agents came over: the Done screen's row shows Collectors, People set-ups, mail senders routed and "Curator profile" matching what
-    the old app had; **Collector** for a notebook that had one in the old app shows its feeds and keywords; **Curator** shows the old name
-    and personality; Settings › **Sync** lists your iPhone under paired devices (from the old Mac). If the old app had a preferred
-    notebook, the window opened on it.
+43. Everything else came over: the Done screen's rows show Collectors, People set-ups, mail senders routed, "Curator profile", memories,
+    findings and highlights, and videos matching what the old app had; **Collector** for a notebook that had one shows its feeds and
+    keywords; **Curator** shows the old name and personality; Insights › **Findings** lists the old findings and highlights; Studio shows
+    the old videos and plays one; the Canvas of a notebook with an old journey has its questions without any menu action (the Canvas ▾
+    menu has no "bring the journey" item any more); Settings › **Sync** lists your iPhone under paired devices. If the old app watched
+    folders, the Done screen lists them to add again under File › Watch Folder…. If the old app had a preferred notebook, the window
+    opened on it.
 44. The phone: the Done screen says "Your iPhone needs one tap to follow" and this Mac is listening. On the iPhone, Settings › Mac ›
     **Pair with a Mac**, pick this Mac: the code appears on both screens; **Codes match** on the Done screen. **Pass:** the phone syncs
     from the Swift Mac within a minute, with the same notebooks. Quit the old app.
