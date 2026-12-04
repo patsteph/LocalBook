@@ -50,9 +50,11 @@ else is taken as passed.
    map builds from them. **Build the map** (or **Refresh · n new**). **Pass:** cards arrive folded with kind icons and counts; double-click
    opens one; **Cards › Expand all**. Chips carry a coloured kind label and "i/n"; older chips are fainter; made-from lines are aqua
    curves that leave from the edge of a chip (none fan out of a folded card). On AI Research, ▾ › **Rebuild from scratch…** › Rebuild:
-   the map comes back as many small titled cards on a spiral, biggest in the middle, each holding a few questions with the sources
-   they used and what Studio made, loose chips on the rim; not one card of everything over a grid of sources. **Send back:** the
-   number of cards and whether their titles ring true. Rebuild again: the same map from the same journey, your arrangement gone.
+   the map comes back as many small titled cards close together on a spiral, biggest in the middle, loose chips on a ring around
+   them, the whole map in view with every title readable; the minimap matches what you see. Open a card: it lifts above its
+   neighbours (shadow) and the camera flies in; it holds a few questions with the sources they used and what Studio made. Not one
+   card of everything over a grid of sources, no scattered chips with long lines between them. **Send back:** the number of cards
+   and whether their titles ring true. Rebuild again: the same map from the same journey.
 8a. The map explores like the sky. **Pass:** drag the dotted floor to slide it (the floor has no edge); two-finger scroll slides;
     pinch, a mouse wheel or ⌘-scroll flies in and out around the pointer; W A S D and the arrows slide; + − 0 zoom; **F** (or the
     overview button) shows the whole map. Double-click a folded card: it opens and the camera flies into it; double-click again:
@@ -69,7 +71,8 @@ else is taken as passed.
     during the half hour: the lavender lines still come, no rose line, no error anywhere. **Send back:** whether the first lavender
     pairs are sensible.
 9. Drag a chip, then drag a card (its chips come along). **Pass:** the chip stays under the pointer the whole way, nothing else on the
-   map shifts, no jump at the edge of the map. **Build the map** again: both stay put. **Tidy up** re-arranges. Drag a chip's violet
+   map shifts, no jump at the edge of the map. **Refresh** lays the whole map out again (your drags reset, by choice: the structure
+   is always the spiral, never a row of new things under the old); **Tidy up** does the same. Drag a chip's violet
    right-edge handle onto another chip: a thick violet line. Amber dots are suggestions; click one: joined.
 10. Select the 01-company-history chip, ask "When did the Austin move happen?" in the bar at the bottom. **Pass:** the answer chip
     lands beside it, joined by a line, and used only that source. **Review**: grade one answer Good; its review badge goes. The

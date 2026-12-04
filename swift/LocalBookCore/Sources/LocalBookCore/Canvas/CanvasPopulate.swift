@@ -203,6 +203,13 @@ public enum CanvasPopulate {
     public static let cardHeader = 36.0
     /// The old spiral's step: phyllotaxis keeps neighbours about this far apart, so it must beat a big card's diagonal.
     public static let spiralSpacing = 720.0
+    /// A folded card's footprint (cards fold by default) and the spiral step that keeps folded cards close without
+    /// touching. An opened card is drawn above its neighbours and the camera flies into it, so the map is laid out
+    /// for the folded state and stays compact at any size (Patrick, 2026-12-04: "make sure the structure of the
+    /// layout is always updated, easily navigable and visually appealing").
+    public static let foldedWidth = 340.0
+    public static let foldedHeight = 72.0
+    public static let foldedSpacing = 420.0
 
     /// The `index`-th point of the golden-angle spiral (biggest card first, at the middle).
     public static func spiralPoint(index: Int, spacing: Double = spiralSpacing, offset: Double = 0.5) -> (x: Double, y: Double) {
@@ -238,14 +245,14 @@ public enum CanvasPopulate {
             let a = layout.members(of: $0.id).count, b = layout.members(of: $1.id).count
             return a != b ? a > b : ($0.createdAt ?? "") < ($1.createdAt ?? "")
         }
-        // The step grows with the biggest card so no two cards can overlap.
-        let diagonal = cards.map { cardSize(for: layout.members(of: $0.id).count) }.map { ($0.width * $0.width + $0.height * $0.height).squareRoot() }.max() ?? 0
-        let spacing = max(spiralSpacing, diagonal * 1.08)
+        // The step is the folded footprint's: no two folded cards touch; the biggest sits at the middle.
+        let spacing = foldedSpacing
         for (i, card) in cards.enumerated() {
             let members = layout.members(of: card.id).sorted { ($0.createdAt ?? "") < ($1.createdAt ?? "") }
             let size = cardSize(for: members.count)
             let p = spiralPoint(index: i, spacing: spacing)
-            let gx = (p.x - size.width / 2).rounded(), gy = (p.y - size.height / 2).rounded()
+            // The folded card is centred on its spiral point; the open card grows down and right from the same corner.
+            let gx = (p.x - foldedWidth / 2).rounded(), gy = (p.y - foldedHeight / 2).rounded()
             place(card.id, gx, gy, width: size.width, height: size.height)
             for (k, m) in members.enumerated() {
                 let c = k % size.cols, row = k / size.cols

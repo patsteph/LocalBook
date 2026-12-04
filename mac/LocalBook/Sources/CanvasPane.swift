@@ -49,7 +49,7 @@ struct CanvasPane: View {
     private var ranks: [String: (index: Int, total: Int)] { CanvasPresentation.ranks(layout) }
     private var dark: Bool { colorScheme == .dark }
     private let pad = 60.0
-    private static let foldedHeight = 72.0
+    private static let foldedHeight = CanvasPopulate.foldedHeight
     private static let minZoom = 0.15, maxZoom = 3.0
 
     var body: some View {
@@ -119,10 +119,11 @@ struct CanvasPane: View {
         Task {
             let before = Set(layout.topicCards.map(\.id))
             await engine.populate(notebook: notebook, library: library)
-            // New cards fold like the rest; cards that were open stay open.
+            // New cards fold like the rest; cards that were open stay open. The map was laid out again, so show it whole.
             for c in layout.topicCards where !before.contains(c.id) { collapsed.insert(c.id) }
             pending = engine.pendingCount(notebook: notebook.id)
-            if before.isEmpty { needsFit = true; settleView() }
+            if layout.nodes.isEmpty { return }
+            fit(animated: !before.isEmpty)
         }
     }
 
@@ -300,7 +301,7 @@ struct CanvasPane: View {
         let maxY = layout.nodes.map { $0.y + height($0) }.max() ?? 0
         return CGRect(x: (xs.min() ?? 0) - pad, y: (ys.min() ?? 0) - pad, width: maxX - (xs.min() ?? 0) + 2 * pad, height: maxY - (ys.min() ?? 0) + 2 * pad)
     }
-    private func width(_ n: CanvasNode) -> Double { n.width ?? (n.isTopic ? 720 : CanvasPopulate.chipWidth) }
+    private func width(_ n: CanvasNode) -> Double { n.isTopic && collapsed.contains(n.id) ? CanvasPopulate.foldedWidth : (n.width ?? (n.isTopic ? 720 : CanvasPopulate.chipWidth)) }
     private func height(_ n: CanvasNode) -> Double { n.isTopic && collapsed.contains(n.id) ? Self.foldedHeight : (n.height ?? (n.isTopic ? 300 : CanvasPopulate.chipHeight)) }
     private func point(_ n: CanvasNode) -> CGPoint { CGPoint(x: n.x, y: n.y) }
     private func rect(_ n: CanvasNode) -> CGRect { CGRect(origin: point(n), size: CGSize(width: width(n), height: height(n))) }
@@ -432,7 +433,8 @@ struct CanvasPane: View {
     private var content: some View {
         ZStack(alignment: .topLeading) {
             edgesLayer
-            ForEach(layout.topicCards) { card in topicCard(card).position(x: centre(card).x, y: point(card).y + height(card) / 2) }
+            // Open cards sit above their folded neighbours (the map is laid out for the folded state).
+            ForEach(layout.topicCards) { card in topicCard(card).position(x: centre(card).x, y: point(card).y + height(card) / 2).zIndex(collapsed.contains(card.id) ? 0 : 1) }
             ForEach(layout.threads) { n in
                 if !hidden.nodes.contains(n.id) { chip(n).position(x: centre(n).x, y: centre(n).y) }
             }
@@ -533,9 +535,10 @@ struct CanvasPane: View {
             HStack(spacing: 6) {
                 Button { toggleFold(card.id) } label: { Image(systemName: folded ? "chevron.right" : "chevron.down").font(.caption.weight(.semibold)).foregroundStyle(.secondary).frame(width: 16) }
                     .buttonStyle(.plain).help(folded ? "Open the card" : "Fold the card")
-                Text(card.title).font(.headline).lineLimit(1)
+                // A folded title grows as the map shrinks, so the cards still read when the whole map is in view.
+                Text(card.title).font(folded ? .system(size: max(13, min(24, 13 / zoom)), weight: .semibold) : .headline).lineLimit(folded && zoom < 0.6 ? 2 : 1)
                 Spacer()
-                HStack(spacing: 3) {
+                if !folded || zoom >= 0.5 { HStack(spacing: 3) {
                     ForEach(Array(mix.prefix(5).enumerated()), id: \.offset) { _, m in
                         let look = CanvasPresentation.look(refType: m.refType, studioKind: nil, insightKind: nil)
                         HStack(spacing: 1) {
@@ -544,20 +547,23 @@ struct CanvasPane: View {
                         }
                         .foregroundStyle(Color(canvasHex: look.hex)).help("\(look.label) · \(m.count)")
                     }
-                }
+                } }
                 Text("\(members.count)").font(.caption).foregroundStyle(.secondary)
                 if chosen {
                     Button(role: .destructive) { engine.removeNodes([card.id] + members.map(\.id)); selection.remove(card.id) } label: { Image(systemName: "trash") }
                         .buttonStyle(.borderless).controlSize(.mini).help("Remove the card and its threads")
                 }
             }
-            if let s = topic?.summary, !s.isEmpty { Text(s).font(.caption).foregroundStyle(.secondary).lineLimit(folded ? 2 : 1) }
+            if folded && zoom < 0.6 { EmptyView() }
+            else if let s = topic?.summary, !s.isEmpty { Text(s).font(.caption).foregroundStyle(.secondary).lineLimit(folded ? 2 : 1) }
             else if folded { Text(members.prefix(3).map(\.title).joined(separator: " · ")).font(.caption).foregroundStyle(.secondary).lineLimit(1) }
             Spacer(minLength: 0)
         }
         .padding(10)
         .frame(width: width(card), height: height(card), alignment: .topLeading)
-        .background(RoundedRectangle(cornerRadius: 14).fill(Color.accentColor.opacity(folded ? 0.10 : 0.06)))
+        .background(RoundedRectangle(cornerRadius: 14).fill(folded ? Color.accentColor.opacity(0.10) : Color(nsColor: .windowBackgroundColor)))
+        .background(RoundedRectangle(cornerRadius: 14).fill(Color.accentColor.opacity(folded ? 0 : 0.06)))
+        .shadow(color: .black.opacity(folded ? 0 : (dark ? 0.5 : 0.18)), radius: folded ? 0 : 18, y: folded ? 0 : 6)
         .overlay(RoundedRectangle(cornerRadius: 14).stroke(chosen ? Color.accentColor : Color.secondary.opacity(0.25), lineWidth: chosen ? 2 : 1))
         .overlay(alignment: .bottomTrailing) { if chosen && !folded { resizeGrip(card) } }
         .onTapGesture(count: 2) { if folded { collapsed.remove(card.id) } else { collapsed.insert(card.id) }; fly(to: card) }

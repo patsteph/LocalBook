@@ -158,7 +158,6 @@ public final class CanvasEngine {
         artifacts += InsightStore.all(notebook: notebook.id).map {
             CanvasPopulate.ArtifactRef(id: $0.id, kind: "insight", title: $0.title, preview: Self.preview(of: $0), created: $0.created, insightKind: $0.kind.rawValue)
         }
-        let firstTime = layout.nodes.isEmpty
         let built = CanvasPopulate.buildNodes(turns: turns, sources: sources, artifacts: artifacts)
         if built.isEmpty, layout.nodes.isEmpty {
             error = turns.isEmpty ? "Nothing on the journey yet: ask questions in Ask, or bring the journey from the LocalBook you had."
@@ -186,8 +185,9 @@ public final class CanvasEngine {
             for e in CanvasTension.edges(from: c, nodes: layout.nodes) { layout.upsert(e) }
         }
         for e in CanvasProvenance.edges(for: layout) { layout.upsert(e) }
-        if firstTime { layout = CanvasPopulate.arrange(layout) }
-        else { placeNewMembers() }
+        // The whole map is laid out again on every build (Patrick, 2026-12-04): the structure is always the spiral,
+        // never a seed row below what was there; the user's drags are the price, and Tidy up is the same thing.
+        layout = CanvasPopulate.arrange(layout)
         refreshCandidates(notebook: notebook.id)
         save()
     }

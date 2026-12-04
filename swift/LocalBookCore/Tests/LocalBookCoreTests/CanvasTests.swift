@@ -104,13 +104,17 @@ import Testing
             }
         }
         let out = CanvasPopulate.arrange(layout)
-        let rects = out.topicCards.map { CGRect(x: $0.x, y: $0.y, width: $0.width!, height: $0.height!) }
+        // Cards are laid out folded: no two folded footprints touch, and the whole map stays compact.
+        let rects = out.topicCards.map { CGRect(x: $0.x, y: $0.y, width: CanvasPopulate.foldedWidth, height: CanvasPopulate.foldedHeight) }
         for i in rects.indices { for j in rects.indices where j > i { #expect(!rects[i].intersects(rects[j])) } }
-        // The biggest card is nearest the middle (the step grows with it, so the distance is relative).
-        func distance(_ n: CanvasNode) -> Double { ((n.x + n.width! / 2) * (n.x + n.width! / 2) + (n.y + n.height! / 2) * (n.y + n.height! / 2)).squareRoot() }
+        #expect(rects.allSatisfy { abs($0.midX) < CanvasPopulate.foldedSpacing * 3 && abs($0.midY) < CanvasPopulate.foldedSpacing * 3 })
+        // The biggest card is nearest the middle, and its members sit inside its open rect.
+        func distance(_ r: CGRect) -> Double { (r.midX * r.midX + r.midY * r.midY).squareRoot() }
         let big = out.node("T0")!
-        #expect(out.topicCards.allSatisfy { distance(big) <= distance($0) })
-        #expect(distance(big) < CanvasPopulate.spiralSpacing * 2)
+        let bigFolded = CGRect(x: big.x, y: big.y, width: CanvasPopulate.foldedWidth, height: CanvasPopulate.foldedHeight)
+        #expect(rects.allSatisfy { distance(bigFolded) <= distance($0) })
+        let open = CGRect(x: big.x, y: big.y, width: big.width!, height: big.height!)
+        #expect(out.members(of: "T0").allSatisfy { open.contains(CGPoint(x: $0.x, y: $0.y)) })
         #expect(CanvasPopulate.cardSize(for: 12).cols == 4)
     }
 
