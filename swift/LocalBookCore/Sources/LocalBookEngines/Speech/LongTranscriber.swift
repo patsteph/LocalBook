@@ -29,20 +29,20 @@ public enum LongTranscriber {
     public static func transcribe(_ url: URL, total: Double, stopper: Stopper,
                            step: @escaping @Sendable (String) -> Void,
                            progress: @escaping @Sendable (Double) -> Void) async throws -> [Word] {
-        guard let locale = await SpeechTranscriber.supportedLocale(equivalentTo: Locale.current) else {
-            throw Failure(text: "Transcription isn't available in this language on \(SpeechModel.deviceName).")
+        // Apple's model when the system has it; otherwise Parakeet, the app's own model (the old app's transcriber),
+        // so a meeting never waits on a system download that may not come (seen on a macOS beta, 2026-12-04).
+        if let transcriber = await SpeechModel.transcriber(), await SpeechModel.isInstalled(for: transcriber) {
+            SoakTrace.log("transcribe: Apple's model, \(Int(total)) s")
+            return try await apple(transcriber, url, total: total, stopper: stopper, step: step, progress: progress)
         }
-        SoakTrace.log("transcribe: locale \(locale.identifier), \(Int(total)) s")
-        let transcriber = SpeechTranscriber(locale: locale, transcriptionOptions: [], reportingOptions: [], attributeOptions: [.audioTimeRange])
-        // The model should already be here (fetched after launch); if not, wait for it with real progress and a limit.
-        try await SpeechModel.ensureInstalled(for: transcriber, stopper: stopper) { state in
-            switch state {
-            case .queued: step("Waiting for the system to start the speech model download…")
-            case .downloading(let f): step("Downloading the speech model (once)… \(Int(f * 100))%")
-            case .installing: step("Installing the speech model…")
-            case .installed: step("Writing down the words…")
-            }
-        }
+        SoakTrace.log("transcribe: Apple's model not on this device; Parakeet, \(Int(total)) s")
+        return try await ParakeetTranscriber.transcribe(url, total: total, stopper: stopper, step: step, progress: progress)
+    }
+
+    private static func apple(_ transcriber: SpeechTranscriber, _ url: URL, total: Double, stopper: Stopper,
+                              step: @escaping @Sendable (String) -> Void,
+                              progress: @escaping @Sendable (Double) -> Void) async throws -> [Word] {
+        step("Writing down the words…")
 
         // Results arrive while the file is being read; collect them as they come.
         let collector = Task { () -> [Word] in
@@ -194,6 +194,69 @@ public enum SpeechModel {
     }
 }
 
+/// Parakeet TDT v3 (NVIDIA, through FluidAudio on the Neural Engine): the old app's transcriber, used whenever
+/// Apple's model isn't on this device. Its weights are the app's own download (once, beside the speaker model),
+/// so after that it works with no network and no system download. Word times come from the model's token times.
+public enum ParakeetTranscriber {
+    public static var isInstalled: Bool {
+        AsrModels.modelsExist(at: AsrModels.defaultCacheDirectory(for: .v3), version: .v3)
+    }
+
+    /// Brings the weights down once; `progress` gets 0…1 while they come.
+    public static func prepare(progress: @escaping @Sendable (Double) -> Void = { _ in }) async throws {
+        _ = try await AsrModels.download(version: .v3, progressHandler: { p in progress(p.fractionCompleted) })
+    }
+
+    public static func transcribe(_ url: URL, total: Double, stopper: LongTranscriber.Stopper,
+                                  step: @escaping @Sendable (String) -> Void,
+                                  progress: @escaping @Sendable (Double) -> Void) async throws -> [LongTranscriber.Word] {
+        let stopped = LongTranscriber.Failure(text: "Stopped. The recording is still on \(SpeechModel.deviceName).")
+        if !isInstalled {
+            step("Downloading the transcription model (once)…")
+            do {
+                try await prepare { f in step("Downloading the transcription model (once)… \(Int(f * 100))%") }
+            } catch {
+                SoakTrace.log("parakeet: download failed: \(error)")
+                throw LongTranscriber.Failure(text: "No transcription model is on \(SpeechModel.deviceName) yet, and it couldn't be "
+                    + "downloaded (\(error.localizedDescription)). The recording is safe; check the connection and press Try again.")
+            }
+            if stopper.isStopped { throw stopped }
+        }
+        step("Loading the transcription model…")
+        let models = try await AsrModels.loadFromCache(version: .v3)
+        let manager = AsrManager(config: .default)
+        try await manager.loadModels(models)
+        step("Writing down the words…")
+        let stream = await manager.transcriptionProgressStream       // emitted for audio over ~15 s
+        let ticker = Task { for try await f in stream { progress(f) } }
+        let work = Task {
+            var state = try TdtDecoderState()
+            return try await manager.transcribe(url, decoderState: &state)
+        }
+        let watcher = Task {                                          // honours Stop within a second
+            while !Task.isCancelled {
+                try? await Task.sleep(for: .seconds(1))
+                if stopper.isStopped { work.cancel(); return }
+            }
+        }
+        defer { watcher.cancel(); ticker.cancel() }
+        let result: ASRResult
+        do { result = try await work.value } catch {
+            await manager.cleanup()
+            if stopper.isStopped { throw stopped }
+            throw error
+        }
+        await manager.cleanup()
+        var words = buildWordTimings(from: result.tokenTimings ?? []).map {
+            LongTranscriber.Word(start: $0.startTime, end: $0.endTime, text: $0.word)
+        }
+        let text = result.text.trimmingCharacters(in: .whitespacesAndNewlines)
+        if words.isEmpty, !text.isEmpty { words = [LongTranscriber.Word(start: 0, end: total, text: text)] }
+        SoakTrace.log("parakeet: \(words.count) words, last at \(Int(words.last?.end ?? 0)) s, \(String(format: "%.1f", result.processingTime)) s")
+        return words
+    }
+}
+
 /// Fetches the two small models meetings need, once, quietly after the app has started, so the first meeting doesn't wait.
 /// (Apple's speech model is a system download and can't be packed into the app; the speaker model is fetched with it.)
 public enum MeetingModels {
@@ -209,17 +272,29 @@ public enum MeetingModels {
     }
 
     private static func fetch() async {
-        if let transcriber = await SpeechModel.transcriber() {
-            do {
-                if await SpeechModel.isInstalled(for: transcriber) {
-                    SoakTrace.log("startup: speech model on this device")
-                } else {
+        let transcriber = await SpeechModel.transcriber()
+        if let transcriber, await SpeechModel.isInstalled(for: transcriber) {
+            SoakTrace.log("startup: speech model on this device")
+        } else {
+            // Apple's download may never come (its status only says "to do"); the app's own transcriber comes
+            // down at the same time, so the first meeting is written up either way.
+            let parakeet = Task.detached(priority: .utility) {
+                if ParakeetTranscriber.isInstalled { SoakTrace.log("startup: Parakeet on this device"); return }
+                do {
+                    SoakTrace.log("startup: downloading Parakeet")
+                    try await ParakeetTranscriber.prepare()
+                    SoakTrace.log("startup: Parakeet ready")
+                } catch { SoakTrace.log("startup: Parakeet not fetched: \(error.localizedDescription)") }
+            }
+            if let transcriber {
+                do {
                     SoakTrace.log("startup: downloading speech model")
                     try await SpeechModel.ensureInstalled(for: transcriber, patience: .seconds(600)) { _ in }
                     SoakTrace.log("startup: speech model ready")
-                }
-            } catch { SoakTrace.log("startup: speech model not fetched: \(error.localizedDescription)") }
-        } else { SoakTrace.log("startup: speech model: language not supported") }
+                } catch { SoakTrace.log("startup: speech model not fetched: \(error.localizedDescription)") }
+            } else { SoakTrace.log("startup: speech model: language not supported") }
+            await parakeet.value
+        }
         do {
             try await OfflineDiarizerManager(config: OfflineDiarizerConfig()).prepareModels()
             SoakTrace.log("startup: speaker model ready")
