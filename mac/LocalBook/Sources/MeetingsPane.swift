@@ -173,6 +173,7 @@ final class MeetingSession {
             guard r.record() else { phase = .failed("Couldn't start recording."); return }
             recorder = r; file = url; elapsed = 0; micSilent = false; phase = .recording
             awake = KeepAwake.begin(reason: "Recording a meeting")
+            Task.detached(priority: .utility) { await MeetingModels.prepare() }   // if launch missed them, they come down during the meeting
             checkMic()
             ticker = Task { [weak self] in
                 while !Task.isCancelled {

@@ -347,6 +347,8 @@ final class AppModel {
         if paired { Task { await runSync(); await loadSections() } }
         // A library moved over from the old app answers without a pairing; the models warm for it too.
         if paired || !library.notebooks.isEmpty { await startModels() }
+        // The speech and speaker models a meeting needs come down now, quietly, never at write-up time.
+        Task.detached(priority: .utility) { await MeetingModels.prepare() }
         await offerMigrationIfNeeded()           // first launch next to the old app: one Migrate offer
     }
 
