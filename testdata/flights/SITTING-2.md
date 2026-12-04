@@ -50,11 +50,13 @@ else is taken as passed.
    map builds from them. **Build the map** (or **Refresh · n new**). **Pass:** cards arrive folded with kind icons and counts; double-click
    opens one; **Cards › Expand all**. Chips carry a coloured kind label and "i/n"; older chips are fainter; made-from lines are aqua
    curves that leave from the edge of a chip (none fan out of a folded card). On AI Research, ▾ › **Rebuild from scratch…** › Rebuild:
-   the map comes back as many small titled cards close together on a spiral, biggest in the middle, loose chips on a ring around
-   them, the whole map in view with every title readable; the minimap matches what you see. Open a card: it lifts above its
-   neighbours (shadow) and the camera flies in; it holds a few questions with the sources they used and what Studio made. Not one
-   card of everything over a grid of sources, no scattered chips with long lines between them. **Send back:** the number of cards
-   and whether their titles ring true. Rebuild again: the same map from the same journey.
+   the map comes back framed on its cards: titled blocks close together on a spiral, biggest in the middle, every title readable
+   at that zoom, loose chips as coloured blocks on a ring around them, only the sources an answer used on the map; the minimap
+   matches what you see. No beach ball at any point, with 500 things on the map: opening the Canvas, Refresh, scrolling, zooming.
+   Scroll in past 50 %: the real cards and chips appear (only what is in view is built). Double-click a block: a card opens, lifts
+   above its neighbours (shadow) and the camera flies in; it holds a few questions with the sources they used and what Studio
+   made. Not one card of everything over a grid of sources, no scattered chips with long lines between them. **Send back:** the
+   number of cards and whether their titles ring true. Rebuild again: the same map from the same journey.
 8a. The map explores like the sky. **Pass:** drag the dotted floor to slide it (the floor has no edge); two-finger scroll slides;
     pinch, a mouse wheel or ⌘-scroll flies in and out around the pointer; W A S D and the arrows slide; + − 0 zoom; **F** (or the
     overview button) shows the whole map. Double-click a folded card: it opens and the camera flies into it; double-click again:

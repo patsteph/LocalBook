@@ -39,14 +39,54 @@ struct CanvasPane: View {
     @State private var confirmRebuild = false
     @State private var pending = 0
     @State private var viewportSave: Task<Void, Never>?
+    @State private var scene = MapScene()
+
+    /// What a frame needs about the map, computed once when the map, the folds, the lens or the suggestions change,
+    /// never per chip: with 500 things on the map, per-chip lookups cost the whole map on every scroll step.
+    private struct MapScene {
+        var nodes: [String: CanvasNode] = [:]
+        var hidden: (nodes: Set<String>, edges: Set<String>) = ([], [])
+        var ranks: [String: (index: Int, total: Int)] = [:]
+        var composition: [String: [(refType: String, count: Int)]] = [:]
+        var due: Set<String> = []
+        var dots: [String: [CanvasCandidates.Candidate]] = [:]
+        var bounds: CGRect = .zero         // everything that can be seen, with a margin
+        var cluster: CGRect = .zero        // the cards: where the camera starts and what F frames first
+    }
+    private struct SceneKey: Hashable { var layout: Int; var collapsed: Set<String>; var window: TimeInterval?; var candidates: Int; var dots: Bool }
+    private var sceneKey: SceneKey { SceneKey(layout: layout.hashValue, collapsed: collapsed, window: window.seconds, candidates: engine.candidates.count, dots: showCandidates) }
+
+    private func rebuildScene() {
+        var s = MapScene()
+        s.nodes = Dictionary(layout.nodes.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
+        s.hidden = CanvasPresentation.hidden(layout, collapsed: collapsed, window: window.seconds)
+        s.ranks = CanvasPresentation.ranks(layout)
+        s.composition = CanvasPresentation.composition(layout)
+        s.due = Set(engine.due.filter { layout.recall[$0.id] != nil }.map(\.id))
+        if showCandidates {
+            for n in layout.threads where !s.hidden.nodes.contains(n.id) {
+                let d = CanvasPresentation.dots(for: n.id, candidates: engine.candidates, edges: layout.edges)
+                if !d.isEmpty { s.dots[n.id] = Array(d.prefix(3)) }
+            }
+        }
+        let seen = layout.nodes.filter { $0.isTopic || !s.hidden.nodes.contains($0.id) }.map { rect($0) }
+        s.bounds = (seen.reduce(CGRect.null) { $0.union($1) }).insetBy(dx: -pad, dy: -pad)
+        let cards = layout.topicCards.map { rect($0) }.reduce(CGRect.null) { $0.union($1) }
+        s.cluster = cards.isNull ? s.bounds : cards.insetBy(dx: -pad, dy: -pad)
+        scene = s
+    }
     @FocusState private var mapFocused: Bool
 
     private var library: LibraryModel { model.library }
     private var notebook: LibraryNotebookInfo? { library.notebooks.first { $0.id == notebookId } }
     private var layout: CanvasLayout { engine.layout }
     private var picked: CanvasNode? { selection.count == 1 ? layout.node(selection.first!) : nil }
-    private var hidden: (nodes: Set<String>, edges: Set<String>) { CanvasPresentation.hidden(layout, collapsed: collapsed, window: window.seconds) }
-    private var ranks: [String: (index: Int, total: Int)] { CanvasPresentation.ranks(layout) }
+    private var hidden: (nodes: Set<String>, edges: Set<String>) { scene.hidden }
+    private var ranks: [String: (index: Int, total: Int)] { scene.ranks }
+    /// Below this zoom the map is drawn, not built from views: a card is a titled block, a chip a coloured block,
+    /// titles at a readable size whatever the zoom. Above it the real chips and cards appear, only those in view.
+    private static let detailZoom = 0.5
+    private var detail: Bool { zoom >= Self.detailZoom }
     private var dark: Bool { colorScheme == .dark }
     private let pad = 60.0
     private static let foldedHeight = CanvasPopulate.foldedHeight
@@ -70,6 +110,7 @@ struct CanvasPane: View {
         }
         .onChange(of: library.scopeToNotebook) { _, id in if let id { notebookId = id } }
         .onChange(of: notebookId, initial: true) { _, id in if let id { open(notebook: id) } }
+        .onChange(of: sceneKey) { _, _ in rebuildScene() }
         // The away-time pass drew on this map while nobody was looking: show it, without moving the camera.
         .onReceive(NotificationCenter.default.publisher(for: .canvasEnriched)) { note in
             guard let id = note.userInfo?["notebook"] as? String, id == notebookId, !engine.working, dragging == nil, linking == nil else { return }
@@ -93,6 +134,7 @@ struct CanvasPane: View {
         engine.open(notebook: id)
         selection = []; lastAnswer = nil; elicited = nil; windows = []; linking = nil
         collapsed = Set(layout.topicCards.map(\.id))         // folded by default, as the old map was
+        rebuildScene()
         zoom = layout.viewport.zoom > 0 ? min(2.5, max(0.3, layout.viewport.zoom)) : 1
         pending = engine.pendingCount(notebook: id)
         // Where the map was left: the top-left map point that was in view, and the zoom. A map never looked at (or
@@ -105,13 +147,13 @@ struct CanvasPane: View {
         settleView()
     }
 
-    /// Once the view has a size and the map has nodes: fit the map when it was never looked at, or when the saved
-    /// view shows none of it.
+    /// Once the view has a size and the map has nodes: frame the cards when the map was never looked at, or when the
+    /// saved view shows nothing that can be seen (a chip inside a folded card does not count).
     private func settleView() {
         guard needsFit, viewSize.width > 0, !layout.nodes.isEmpty else { return }
         needsFit = false
         let seen = visibleMapRect
-        if !layout.nodes.contains(where: { rect($0).intersects(seen) }) { fit(animated: false) }
+        if !layout.nodes.contains(where: { ($0.isTopic || !scene.hidden.nodes.contains($0.id)) && rect($0).intersects(seen) }) { frameCards(animated: false) }
     }
 
     private func populate() {
@@ -123,7 +165,8 @@ struct CanvasPane: View {
             for c in layout.topicCards where !before.contains(c.id) { collapsed.insert(c.id) }
             pending = engine.pendingCount(notebook: notebook.id)
             if layout.nodes.isEmpty { return }
-            fit(animated: !before.isEmpty)
+            rebuildScene()
+            frameCards(animated: !before.isEmpty)
         }
     }
 
@@ -134,7 +177,8 @@ struct CanvasPane: View {
             await engine.rebuildFromScratch(notebook: notebook, library: library)
             collapsed = Set(layout.topicCards.map(\.id)); selection = []; windows = []
             pending = engine.pendingCount(notebook: notebook.id)
-            fit()
+            rebuildScene()
+            frameCards()
         }
     }
 
@@ -231,9 +275,15 @@ struct CanvasPane: View {
         if let t = n.topicId { collapsed.remove(t) }
         fly(to: rect(n), zoom: n.isTopic ? nil : max(zoom, 1), animated: animated)
     }
+    /// The whole map (F).
     private func fit(animated: Bool = true) {
-        guard !layout.nodes.isEmpty else { return }
-        fly(to: bounds.insetBy(dx: pad, dy: pad), animated: animated)
+        guard !layout.nodes.isEmpty, !scene.bounds.isNull else { return }
+        fly(to: scene.bounds.insetBy(dx: pad, dy: pad), animated: animated)
+    }
+    /// The cards, which is where a map is read; the loose chips on the ring around them are a zoom-out away.
+    private func frameCards(animated: Bool = true) {
+        guard !layout.nodes.isEmpty, !scene.cluster.isNull else { return }
+        fly(to: scene.cluster.insetBy(dx: pad, dy: pad), animated: animated)
     }
     private func move(dx: Double, dy: Double) { withAnimation(.easeOut(duration: 0.15)) { pan.width += dx; pan.height += dy } }
 
@@ -295,11 +345,14 @@ struct CanvasPane: View {
     // MARK: the map
 
     /// The map's extent in map space, with a margin; the camera is free to look beyond it.
-    private var bounds: CGRect {
-        let xs = layout.nodes.map(\.x), ys = layout.nodes.map(\.y)
-        let maxX = layout.nodes.map { $0.x + width($0) }.max() ?? 0
-        let maxY = layout.nodes.map { $0.y + height($0) }.max() ?? 0
-        return CGRect(x: (xs.min() ?? 0) - pad, y: (ys.min() ?? 0) - pad, width: maxX - (xs.min() ?? 0) + 2 * pad, height: maxY - (ys.min() ?? 0) + 2 * pad)
+    private var bounds: CGRect { scene.bounds.isNull ? .zero : scene.bounds }
+    /// A point of the view in map space.
+    private func mapPoint(_ v: CGPoint) -> CGPoint { CGPoint(x: (v.x - pan.width) / zoom, y: (v.y - pan.height) / zoom) }
+    /// The thing under a point of the view: a chip first, then a card.
+    private func node(at v: CGPoint) -> CanvasNode? {
+        let p = mapPoint(v)
+        if let n = layout.threads.last(where: { !scene.hidden.nodes.contains($0.id) && rect($0).contains(p) }) { return n }
+        return layout.topicCards.last { rect($0).contains(p) }
     }
     private func width(_ n: CanvasNode) -> Double { n.isTopic && collapsed.contains(n.id) ? CanvasPopulate.foldedWidth : (n.width ?? (n.isTopic ? 720 : CanvasPopulate.chipWidth)) }
     private func height(_ n: CanvasNode) -> Double { n.isTopic && collapsed.contains(n.id) ? Self.foldedHeight : (n.height ?? (n.isTopic ? 300 : CanvasPopulate.chipHeight)) }
@@ -391,7 +444,16 @@ struct CanvasPane: View {
         ZStack(alignment: .topLeading) {
             floor
                 .contentShape(Rectangle())
-                .onTapGesture { selection = []; mapFocused = true }
+                .onTapGesture(count: 2, coordinateSpace: .local) { v in
+                    // Drawn map: a double-click on a card opens it and flies in; on a chip flies to it (the real chip appears).
+                    guard !detail, let n = node(at: v) else { return }
+                    if n.isTopic { collapsed.remove(n.id) }
+                    fly(to: n)
+                }
+                .onTapGesture(count: 1, coordinateSpace: .local) { v in
+                    mapFocused = true
+                    if !detail, let n = node(at: v) { select(n.id) } else { selection = [] }
+                }
                 .gesture(
                     DragGesture(minimumDistance: 2)
                         .onChanged { v in
@@ -401,6 +463,8 @@ struct CanvasPane: View {
                         }
                         .onEnded { _ in panStart = nil }
                 )
+            edgesLayer
+            if !detail { overviewLayer }
             content
                 .scaleEffect(zoom, anchor: .topLeading)
                 .offset(pan)
@@ -429,15 +493,16 @@ struct CanvasPane: View {
         .background(Color(nsColor: .textBackgroundColor))
     }
 
-    /// The map in its own space: cards and chips at their stored places, edges under them.
+    /// The map in its own space: the real cards and chips at their stored places, only when the map is close enough
+    /// to read them and only those in or near the view (a 500-thing map is never 500 views).
     private var content: some View {
-        ZStack(alignment: .topLeading) {
-            edgesLayer
+        let seen = visibleMapRect.insetBy(dx: -visibleMapRect.width / 2, dy: -visibleMapRect.height / 2)
+        let cards = detail ? layout.topicCards.filter { rect($0).intersects(seen) } : []
+        let chips = detail ? layout.threads.filter { !scene.hidden.nodes.contains($0.id) && rect($0).intersects(seen) } : []
+        return ZStack(alignment: .topLeading) {
             // Open cards sit above their folded neighbours (the map is laid out for the folded state).
-            ForEach(layout.topicCards) { card in topicCard(card).position(x: centre(card).x, y: point(card).y + height(card) / 2).zIndex(collapsed.contains(card.id) ? 0 : 1) }
-            ForEach(layout.threads) { n in
-                if !hidden.nodes.contains(n.id) { chip(n).position(x: centre(n).x, y: centre(n).y) }
-            }
+            ForEach(cards) { card in topicCard(card).position(x: centre(card).x, y: point(card).y + height(card) / 2).zIndex(collapsed.contains(card.id) ? 0 : 1) }
+            ForEach(chips) { n in chip(n).position(x: centre(n).x, y: centre(n).y) }
             if let l = linking, let from = layout.node(l.from) {
                 Path { p in p.move(to: CGPoint(x: rect(from).maxX, y: centre(from).y)); p.addLine(to: l.to) }
                     .stroke(Color(canvasHex: "#8b5cf6"), style: StrokeStyle(lineWidth: 2.5, lineCap: .round, dash: [6, 4]))
@@ -464,13 +529,16 @@ struct CanvasPane: View {
         }
     }
 
+    /// The lines, drawn in the view's own space with the camera applied inside (a canvas the size of the map would
+    /// want a backing store the size of the map: 15,000 points across was the beach ball). Lines with no end near
+    /// the view are skipped; captions wait for the detail zoom.
     private var edgesLayer: some View {
-        let b = bounds
+        let seen = visibleMapRect.insetBy(dx: -visibleMapRect.width / 2, dy: -visibleMapRect.height / 2)
+        let z = zoom, p = pan, nodes = scene.nodes, hiddenNow = scene.hidden, fold = collapsed, captions = detail
         return Canvas { ctx, _ in
-            ctx.translateBy(x: -b.minX, y: -b.minY)
-            let nodes = Dictionary(layout.nodes.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
-            let hiddenNow = hidden
-            let fold = Set(collapsed)
+            ctx.translateBy(x: p.width, y: p.height)
+            ctx.scaleBy(x: z, y: z)
+            func near(_ a: CanvasNode, _ b: CanvasNode) -> Bool { rect(a).union(rect(b)).intersects(seen) }
             for e in layout.edges {
                 // Edges hidden by the lens vanish. An edge into a folded card lands on the card, except a made-from
                 // line: a folded card would fan one out to every source its threads used, so those wait for the fold.
@@ -478,14 +546,14 @@ struct CanvasPane: View {
                 let bFolded = nodes[e.target]?.topicId.map { fold.contains($0) } ?? false
                 if (hiddenNow.nodes.contains(e.source) && !aFolded) || (hiddenNow.nodes.contains(e.target) && !bFolded) { continue }
                 if e.state == "provenance" && (aFolded || bFolded) { continue }
-                guard let a = anchorNode(e.source, nodes: nodes), let bn = anchorNode(e.target, nodes: nodes), a.id != bn.id,
+                guard let a = anchorNode(e.source, nodes: nodes), let bn = anchorNode(e.target, nodes: nodes), a.id != bn.id, near(a, bn),
                       let c = curve(from: a, to: bn) else { continue }
                 let st = CanvasPresentation.style(for: e.state)
                 let alpha = CanvasPresentation.recency(e.createdAt) * (e.state == "provenance" ? 0.7 : 1)
                 let color = Color(canvasHex: st.hex).opacity(alpha)
                 ctx.stroke(c.path, with: .color(color), style: StrokeStyle(lineWidth: st.width, lineCap: .round, dash: st.dash.map { CGFloat($0) }))
                 if st.directed { arrow(ctx, at: c.end, along: c.endTangent, color: color) }
-                let caption = CanvasPresentation.caption(e)
+                let caption = captions ? CanvasPresentation.caption(e) : ""
                 if !caption.isEmpty {
                     let text = Text(caption).font(.caption2).foregroundStyle(Color(canvasHex: st.hex))
                     let r = ctx.resolve(text)
@@ -499,14 +567,55 @@ struct CanvasPane: View {
                 let st = CanvasPresentation.style(for: "candidate")
                 for cand in engine.candidates where cand.score >= 0.7 && !joined.contains([cand.a, cand.b].sorted().joined(separator: "|")) {
                     guard !hiddenNow.nodes.contains(cand.a), !hiddenNow.nodes.contains(cand.b),
-                          let a = anchorNode(cand.a, nodes: nodes), let bn = anchorNode(cand.b, nodes: nodes), a.id != bn.id,
+                          let a = anchorNode(cand.a, nodes: nodes), let bn = anchorNode(cand.b, nodes: nodes), a.id != bn.id, near(a, bn),
                           let c = curve(from: a, to: bn) else { continue }
                     ctx.stroke(c.path, with: .color(Color(canvasHex: st.hex).opacity(0.25 + cand.score * 0.3)), style: StrokeStyle(lineWidth: st.width, dash: st.dash.map { CGFloat($0) }))
                 }
             }
         }
-        .frame(width: b.width, height: b.height)
-        .offset(x: b.minX, y: b.minY)
+        .allowsHitTesting(false)
+    }
+
+    /// The map as a drawing, for the zooms at which views would be too small to read: every card a titled block
+    /// (the title at a readable size whatever the zoom), every chip a block in its kind's colour with its title once
+    /// there is room, in the view's own space with the camera applied inside.
+    private var overviewLayer: some View {
+        let seen = visibleMapRect.insetBy(dx: -200, dy: -200)
+        let z = zoom, p = pan, picked = selection, fold = collapsed, hiddenNow = scene.hidden.nodes, isDark = dark
+        let cards = layout.topicCards.filter { rect($0).intersects(seen) }
+        let chips = layout.threads.filter { !hiddenNow.contains($0.id) && rect($0).intersects(seen) }
+        return Canvas { ctx, _ in
+            func view(_ r: CGRect) -> CGRect { CGRect(x: r.minX * z + p.width, y: r.minY * z + p.height, width: r.width * z, height: r.height * z) }
+            for card in cards.sorted(by: { fold.contains($0.id) && !fold.contains($1.id) }) {
+                let r = view(rect(card)), folded = fold.contains(card.id), chosen = picked.contains(card.id)
+                let shape = Path(roundedRect: r, cornerRadius: max(3, 14 * z))
+                if !folded { ctx.fill(shape, with: .color(Color(nsColor: .windowBackgroundColor))) }
+                ctx.fill(shape, with: .color(Color.accentColor.opacity(folded ? 0.14 : 0.06)))
+                ctx.stroke(shape, with: .color(chosen ? Color.accentColor : Color.secondary.opacity(0.35)), lineWidth: chosen ? 2 : 1)
+                guard r.width >= 60 else { continue }
+                var t = ctx
+                t.clip(to: Path(r.insetBy(dx: 6, dy: 2)))
+                let count = layout.members(of: card.id).count
+                let title = t.resolve(Text(card.title).font(.system(size: 12, weight: .semibold)).foregroundStyle(.primary))
+                t.draw(title, in: CGRect(x: r.minX + 8, y: r.minY + 5, width: r.width - 44, height: 30))
+                let n = t.resolve(Text("\(count)").font(.system(size: 10).monospacedDigit()).foregroundStyle(.secondary))
+                t.draw(n, at: CGPoint(x: r.maxX - 14, y: r.minY + 12))
+            }
+            for n in chips {
+                let r = view(rect(n)), chosen = picked.contains(n.id)
+                let look = CanvasPresentation.look(refType: n.kind == CanvasNode.artifactKind ? n.refType : (n.kind == CanvasNode.chatKind ? (n.refType ?? "chat_turn") : n.kind), studioKind: n.snapshot.metadata?.studioKind, insightKind: n.snapshot.metadata?.insightKind)
+                let tint = Color(canvasHex: look.hex), fade = CanvasPresentation.recency(n.createdAt)
+                let shape = Path(roundedRect: r, cornerRadius: max(2, 8 * z))
+                ctx.fill(shape, with: .color(Color(nsColor: .textBackgroundColor)))
+                ctx.fill(shape, with: .color(tint.opacity(0.10 + 0.14 * fade)))
+                ctx.stroke(shape, with: .color(chosen ? Color.accentColor : tint.opacity(0.35 + 0.4 * fade)), lineWidth: chosen ? 2 : 1)
+                guard r.width >= 64 else { continue }
+                var t = ctx
+                t.clip(to: Path(r.insetBy(dx: 4, dy: 2)))
+                let title = t.resolve(Text(n.title).font(.system(size: 10, weight: .medium)).foregroundStyle(isDark ? Color.white.opacity(0.85) : Color.black.opacity(0.8)))
+                t.draw(title, in: CGRect(x: r.minX + 6, y: r.minY + 4, width: r.width - 12, height: min(r.height - 6, 26)))
+            }
+        }
         .allowsHitTesting(false)
     }
 
@@ -529,7 +638,7 @@ struct CanvasPane: View {
         let topic = layout.topics.first { $0.id == card.id }
         let folded = collapsed.contains(card.id)
         let members = layout.members(of: card.id)
-        let mix = CanvasPresentation.composition(layout)[card.id] ?? []
+        let mix = scene.composition[card.id] ?? []
         let chosen = selection.contains(card.id)
         return VStack(alignment: .leading, spacing: 4) {
             HStack(spacing: 6) {
@@ -583,12 +692,12 @@ struct CanvasPane: View {
 
     private func chip(_ n: CanvasNode) -> some View {
         let gap = n.snapshot.metadata?.gap
-        let due = engine.due.contains { $0.id == n.id } && layout.recall[n.id] != nil
+        let due = scene.due.contains(n.id)
         let chosen = selection.contains(n.id)
         let look = CanvasPresentation.look(refType: n.kind == CanvasNode.artifactKind ? n.refType : (n.kind == CanvasNode.chatKind ? (n.refType ?? "chat_turn") : n.kind), studioKind: n.snapshot.metadata?.studioKind, insightKind: n.snapshot.metadata?.insightKind)
         let tint = Color(canvasHex: look.hex)
         let rank = ranks[n.id]
-        let dots = showCandidates ? CanvasPresentation.dots(for: n.id, candidates: engine.candidates, edges: layout.edges).prefix(3) : []
+        let dots = scene.dots[n.id] ?? []
         let orphan = n.kind == CanvasNode.chatKind && n.topicId == nil
         let depth = n.snapshot.metadata?.sources ?? 0
         return VStack(alignment: .leading, spacing: 4) {

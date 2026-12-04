@@ -151,7 +151,10 @@ public final class CanvasEngine {
         if notebookId != notebook.id { open(notebook: notebook.id) }
         guard let store = library.store else { error = "The library is not open."; return }
         let turns = JourneyStore.turns(notebook: notebook.id)
-        let sources = await store.sources(notebook: notebook.id).map { CanvasPopulate.SourceRef(id: $0.id, title: $0.name, created: $0.created) }
+        // Only the sources an answer drew on are on the map, as the old populate's "referenced sources": a notebook of
+        // 190 sources would otherwise ring the cards with 190 chips nothing points at.
+        let used = Set(turns.flatMap(\.sourcesUsed))
+        let sources = await store.sources(notebook: notebook.id).filter { used.contains($0.id) }.map { CanvasPopulate.SourceRef(id: $0.id, title: $0.name, created: $0.created) }
         var artifacts = StudioStore.all(notebook: notebook.id).map {
             CanvasPopulate.ArtifactRef(id: $0.id, kind: $0.kind.rawValue, title: $0.title, preview: Self.preview(of: $0), created: $0.created, studioKind: $0.kind.rawValue)
         }

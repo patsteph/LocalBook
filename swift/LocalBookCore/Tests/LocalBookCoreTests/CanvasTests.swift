@@ -118,6 +118,41 @@ import Testing
         #expect(CanvasPopulate.cardSize(for: 12).cols == 4)
     }
 
+    /// A map the size of Patrick's AI Research (2026-12-04: 509 things, 39 cards, 41 loose questions): the cards stay a
+    /// compact cluster, nothing overlaps folded, the loose chips ring the cards, and the arrangement is quick.
+    @Test func fiveHundredThingsStayCompact() {
+        var layout = CanvasLayout()
+        let sizes = [54, 36, 31, 7, 7, 5, 4, 4, 6, 6, 3, 3, 4, 3] + Array(repeating: 2, count: 25)
+        var k = 0
+        for (t, size) in sizes.enumerated() {
+            let id = "T\(t)"
+            layout.topics.append(CanvasTopic(id: id, title: id, centroid: [], members: size, createdAt: "2026-01-01"))
+            layout.nodes.append(CanvasNode(id: id, kind: CanvasNode.topicKind, title: id, snapshot: .init(payload: id), createdAt: "2026-01-01"))
+            for _ in 0..<size { layout.nodes.append(CanvasNode(id: "n\(k)", kind: k % 3 == 0 ? CanvasNode.sourceKind : CanvasNode.chatKind, title: "n", snapshot: .init(payload: "n"), topicId: id)); k += 1 }
+        }
+        for i in 0..<41 { layout.nodes.append(CanvasNode(id: "o\(i)", kind: CanvasNode.chatKind, title: "o", snapshot: .init(payload: "o"))) }
+        #expect(layout.threads.count > 250 && layout.topicCards.count == 39)
+        let started = Date()
+        let out = CanvasPopulate.arrange(layout)
+        #expect(Date().timeIntervalSince(started) < 0.5)
+        let folded = out.topicCards.map { CGRect(x: $0.x, y: $0.y, width: CanvasPopulate.foldedWidth, height: CanvasPopulate.foldedHeight) }
+        for i in folded.indices { for j in folded.indices where j > i { #expect(!folded[i].intersects(folded[j])) } }
+        let cluster = folded.reduce(CGRect.null) { $0.union($1) }
+        #expect(cluster.width < 6_000 && cluster.height < 6_000)                       // a window at a quarter zoom shows every card
+        let loose = out.threads.filter { $0.topicId == nil }
+        #expect(loose.count == 41)
+        for n in loose {
+            let r = (n.x * n.x + n.y * n.y).squareRoot()
+            #expect(r > cluster.width / 2 * 0.8 && r < 8_000)                             // on the ring around the cards, not far away
+            #expect(!folded.contains { $0.intersects(CGRect(x: n.x, y: n.y, width: CanvasPopulate.chipWidth, height: CanvasPopulate.chipHeight)) })
+        }
+        // Every member sits inside its card's open rect.
+        for card in out.topicCards {
+            let open = CGRect(x: card.x, y: card.y, width: card.width!, height: card.height!)
+            #expect(out.members(of: card.id).allSatisfy { open.contains(CGPoint(x: $0.x, y: $0.y)) })
+        }
+    }
+
     @Test func candidatesAreBounded() {
         func input(_ id: String, _ v: [Float], _ s: Set<String>, _ c: Set<String> = []) -> CanvasCandidates.Input { .init(id: id, vector: VectorMath.normalized(v), sourceIds: s, concepts: c) }
         let a = input("a", [1, 0, 0], ["s1"], ["rosa", "austin"])
