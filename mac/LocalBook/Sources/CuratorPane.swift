@@ -149,12 +149,12 @@ struct CuratorPane: View {
                     VStack(alignment: .leading, spacing: 4) {
                         HStack {
                             Text(nb.title).font(.headline)
-                            if curator.profile.excludedNotebooks.contains(nb.id) { Text("left out").font(.caption).foregroundStyle(.secondary) }
+                            if !curator.includes(nb.id) { Text("not read").font(.caption).foregroundStyle(.secondary) }
                             Spacer()
                             if let d = curator.state.digests[nb.id] { Text(d.created.formatted(date: .abbreviated, time: .shortened)).font(.caption).foregroundStyle(.secondary) }
                             Button("Digest") { Task { _ = await curator.digest(nb, library: library) } }.disabled(curator.working || !curator.includes(nb.id)).controlSize(.small)
                         }
-                        Text(curator.includes(nb.id) ? (curator.state.digests[nb.id]?.markdown ?? "No digest yet.") : "Left out of the Curator's view: nothing here is read.").font(.callout).foregroundStyle(curator.state.digests[nb.id] == nil ? .secondary : .primary)
+                        Text(curator.includes(nb.id) ? (curator.state.digests[nb.id]?.markdown ?? "No digest yet.") : "Switched off in the Curator's profile: nothing here is read.").font(.callout).foregroundStyle(curator.state.digests[nb.id] == nil ? .secondary : .primary)
                     }
                     .padding(12).background(RoundedRectangle(cornerRadius: 10).fill(Color(nsColor: .controlBackgroundColor)))
                 }
@@ -187,11 +187,13 @@ struct CuratorProfileSheet: View {
                 TextField("Personality", text: $profile.personality, prompt: Text("thoughtful, well-read, direct"))
                 Picker("Voice", selection: $profile.voice) { ForEach(CuratorProfile.Voice.allCases) { v in Text(v.label).tag(v) } }
                 Text(profile.voice.description).font(.caption).foregroundStyle(.secondary)
-                Section("Leave these notebooks out") {
+                Section("Notebooks the Curator reads") {
                     ForEach(model.library.notebooks) { nb in
-                        Toggle(nb.title, isOn: Binding(get: { profile.excludedNotebooks.contains(nb.id) },
-                                                      set: { on in if on { profile.excludedNotebooks.append(nb.id) } else { profile.excludedNotebooks.removeAll { $0 == nb.id } } }))
+                        Toggle(nb.title, isOn: Binding(get: { !profile.excludedNotebooks.contains(nb.id) },
+                                                      set: { on in if on { profile.excludedNotebooks.removeAll { $0 == nb.id } } else if !profile.excludedNotebooks.contains(nb.id) { profile.excludedNotebooks.append(nb.id) } }))
                     }
+                    Text("A notebook switched off is invisible to every Curator pass: the brief, the week in review, patterns, devil's advocate, digests and @curator. The Collector and People profiler belong to one notebook each and are not affected.")
+                        .font(.caption).foregroundStyle(.secondary)
                 }
             }
             .formStyle(.grouped)

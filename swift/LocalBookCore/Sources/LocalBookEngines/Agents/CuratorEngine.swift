@@ -166,7 +166,7 @@ public final class CuratorEngine {
     /// A 3–4 sentence digest of one notebook's state, kept until the next rebuild.
     public func digest(_ notebook: LibraryNotebookInfo, library: LibraryModel) async -> CuratorPiece? {
         guard !working else { return nil }
-        guard includes(notebook.id) else { error = "\(notebook.title) is left out of the Curator's view (its profile)."; return nil }
+        guard includes(notebook.id) else { error = "\(notebook.title) is switched off in the Curator's profile."; return nil }
         working = true; error = nil; status = "Reading \(notebook.title)…"
         defer { working = false; status = "" }
         guard let gemma = await AgentText.model(library) else { error = "The answer model is still getting ready."; return nil }

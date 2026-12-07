@@ -104,17 +104,17 @@ else is taken as passed.
     fit n %" on anything in the 40–70 band); the keyword search adds what the web returns (offline: a problem line, nothing else
     breaks). **Approve** one: under Sources. **Dismiss** one with a reason: under "Decided lately". Change the price in
     `pages/shipping.html`, **Collect now**: one changed-page item. Run again with no edit: nothing new. **Send back:** the run lines.
-15. **Research**: "cold brew coffee shelf life", **Deep research**, Start. **Pass:** the step rail runs live (Plan 3–5 sub-questions;
+15. **Research**: "cold brew coffee shelf life", **Deep research**, Start. **Pass:** the step rail runs live (a Reddit or Semantic Scholar line in orange is a note, not a failure) (Plan 3–5 sub-questions;
     Gather counts pages, then fit and quality percents; Check names disagreements or "no numbers or dates disagree"; a **Brief** with
     `###` sections and `[n]` citations matching the pages; Verify reports the citation check). **Keep as note** → under Notes. Then a
     quick **Web search** on "Harbor Lights Coffee Denver roastery": Plan and Gather only, done in under 30 s. (Offline: a problem line.)
     **Send back:** the Check line and the seconds the deep research took.
 15a. A line like "Semantic Scholar is busy (too many requests); skipped this time" under a research job is a note, not a failure:
     the job still counts as done when it found pages. Nothing should ever say "Unexpected reply from the Mac".
-16. Sidebar › **Curator** (⌥⌘7) › profile: name "Marlowe", voice **Executive brief**, leave out one notebook, Save. **Brief** (⌥⌘B).
+16. Sidebar › **Curator** (⌥⌘7) › profile: name "Marlowe", voice **Executive brief**, switch one notebook OFF under "Notebooks the Curator reads", Save. **Brief** (⌥⌘B).
     **Pass:** that voice, today's added sources (the Collector's) with the point each makes, the questions asked, per notebook, the
-    left-out notebook absent (its toggle is absolute: Patterns, Devil's advocate, Notebook digests and `@curator` never read it either;
-    its digest card says "Left out of the Curator's view"). **Devil's advocate** against "Harbor Lights should open more roasteries": opens with a Steelman, then
+    left-out notebook absent (the switch is absolute: Patterns, Devil's advocate, Notebook digests and `@curator` never read it either;
+    its digest card says "Switched off in the Curator's profile"). **Devil's advocate** against "Harbor Lights should open more roasteries": opens with a Steelman, then
     the case against with citations. **Patterns**: a Harbor Lights ↔ Harbor Insights connection (the shipping credit) with both passages.
     **Save as note** on the brief: under Notes. `/brief`, `/research <topic>` and `/collect` in the Ask field open the right pane.
 17. (What this checks: an outside agent such as Claude Code, holding an agent key, can read what happened in LocalBook through the

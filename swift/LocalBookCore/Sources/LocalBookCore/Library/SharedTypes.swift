@@ -7,6 +7,8 @@ public enum LabError: LocalizedError, Sendable {
     case model(String)
     case tooLong(Int)
     case background(String)
+    /// A web site or page that would not answer; the text names the site and stands on its own.
+    case site(String)
 
     public var errorDescription: String? {
         switch self {
@@ -14,6 +16,7 @@ public enum LabError: LocalizedError, Sendable {
         case .model(let m): "Model: \(m)"
         case .tooLong(let n): "Input is \(n) tokens; the phone model takes at most 512"
         case .background(let m): "Background task: \(m)"
+        case .site(let m): m
         }
     }
 }

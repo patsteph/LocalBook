@@ -40,7 +40,10 @@ public enum SiteSearchClient {
     /// Retry-After (3 s at most) and tries once more. Failures name the site, never "the Mac".
     static func fetch(_ url: URL) async throws -> Data {
         var request = URLRequest(url: url, timeoutInterval: timeout)
-        request.setValue(WebExtract.userAgent, forHTTPHeaderField: "User-Agent")
+        // Reddit's bot wall answers 403 to a browser User-Agent with no cookies; its API rules ask for a descriptive one,
+        // which the old app sent ("LocalBook/1.0") and which goes through.
+        let reddit = (url.host() ?? "").hasSuffix("reddit.com")
+        request.setValue(reddit ? "LocalBook/3.0 (macOS; local research tool)" : WebExtract.userAgent, forHTTPHeaderField: "User-Agent")
         request.setValue("application/json, application/atom+xml, text/xml;q=0.9, */*;q=0.8", forHTTPHeaderField: "Accept")
         let site = url.host() ?? "the site"
         for attempt in 0..<2 {
@@ -51,10 +54,11 @@ public enum SiteSearchClient {
                 try await Task.sleep(for: .seconds(wait))
                 continue
             }
-            throw LabError.model(http.statusCode == 429 ? "\(site) is busy (too many requests); skipped this time"
-                                 : "\(site) answered \(http.statusCode) \(HTTPURLResponse.localizedString(forStatusCode: http.statusCode))")
+            throw LabError.site(http.statusCode == 429 ? "\(site) is busy (too many requests); skipped this time"
+                                : http.statusCode == 403 ? "\(site) refused the request (403); skipped this time"
+                                : "\(site) answered \(http.statusCode) \(HTTPURLResponse.localizedString(forStatusCode: http.statusCode))")
         }
-        throw LabError.model("\(site) did not answer")
+        throw LabError.site("\(site) did not answer")
     }
 }
 
