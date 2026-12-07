@@ -84,12 +84,18 @@ public final class PeopleEngine {
     #if canImport(WebKit)
     /// One persistent WebKit store for the profiler's sign-ins, apart from everything else the app loads.
     public var webStore: WKWebsiteDataStore {
+        if let s = cachedWebStore { return s }
         let key = "LocalBook.peopleWebStore"
         let id: UUID
         if let s = UserDefaults.standard.string(forKey: key), let u = UUID(uuidString: s) { id = u }
         else { id = UUID(); UserDefaults.standard.set(id.uuidString, forKey: key) }
-        return WKWebsiteDataStore(forIdentifier: id)
+        let store = WKWebsiteDataStore(forIdentifier: id)
+        cachedWebStore = store
+        return store
     }
+    /// Made once: every read of `webStore` used to make a new `WKWebsiteDataStore(forIdentifier:)` for the same
+    /// identifier (one per sign-in row, one per page load), each standing up WebKit's network process again.
+    @ObservationIgnored private var cachedWebStore: WKWebsiteDataStore?
     /// Whether cookies for the platform's domains are in the store (a sign-in happened; the site decides if it still holds).
     public func signedIn(_ platform: SocialPlatform) async -> Bool {
         guard platform.needsSignIn else { return true }
@@ -255,7 +261,9 @@ public final class PeopleEngine {
         }
         // Dates per source, so the passages read oldest first.
         let sources = await library.sources(in: notebook.id)
-        let dates = Dictionary(uniqueKeysWithValues: sources.map { ($0.name, String($0.created.prefix(10))) })
+        // Two sources can share a name (a page read twice, a file added twice): keep the earliest date. This used to be
+        // `uniqueKeysWithValues`, which traps on a duplicate and froze the app at "Writing coaching insights" (2026-12-07).
+        let dates = Dictionary(sources.map { ($0.name, String($0.created.prefix(10))) }, uniquingKeysWith: { min($0, $1) })
         ctx.passages = ctx.passages.map { (date: dates[$0.source] ?? "", source: $0.source, text: $0.text) }.sorted { $0.date < $1.date }
         if let topics = InsightStore.all(notebook: notebook.id).first(where: { $0.kind == .topics })?.decode(TopicsInsight.self) {
             ctx.topics = topics.topics.map { (name: $0.name, count: $0.chunkCount, keywords: $0.keywords) }

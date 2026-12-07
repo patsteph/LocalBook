@@ -74,7 +74,7 @@ else is taken as passed.
     pairs are sensible.
 9. Drag a chip, then drag a card (its chips come along). **Pass:** the chip stays under the pointer the whole way, nothing else on the
    map shifts, no jump at the edge of the map. **Refresh** lays the whole map out again (your drags reset, by choice: the structure
-   is always the spiral, never a row of new things under the old); **Tidy up** does the same. Drag a chip's violet
+   is always the spiral, never a row of new things under the old); the **Tidy up** button (words and icon, beside Refresh) does the same. Drag a chip's violet
    right-edge handle onto another chip: a thick violet line. Amber dots are suggestions; click one: joined.
 10. Select the 01-company-history chip, ask "When did the Austin move happen?" in the bar at the bottom. **Pass:** the answer chip
     lands beside it, joined by a line, and used only that source. **Review**: grade one answer Good; its review badge goes. The
@@ -87,7 +87,7 @@ else is taken as passed.
 12. Harbor Lights › **More › Constellation** (⌥⌘6). If empty it builds itself: a progress bar with a percent and a step beside it,
     no spinner. **Pass:** theme stars with rings of key-word stars and named things; the toolbar counts "N themes · M things · K key
     words · L links"; the sky turns slowly and follows light and dark. Click a theme: the camera flies to it, the inspector shows key
-    words (click two › **Ask about 2** opens Ask with the question), **Sources** with passage counts, **Connected themes**, **Named here**,
+    words (click two › **Ask about 2** switches to the Ask view and asks the question; **Ask about this** on any star does the same), **Sources** with passage counts, **Connected themes**, **Named here**,
     and **Questions to explore** (four arrive; ↻ writes new ones). **Full view** flies home. Drag orbits all the way round; scroll flies
     in, through the middle and out the far side, back pulls out wide, the backdrop stays an even scatter; ⌥-drag slides; W A S D and
     the arrow keys move, Q and E rise and sink. **Journey** tab: recent questions with "n % sure", files read. **Send back:** the counts
@@ -95,7 +95,7 @@ else is taken as passed.
 
 ## 5. Collector and Curator (8 minutes; the http.server is up)
 
-13. Harbor Lights › **More › Collector** (⌥⌘8) › **Setup**: name "Harbor watch", subject "Harbor Lights Coffee", intent "shipping
+13. Harbor Lights › **More › Collector** (⌥⌘8) › **Setup** (the first segment; the pane opens on it until something is set up): name "Harbor watch", subject "Harbor Lights Coffee", intent "shipping
     policy and regional expansion", focus `shipping`, `Denver`, excluded `recipes`, approval **Mixed**, **Daily**. **Sources**: add
     `http://127.0.0.1:8765/pages/about.html` (**Pass:** lands under Feeds as `…/feeds/harbor-news.xml`) and
     `http://127.0.0.1:8765/pages/shipping.html` (Watched pages). Keywords `Harbor Lights Coffee`.
@@ -109,19 +109,24 @@ else is taken as passed.
     `###` sections and `[n]` citations matching the pages; Verify reports the citation check). **Keep as note** → under Notes. Then a
     quick **Web search** on "Harbor Lights Coffee Denver roastery": Plan and Gather only, done in under 30 s. (Offline: a problem line.)
     **Send back:** the Check line and the seconds the deep research took.
+15a. A line like "Semantic Scholar is busy (too many requests); skipped this time" under a research job is a note, not a failure:
+    the job still counts as done when it found pages. Nothing should ever say "Unexpected reply from the Mac".
 16. Sidebar › **Curator** (⌥⌘7) › profile: name "Marlowe", voice **Executive brief**, leave out one notebook, Save. **Brief** (⌥⌘B).
     **Pass:** that voice, today's added sources (the Collector's) with the point each makes, the questions asked, per notebook, the
-    left-out notebook absent. **Devil's advocate** against "Harbor Lights should open more roasteries": opens with a Steelman, then
+    left-out notebook absent (its toggle is absolute: Patterns, Devil's advocate, Notebook digests and `@curator` never read it either;
+    its digest card says "Left out of the Curator's view"). **Devil's advocate** against "Harbor Lights should open more roasteries": opens with a Steelman, then
     the case against with citations. **Patterns**: a Harbor Lights ↔ Harbor Insights connection (the shipping credit) with both passages.
     **Save as note** on the brief: under Notes. `/brief`, `/research <topic>` and `/collect` in the Ask field open the right pane.
-17. Terminal, with the smoke key: `curl -s -H "Authorization: Bearer <key>" -H "Content-Type: application/json" \
+17. (What this checks: an outside agent such as Claude Code, holding an agent key, can read what happened in LocalBook through the
+    MCP server's `events_since` tool and the Curator's digests through `todays_digest`; the Collector, Correspondent and Curator write
+    those events, so this is the proof that the agents' work is visible from outside the app.) Terminal, with the smoke key: `curl -s -H "Authorization: Bearer <key>" -H "Content-Type: application/json" \
     -d '{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"events_since","arguments":{}}}' http://127.0.0.1:8000/mcp`
     **Pass:** events of kinds source_added, question_asked, collected, approved … Same with `"name":"todays_digest"`: the brief's text.
 
 ## 6. The Correspondent (6 minutes; the mail server is up)
 
 18. Sidebar › **Correspondent** (⌥⌘9) › **Inboxes** › **Your mail setup**: **IMAP account** › **Add an inbox**: `you@example.com`, IMAP
-    `127.0.0.1` port `1143` TLS off, any password; SMTP `127.0.0.1` port `1025` TLS off; both toggles on; no-match forwards go to the
+    `127.0.0.1` port `1143` (shown as 1143, no comma) TLS off, any password; SMTP `127.0.0.1` port `1025` TLS off; both toggles on; no-match forwards go to the
     waiting list. **Test**: "Signed in; 5 unread messages waiting". **Add**.
 19. **Check mail now** (⌥⇧⌘M or `/mail`). **History**: "5 looked at · … · 1 forward added · … queued". **Pass**, by message (the server's
     Terminal prints each move): `02-forward` lands in **Harbor Insights** as "Shipping policy: free over $40 from December" and a reply

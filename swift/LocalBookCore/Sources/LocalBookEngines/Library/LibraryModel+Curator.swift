@@ -14,7 +14,8 @@ extension LibraryModel {
     /// The best passages across `notebookIds` (nil: every notebook), `CrossNotebook.perNotebook` from each, vectors
     /// and keywords fused as the notebook search does. No reranker: the scores must compare across notebooks, and
     /// cosine does; the reranker would re-score within one notebook only.
-    public func searchAcrossNotebooks(_ question: String, notebookIds: [String]? = nil, topK: Int = CrossNotebook.topK) async throws -> AcrossNotebooks {
+    /// `excluding`: notebooks never read, whatever `notebookIds` says (the Curator's "leave out" list is absolute).
+    public func searchAcrossNotebooks(_ question: String, notebookIds: [String]? = nil, excluding: Set<String> = [], topK: Int = CrossNotebook.topK) async throws -> AcrossNotebooks {
         guard let store, let engine, let tokenizer else { throw LibraryError.badResponse("search model not ready") }
         let t0 = Date()
         let text = queryTemplate.replacingOccurrences(of: "{text}", with: recipe?.expand(question) ?? question)
@@ -24,7 +25,7 @@ extension LibraryModel {
         var perNotebook: [[LibraryHit]] = []
         var searched = 0
         for nb in notebooks where wanted?.contains(nb.id) ?? true {
-            guard nb.chunks > 0 else { continue }
+            guard nb.chunks > 0, !excluding.contains(nb.id) else { continue }
             searched += 1
             var params = LibraryStore.SearchParams()
             params.hybridK = CrossNotebook.perNotebook
@@ -81,7 +82,8 @@ extension LibraryModel {
             return
         }
         do {
-            let found = try await searchAcrossNotebooks(question)
+            // The profile's left-out notebooks are invisible to the Curator (Patrick, 2026-12-07), here as in the briefs.
+            let found = try await searchAcrossNotebooks(question, excluding: Set(Agents.curator.profile.excludedNotebooks))
             if found.hits.isEmpty {
                 showExternalAnswer(text: "I couldn't find anything about that in any notebook. Try other words, or add a source about it.",
                                    sources: [], status: CrossNotebook.status(notebooksSearched: found.notebooksSearched, hits: [], seconds: found.seconds))

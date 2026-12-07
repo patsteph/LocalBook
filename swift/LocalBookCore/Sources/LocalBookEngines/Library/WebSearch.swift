@@ -36,15 +36,25 @@ public enum SiteSearchClient {
         }
     }
 
+    /// One request; a 429 (the site is rate limiting, Semantic Scholar's shared pool does it often) waits the site's
+    /// Retry-After (3 s at most) and tries once more. Failures name the site, never "the Mac".
     static func fetch(_ url: URL) async throws -> Data {
         var request = URLRequest(url: url, timeoutInterval: timeout)
         request.setValue(WebExtract.userAgent, forHTTPHeaderField: "User-Agent")
         request.setValue("application/json, application/atom+xml, text/xml;q=0.9, */*;q=0.8", forHTTPHeaderField: "Accept")
-        let (data, response) = try await URLSession.shared.data(for: request)
-        if let http = response as? HTTPURLResponse, http.statusCode >= 400 {
-            throw LibraryError.badResponse("\(url.host() ?? "site") answered \(http.statusCode)")
+        let site = url.host() ?? "the site"
+        for attempt in 0..<2 {
+            let (data, response) = try await URLSession.shared.data(for: request)
+            guard let http = response as? HTTPURLResponse, http.statusCode >= 400 else { return data }
+            if http.statusCode == 429, attempt == 0 {
+                let wait = min(3, Double(http.value(forHTTPHeaderField: "Retry-After") ?? "") ?? 1.5)
+                try await Task.sleep(for: .seconds(wait))
+                continue
+            }
+            throw LabError.model(http.statusCode == 429 ? "\(site) is busy (too many requests); skipped this time"
+                                 : "\(site) answered \(http.statusCode) \(HTTPURLResponse.localizedString(forStatusCode: http.statusCode))")
         }
-        return data
+        throw LabError.model("\(site) did not answer")
     }
 }
 

@@ -84,10 +84,13 @@ struct ConstellationPane: View {
             loadingQuestions = false
         }
     }
+    /// Sends a question to Ask: the strip switches to the Ask view (it stays on whatever view was last used
+    /// otherwise, so setting the query alone showed nothing) and the question is asked on arrival.
     private func ask(_ q: String) {
         guard let notebookId else { return }
-        library.query = q
         model.selection = .notebook(notebookId)
+        model.show(.ask)
+        model.pendingQuestion = q
     }
     private func openSource(named name: String, or ids: [String]) {
         guard let notebookId else { return }

@@ -38,7 +38,10 @@ enum AgentText {
         request.setValue(WebExtract.userAgent, forHTTPHeaderField: "User-Agent")
         request.setValue(accept, forHTTPHeaderField: "Accept")
         let (data, response) = try await URLSession.shared.data(for: request)
-        if let http = response as? HTTPURLResponse, http.statusCode >= 400 { throw LibraryError.badResponse("\(url.host() ?? "site") answered \(http.statusCode)") }
+        if let http = response as? HTTPURLResponse, http.statusCode >= 400 {
+            throw LabError.model(http.statusCode == 429 ? "\(url.host() ?? "the site") is busy (too many requests); try again later"
+                                 : "\(url.host() ?? "the site") answered \(http.statusCode) \(HTTPURLResponse.localizedString(forStatusCode: http.statusCode))")
+        }
         return (data, (response as? HTTPURLResponse)?.mimeType)
     }
 }

@@ -152,9 +152,9 @@ struct CuratorPane: View {
                             if curator.profile.excludedNotebooks.contains(nb.id) { Text("left out").font(.caption).foregroundStyle(.secondary) }
                             Spacer()
                             if let d = curator.state.digests[nb.id] { Text(d.created.formatted(date: .abbreviated, time: .shortened)).font(.caption).foregroundStyle(.secondary) }
-                            Button("Digest") { Task { _ = await curator.digest(nb, library: library) } }.disabled(curator.working).controlSize(.small)
+                            Button("Digest") { Task { _ = await curator.digest(nb, library: library) } }.disabled(curator.working || !curator.includes(nb.id)).controlSize(.small)
                         }
-                        Text(curator.state.digests[nb.id]?.markdown ?? "No digest yet.").font(.callout).foregroundStyle(curator.state.digests[nb.id] == nil ? .secondary : .primary)
+                        Text(curator.includes(nb.id) ? (curator.state.digests[nb.id]?.markdown ?? "No digest yet.") : "Left out of the Curator's view: nothing here is read.").font(.callout).foregroundStyle(curator.state.digests[nb.id] == nil ? .secondary : .primary)
                     }
                     .padding(12).background(RoundedRectangle(cornerRadius: 10).fill(Color(nsColor: .controlBackgroundColor)))
                 }

@@ -151,7 +151,7 @@ public final class PageLoader: NSObject, WKNavigationDelegate {
         let timer = Task { @MainActor [weak self] in
             try await Task.sleep(for: timeout)
             self?.webView?.stopLoading()
-            self?.finish(LabError.model("\(url.host() ?? "The page") took too long to load"))
+            self?.finish(LabError.model("\(url.host() ?? "The page") did not finish loading in \(Int(timeout.components.seconds)) s"))
         }
         try await withCheckedThrowingContinuation { (cont: CheckedContinuation<Void, Error>) in
             self.navigation = cont

@@ -199,7 +199,7 @@ struct CanvasPane: View {
                 Text("Cards, places and connections you made go. The journey stays, and the map is built from it again.")
             }
             // Icons with tooltips from here on: the old toolbar's words did not fit beside the lens and the zoom.
-            Button { engine.tidy(); fit() } label: { Image(systemName: "rectangle.3.group") }.disabled(layout.nodes.isEmpty).help("Tidy up: arrange the whole map again")
+            Button { engine.tidy(); fit() } label: { Label("Tidy up", systemImage: "rectangle.3.group") }.disabled(layout.nodes.isEmpty).help("Tidy up: arrange the whole map again")
             Menu {
                 Button("Expand all") { collapsed = [] }
                 Button("Collapse all") { collapsed = Set(layout.topicCards.map(\.id)) }

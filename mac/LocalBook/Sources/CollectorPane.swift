@@ -17,7 +17,7 @@ struct CollectorPane: View {
     @State private var researchMode: ResearchJob.Mode = .web
     @State private var researchSite: SiteSearch.Site = .wikipedia
 
-    enum Tab: String, CaseIterable { case queue = "Queue", sources = "Sources", setup = "Setup", research = "Research", history = "History" }
+    enum Tab: String, CaseIterable { case setup = "Setup", sources = "Sources", queue = "Queue", research = "Research", history = "History" }
 
     private var collector: CollectorEngine { Agents.collector }
     private var research: ResearchEngine { Agents.research }
@@ -41,7 +41,7 @@ struct CollectorPane: View {
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
-        .onAppear { if notebookId == nil || notebook == nil { notebookId = library.scopeToNotebook ?? library.notebooks.first?.id } }
+        .onAppear { if notebookId == nil || notebook == nil { notebookId = library.scopeToNotebook ?? library.notebooks.first?.id }; if !state.config.isConfigured { tab = .setup } }
         .onChange(of: library.scopeToNotebook) { _, id in if let id { notebookId = id } }
         .onChange(of: model.collectorRequest) { _, r in
             guard let r else { return }

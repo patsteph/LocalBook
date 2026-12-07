@@ -18,7 +18,13 @@ public final class CuratorEngine {
     public var profile: CuratorProfile { state.profile }
     public func setProfile(_ p: CuratorProfile) { state.profile = p; CuratorStore.save(state) }
     public var pieces: [CuratorPiece] { state.pieces.sorted { $0.created > $1.created } }
-    public var connections: [CuratorConnection] { state.connections.filter { $0.status != .dismissed }.sorted { $0.strength > $1.strength } }
+    /// The notebooks the profile leaves out: invisible to every Curator pass (brief, patterns, devil's advocate,
+    /// digests, `@curator`), by Patrick's decision of 2026-12-07. The toggles mean what they say.
+    public var excluded: Set<String> { Set(state.profile.excludedNotebooks) }
+    public func includes(_ notebookId: String) -> Bool { !excluded.contains(notebookId) }
+    public var connections: [CuratorConnection] {
+        state.connections.filter { $0.status != .dismissed && includes($0.notebookA) && includes($0.notebookB) }.sorted { $0.strength > $1.strength }
+    }
 
     public func delete(_ piece: CuratorPiece) { state.pieces.removeAll { $0.id == piece.id }; CuratorStore.save(state) }
     public func dismiss(_ c: CuratorConnection) { set(c, .dismissed) }
@@ -71,7 +77,7 @@ public final class CuratorEngine {
         return await write(.brief, title: "Brief · \(Date().formatted(date: .abbreviated, time: .omitted))", library: library) { gemma in
             self.status = "Reading what happened…"
             let facts = await self.facts(since: since, library: library)
-            let raw = CuratorBrief.rawData(facts, since: since, connections: self.state.connections)
+            let raw = CuratorBrief.rawData(facts, since: since, connections: self.connections)
             let p = CuratorBrief.briefPrompt(profile: self.state.profile, rawData: raw, awayFor: CuratorBrief.span(since, Date()))
             self.status = "\(self.state.profile.name) is writing…"
             guard let text = await AgentText.generate(gemma, instructions: p.instructions, prompt: p.prompt, tokens: 900, temperature: 0.5, label: "curator") else { return nil }
@@ -85,7 +91,7 @@ public final class CuratorEngine {
         return await write(.weekly, title: "Week in review · \(Date().formatted(date: .abbreviated, time: .omitted))", library: library) { gemma in
             self.status = "Reading the week…"
             let facts = await self.facts(since: since, library: library)
-            let raw = CuratorBrief.rawData(facts, since: since, connections: self.state.connections)
+            let raw = CuratorBrief.rawData(facts, since: since, connections: self.connections)
             let p = CuratorBrief.weeklyPrompt(profile: self.state.profile, rawData: raw)
             self.status = "\(self.state.profile.name) is writing…"
             guard let text = await AgentText.generate(gemma, instructions: p.instructions, prompt: p.prompt, tokens: 1_100, temperature: 0.5, label: "curator") else { return nil }
@@ -143,7 +149,7 @@ public final class CuratorEngine {
             var seen = Set<String>()
             for (i, q) in CuratorBrief.counterQueries(thesis).enumerated() {
                 self.status = i == 0 ? "Reading every notebook on it…" : "Looking for what speaks against it… \(i) of 3"
-                guard let found = try? await library.searchAcrossNotebooks(q, topK: i == 0 ? 6 : 3) else { if i == 0 { self.error = "The search model is not ready."; return nil }; continue }
+                guard let found = try? await library.searchAcrossNotebooks(q, excluding: self.excluded, topK: i == 0 ? 6 : 3) else { if i == 0 { self.error = "The search model is not ready."; return nil }; continue }
                 for h in found.hits where seen.insert(h.id).inserted { hits.append(h) }
             }
             let passages = hits.prefix(10).map { (notebook: $0.notebookTitle, filename: $0.filename, text: $0.text) }
@@ -160,6 +166,7 @@ public final class CuratorEngine {
     /// A 3–4 sentence digest of one notebook's state, kept until the next rebuild.
     public func digest(_ notebook: LibraryNotebookInfo, library: LibraryModel) async -> CuratorPiece? {
         guard !working else { return nil }
+        guard includes(notebook.id) else { error = "\(notebook.title) is left out of the Curator's view (its profile)."; return nil }
         working = true; error = nil; status = "Reading \(notebook.title)…"
         defer { working = false; status = "" }
         guard let gemma = await AgentText.model(library) else { error = "The answer model is still getting ready."; return nil }
@@ -168,7 +175,7 @@ public final class CuratorEngine {
         var topics = InsightStore.all(notebook: notebook.id).first { $0.kind == .topics }?.decode(TopicsInsight.self)?.topics.map(\.name) ?? []
         if topics.isEmpty, let store = library.store { topics = await store.topics(notebook: notebook.id).map(\.name) }
         let concepts = InsightStore.all(notebook: notebook.id).first { $0.kind == .graph }?.decode(GraphInsight.self)?.nodes.sorted { $0.mentions > $1.mentions }.prefix(8).map(\.name) ?? []
-        let shared = state.connections.filter { $0.status != .dismissed && ($0.notebookA == notebook.id || $0.notebookB == notebook.id) }.map(\.label)
+        let shared = connections.filter { $0.notebookA == notebook.id || $0.notebookB == notebook.id }.map(\.label)
         let subject = Agents.collector.state(notebook.id).config.subject
         let prompt = CuratorBrief.digestPrompt(notebook: notebook.title, subject: subject, sources: sources.count, recentTitles: Array(recent), themes: Array(topics.prefix(6)), concepts: Array(concepts), shared: Array(shared.prefix(4)))
         guard let text = await AgentText.generate(gemma, instructions: "You summarize research notebooks plainly and specifically.", prompt: prompt, tokens: 220, label: "curator") else { return nil }
@@ -179,7 +186,7 @@ public final class CuratorEngine {
     }
 
     /// Every notebook's digest, for the local API's `todays_digest` and the brain status.
-    public func digests() -> [CuratorPiece] { state.digests.values.sorted { $0.title < $1.title } }
+    public func digests() -> [CuratorPiece] { state.digests.values.filter { $0.notebookId.map(includes) ?? true }.sorted { $0.title < $1.title } }
 
     // MARK: plumbing
 

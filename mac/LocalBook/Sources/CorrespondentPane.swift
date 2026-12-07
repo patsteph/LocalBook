@@ -340,13 +340,13 @@ struct AccountSheet: View {
         Section("IMAP account") {
             TextField("Email", text: $account.email, prompt: Text("you@example.com"))
             TextField("IMAP host", text: $account.imapHost, prompt: Text("imap.example.com"))
-            HStack { TextField("Port", value: $account.imapPort, format: .number).frame(width: 90); Toggle("TLS", isOn: $account.useSSL) }
+            HStack { TextField("Port", value: $account.imapPort, format: .number.grouping(.never)).frame(width: 90); Toggle("TLS", isOn: $account.useSSL) }
             TextField("User name (if not the address)", text: $account.imapUser)
             SecureField(isNew ? "App password" : "App password (leave empty to keep)", text: $password, prompt: Text("provider-issued app password"))
         }
         Section("Outbound mail (confirmations and the journal)") {
             TextField("SMTP host", text: $account.smtpHost, prompt: Text("smtp.example.com"))
-            HStack { TextField("SMTP port", value: $account.smtpPort, format: .number).frame(width: 90); Toggle("TLS", isOn: $account.smtpUseTLS) }
+            HStack { TextField("SMTP port", value: $account.smtpPort, format: .number.grouping(.never)).frame(width: 90); Toggle("TLS", isOn: $account.smtpUseTLS) }
             Text("Port 465 with TLS. The IMAP sign-in is reused.").font(.caption).foregroundStyle(.secondary)
         }
     }
