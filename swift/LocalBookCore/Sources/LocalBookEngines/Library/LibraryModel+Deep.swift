@@ -87,6 +87,14 @@ extension LibraryModel {
         }
         found.sort { $0.rerank > $1.rerank }
         found = Array(found.prefix(Self.deepPassageCap))
+        // The first sub-question is the question itself. When the notebook has nothing on it, the deep path refuses
+        // as the plain path does; what the narrower sub-questions pulled in would only pad an answer about
+        // something else (the plain path's boundary, kept here).
+        if let main = subs.first, gaps.contains(main) {
+            progress.note(.gather, "nothing in this notebook on the question itself", ok: false)
+            progress.finish(.gather); progress.skip(.check); progress.skip(.write); progress.skip(.verify); progress.end(); show()
+            return DeepAnswer(answer: AnswerBoundary.noAnswer(notebook: title), sources: [], subQuestions: subs, gaps: gaps, conflicts: [], check: nil, progress: progress, stopped: false)
+        }
         progress.note(.gather, "\(found.count) passages kept from \(Set(found.map(\.hit.sourceId)).count) sources", ok: true)
         progress.finish(.gather); show()
         guard !found.isEmpty else {

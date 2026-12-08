@@ -246,6 +246,7 @@ public final class ResearchEngine {
             j.status = results.isEmpty && !problems.isEmpty ? .failed : .done
             var line = results.isEmpty ? (problems.first ?? "Nothing found") : "\(results.count) result\(results.count == 1 ? "" : "s"), \(queued) queued for approval"
             if j.brief != nil { line += " · brief written" }
+            else if job.mode != .deep, !results.isEmpty { line += " · a web search lists pages; Deep research also reads, checks and writes a brief" }
             line += " · \(Int(progress.seconds)) s"
             j.progress = line
         }

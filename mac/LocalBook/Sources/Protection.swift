@@ -24,14 +24,13 @@ final class AppLock {
     private var leftAt: Date?
     private var observers: [NSObjectProtocol] = []
 
-    var enabled: Bool {
-        get { UserDefaults.standard.bool(forKey: Self.enabledKey) }
-        set { UserDefaults.standard.set(newValue, forKey: Self.enabledKey); if !newValue { locked = false } }
+    /// Stored and observed (a computed read of UserDefaults left Settings unchanged until the view was rebuilt).
+    var enabled: Bool = UserDefaults.standard.bool(forKey: AppLock.enabledKey) {
+        didSet { UserDefaults.standard.set(enabled, forKey: Self.enabledKey); if !enabled { locked = false } }
     }
     /// 0 means "only when LocalBook opens".
-    var lockAfterMinutes: Int {
-        get { UserDefaults.standard.object(forKey: Self.minutesKey) as? Int ?? 15 }
-        set { UserDefaults.standard.set(newValue, forKey: Self.minutesKey) }
+    var lockAfterMinutes: Int = UserDefaults.standard.object(forKey: AppLock.minutesKey) as? Int ?? 15 {
+        didSet { UserDefaults.standard.set(lockAfterMinutes, forKey: Self.minutesKey) }
     }
 
     /// What this Mac can check with: Touch ID, Apple Watch, or just the password.

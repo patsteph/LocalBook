@@ -222,6 +222,8 @@ public enum ClaimCheck {
                       sourceOf[f.passage - 1] != sourceOf[g.passage - 1], f.isYear == g.isYear, f.number != g.number else { continue }
                 // Same magnitude class for plain numbers: 5 percent and 300 accounts are not the same fact.
                 if !f.isYear { let r = f.number / g.number; guard r > 0.2 && r < 5 else { continue } }
+                // A passage that states both values is telling two facts (founded 2014, moved 2019), not disagreeing.
+                guard !mentions(passages[f.passage - 1], g.value), !mentions(passages[g.passage - 1], f.value) else { continue }
                 let shared = sharedWords(f.context, g.context)
                 let strong = shared.filter { $0.count >= 6 }.count
                 guard shared.count >= 2 || strong >= 1 else { continue }
@@ -232,6 +234,11 @@ public enum ClaimCheck {
             }
         }
         return out
+    }
+
+    /// Whether `value` appears in `text` as a number of its own ("2019" in "moved in 2019", not in "20190").
+    static func mentions(_ text: String, _ value: String) -> Bool {
+        text.split(whereSeparator: { !$0.isNumber && $0 != "," && $0 != "." }).contains { $0.trimmingCharacters(in: CharacterSet(charactersIn: ".,")) == value }
     }
 
     static func sharedWords(_ a: [String], _ b: [String]) -> [String] {
@@ -444,7 +451,7 @@ public enum ResearchBrief {
     /// and the disagreements, then the short answer.
     public static func deepPrompt(question: String, subQuestions: [String], context: String, gaps: [String], conflicts: [ClaimCheck.Conflict], maxWords: Int) -> String {
         var p = "Question: \(question)\n\nPassages, grouped by the sub-question that found them (numbers are the citations):\n\n\(context)\n"
-        if !gaps.isEmpty { p += "\nThe notebook has NOTHING on: " + gaps.map { "\"\($0)\"" }.joined(separator: ", ") + ". Say so in one line under \"Not in this notebook\"; do not fill the gap from memory.\n" }
+        if !gaps.isEmpty { p += "\nThe notebook has NOTHING on: " + gaps.map { "\"\($0)\"" }.joined(separator: ", ") + ". Under \"Not in this notebook\", one line naming what is missing in those words (never a bare \"I couldn't find anything\"); do not fill the gap from memory.\n" }
         if !conflicts.isEmpty { p += "\n" + ClaimCheck.describe(conflicts) + "\n" }
         p += """
 

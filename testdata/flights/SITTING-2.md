@@ -64,7 +64,8 @@ else is taken as passed.
     what is in it with a fly-to and an open button each. The minimap bottom right shows the whole map with a box where you are;
     click anywhere on it to go there. The toolbar's buttons are icons with tooltips and nothing is cut off. Quit and relaunch: the
     map comes back where you left it. **Send back:** anything about the feel (scroll direction, speed) that is wrong.
-8b. Leave the Mac alone. Ten minutes of no mouse or keys (the app may be behind other windows, but open): on the maps that have two or more
+8b. Settings › Sync must say this Mac holds its own library (if it says it is paired with a Mac that is no longer there, press **Forget the
+    pairing, keep the library here** first: a paired companion runs no schedules). Leave the Mac alone. Ten minutes of no mouse or keys (the app may be behind other windows, but open): on the maps that have two or more
     things, the strongest suggested pairs become lavender dashed **Curator** lines, at most four per map per pass, and the inspector
     (nothing selected) says "While you were away: n connections drawn". Half an hour away with a network: one gap (a question the
     notebook could not answer, else a loose question) gets a rose **Researched →** arrow to its nearest card-mate, captioned with
@@ -72,11 +73,12 @@ else is taken as passed.
     lookup per pass, then three hours' rest. **Pass:** the camera does not move when the lines appear; nothing stalls; Wi-Fi off
     during the half hour: the lavender lines still come, no rose line, no error anywhere. **Send back:** whether the first lavender
     pairs are sensible.
-9. Drag a chip, then drag a card (its chips come along). **Pass:** the chip stays under the pointer the whole way, nothing else on the
+9. Drag a chip, then drag a card (its chips come along), at any zoom, in one go (zoomed out, a drag that starts on a block
+   moves it; only the floor pans). **Pass:** the chip stays under the pointer the whole way, nothing else on the
    map shifts, no jump at the edge of the map. **Refresh** lays the whole map out again (your drags reset, by choice: the structure
    is always the spiral, never a row of new things under the old); the **Tidy up** button (words and icon, beside Refresh) does the same. Drag a chip's violet
    right-edge handle onto another chip: a thick violet line. Amber dots are suggestions; click one: joined.
-10. Select the 01-company-history chip, ask "When did the Austin move happen?" in the bar at the bottom. **Pass:** the answer chip
+10. On Harbor Insights' Canvas select the 01-company-history chip (on another notebook, any source chip), ask "When did the Austin move happen?" in the bar at the bottom. **Pass:** the answer chip
     lands beside it, joined by a line, and used only that source. **Review**: grade one answer Good; its review badge goes. The
     Contradictions insight exists, so a **red line** joins 01 and 02; click it: both claims in the inspector.
 11. Time lens **7d** hides older threads and shows "−n"; **All** brings them back. Double-click a chip: a floating window with the real
@@ -155,7 +157,7 @@ else is taken as passed.
 
 ## 8. Deep answers and the bench (6 minutes; the bench from step 1 is done by now)
 
-23. Harbor Insights, Ask: `/deep How many employees does Harbor Lights have, and when was it founded?` **Pass:** a step rail (Plan →
+23. Harbor Insights (NOT Harbor Lights: the planted disagreements live only in Harbor Insights), Ask: `/deep How many employees does Harbor Lights have, and when was it founded?` **Pass:** a step rail (Plan →
     Gather → Check → Write → Verify) with the running step pulsing; Check names 63 vs 71 and 2014 vs 2015; the answer has `###`
     sections and **Where the sources disagree** with both figures cited; Verify ends "every citation checked" or "n citations dropped".
     About a minute. Click a `[n]`: the passage opens. **Send back:** the Check lines and the Verify line.
@@ -163,7 +165,7 @@ else is taken as passed.
     Ask "What happens when a shipment is late, and who handles the credit?" **Pass:** both halves in one answer (5 percent credit, two
     days; regional manager and Marcus Lindqvist). `/deep What does the notebook say about the company's espresso machine suppliers?`
     **Pass:** Gather lines say "nothing in this notebook", a one-line refusal, no invented suppliers.
-25. Settings › Diagnostics › **Research bench**: **Pass:** the header is green "Deep answer passes the bar"; the table shows plain vs
+25. Settings › Diagnostics › **Research bench** (the Notebook picker must read Harbor Insights): **Pass:** the header is green "Deep answer passes the bar"; the table shows plain vs
     deep. **Open blind sheet**: judge the 8 A/B pairs before opening the key. **Send back:** the summary rows, your 8 verdicts, the key.
 
 ## 9. The lock, FileVault and the menu bar item (8 minutes)

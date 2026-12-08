@@ -231,6 +231,14 @@ import Testing
         #expect(ClaimCheck.describe(found).contains("DISAGREE"))
     }
 
+    @Test func claimCheckLeavesTwoFactsInOnePassageAlone() {
+        // Founded in 2014, moved in 2019: the same passage states both years, so a copy that says 2014 does not disagree.
+        let handbook = "Harbor Lights Coffee began roasting in Portland, Maine in 2014 and moved its roastery to Austin, Texas in 2019."
+        let copy = "The company began roasting in Portland, Maine in 2014 and still roasts every bean by hand."
+        #expect(ClaimCheck.conflicts([handbook, copy], sourceOf: ["docx", "txt"]).isEmpty)
+        #expect(ClaimCheck.mentions(handbook, "2019") && !ClaimCheck.mentions(copy, "2019") && !ClaimCheck.mentions("in 20190", "2019"))
+    }
+
     @Test func citationCheckDropsMismatchesAndKeepsText() {
         let passages = ["The roastery moved to Austin, Texas, in 2019 after the Portland lease ended.", "A late shipment earns the account a credit of 5 percent of the order."]
         let answer = "The roastery moved to Austin in 2019 [1]. Late shipments earn a 5 percent credit [1]. The company sells 3.5 million bags a year [2]. e.g. this stays whole.\n\n### Heading\n- A list item with Austin [1]."

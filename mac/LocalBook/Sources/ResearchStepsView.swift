@@ -17,9 +17,10 @@ struct ResearchStepsView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             HStack(spacing: 0) {
-                ForEach(Array(ResearchProgress.Step.allCases.enumerated()), id: \.element) { i, step in
+                let steps = railSteps
+                ForEach(Array(steps.enumerated()), id: \.element) { i, step in
                     stepChip(step)
-                    if i < ResearchProgress.Step.allCases.count - 1 {
+                    if i < steps.count - 1 {
                         Rectangle().fill(connectorColor(after: step)).frame(height: 1.5).frame(maxWidth: .infinity)
                     }
                 }
@@ -55,6 +56,12 @@ struct ResearchStepsView: View {
         .background(RoundedRectangle(cornerRadius: 10).fill(Color(nsColor: .controlBackgroundColor)))
         .accessibilityElement(children: .combine)
         .accessibilityLabel(accessibilityText)
+    }
+
+    /// A finished run shows only the steps it ran: a web search ends at Gather, and dimmed Check · Write · Verify
+    /// after it read as a run that stopped.
+    private var railSteps: [ResearchProgress.Step] {
+        progress.isFinished ? ResearchProgress.Step.allCases.filter { progress.state($0) != .skipped } : ResearchProgress.Step.allCases
     }
 
     /// Every line when expanded; otherwise the running step's lines plus every warning, so the compact view still

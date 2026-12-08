@@ -457,11 +457,26 @@ struct CanvasPane: View {
                 .gesture(
                     DragGesture(minimumDistance: 2)
                         .onChanged { v in
+                            // Drawn map: a drag that begins on a block moves that thing (a card takes its chips along);
+                            // it used to pan until the real chip was reached by zooming in, so a move took two goes.
+                            if panStart == nil, dragging == nil, !detail, let n = node(at: v.startLocation) {
+                                dragging = (n.id, CGPoint(x: n.x, y: n.y)); select(n.id)
+                            }
+                            if let d = dragging, let current = layout.node(d.id) {
+                                let nx = d.start.x + v.translation.width / zoom, ny = d.start.y + v.translation.height / zoom
+                                let ddx = nx - current.x, ddy = ny - current.y
+                                engine.move(d.id, x: nx, y: ny)
+                                if current.isTopic { for m in layout.members(of: d.id) { engine.move(m.id, x: m.x + ddx, y: m.y + ddy) } }
+                                return
+                            }
                             let start = panStart ?? pan
                             if panStart == nil { panStart = pan }
                             pan = CGSize(width: start.width + v.translation.width, height: start.height + v.translation.height)
                         }
-                        .onEnded { _ in panStart = nil }
+                        .onEnded { _ in
+                            if dragging != nil { dragging = nil; engine.save() }
+                            panStart = nil
+                        }
                 )
             edgesLayer
             if !detail { overviewLayer }

@@ -383,11 +383,11 @@ struct MenuBarPanel: View {
             HStack(spacing: 8) {
                 MenuBarButton("New Note", symbol: "square.and.pencil") { QuickCapture.shared.show(.note) }
                     .disabled(model.lock.locked || model.library.notebooks.isEmpty)
-                MenuBarButton(pasted ?? "Paste", symbol: "doc.on.clipboard") { paste() }
+                MenuBarButton(pasted ?? "+ Source", symbol: "plus") { paste() }
                     .disabled(model.lock.locked || model.currentNotebookId == nil || model.intake.working)
                 recordButton
             }
-            Text(model.library.notebooks.isEmpty ? "Ask, paste and record need a notebook first." : "Notes and pastes go to “\(notebookTitle)”. ⌃⌥L asks, ⌃⌥N notes, from any app.")
+            Text(model.library.notebooks.isEmpty ? "Ask, + Source and record need a notebook first." : "Notes and sources go to “\(notebookTitle)”. ⌃⌥L asks, ⌃⌥N notes, from any app.")
                 .font(.caption2).foregroundStyle(.tertiary).lineLimit(2)
         }
         .padding(.horizontal, 14).padding(.vertical, 10)
