@@ -89,8 +89,12 @@ extension LibraryModel {
         found = Array(found.prefix(Self.deepPassageCap))
         // Retrieval finds something for nearly any question; the model says whether what it found answers THIS one.
         if let main = subs.first, !gaps.contains(main), !found.isEmpty {
-            let top = found.filter { $0.foundBy.contains(0) }.prefix(4).map(\.hit.text)
-            let verdict = await AgentText.generate(gemma, instructions: ResearchBrief.boundaryInstructions, prompt: ResearchBrief.boundaryPrompt(question: question, passages: top.isEmpty ? found.prefix(4).map(\.hit.text) : Array(top)), tokens: 4, temperature: 0, label: "deep")
+            // The passages the question itself found first, then the sub-questions' best, six in all.
+            let byMain = found.filter { $0.foundBy.contains(0) }, rest = found.filter { !$0.foundBy.contains(0) }
+            let shown = Array((byMain + rest).prefix(6)).map(\.hit.text)
+            let verdict = await AgentText.generate(gemma, instructions: ResearchBrief.boundaryInstructions, prompt: ResearchBrief.boundaryPrompt(question: question, passages: shown), tokens: 4, temperature: 0, label: "deep")
+            let said = (verdict ?? "").trimmingCharacters(in: CharacterSet.alphanumerics.inverted).lowercased()
+            progress.note(.gather, "does the notebook answer this? " + (said.isEmpty ? "no clear reply, going on" : said))
             if ResearchBrief.saysNo(verdict) { gaps.insert(main, at: 0) }
         }
         // The first sub-question is the question itself. When the notebook has nothing on it, the deep path refuses
@@ -112,8 +116,9 @@ extension LibraryModel {
 
         // CHECK
         progress.begin(.check); show()
-        let conflicts = ClaimCheck.conflicts(texts, sourceOf: ordered.map(\.sourceId))
-        if conflicts.isEmpty { progress.note(.check, "no numbers or dates disagree", ok: true) }
+        let allConflicts = ClaimCheck.conflicts(texts, sourceOf: ordered.map(\.sourceId))
+        let conflicts = ClaimCheck.relevant(allConflicts, to: question, subQuestions: subs)
+        if conflicts.isEmpty { progress.note(.check, allConflicts.isEmpty ? "no numbers or dates disagree" : "\(allConflicts.count) disagreement\(allConflicts.count == 1 ? "" : "s") in the passages, none about the question", ok: true) }
         for c in conflicts { progress.note(.check, "[\(c.a)] says \(c.valueA), [\(c.b)] says \(c.valueB) about \(c.about)", ok: false) }
         if !gaps.isEmpty { progress.note(.check, "not in this notebook: " + gaps.joined(separator: "; ")) }
         progress.finish(.check); show()

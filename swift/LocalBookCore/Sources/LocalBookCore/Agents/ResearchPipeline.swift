@@ -229,7 +229,7 @@ public enum ClaimCheck {
                 guard shared.count >= 2 || strong >= 1 else { continue }
                 let key = "\(min(f.passage, g.passage))/\(max(f.passage, g.passage))/\(shared.sorted().joined(separator: ","))"
                 guard seen.insert(key).inserted else { continue }
-                out.append(Conflict(a: f.passage, b: g.passage, valueA: f.value, valueB: g.value, about: shared.prefix(3).joined(separator: " "), snippetA: f.snippet, snippetB: g.snippet))
+                out.append(Conflict(a: f.passage, b: g.passage, valueA: f.value, valueB: g.value, about: shared.prefix(5).joined(separator: " "), snippetA: f.snippet, snippetB: g.snippet))
                 if out.count >= limit { return out }
             }
         }
@@ -247,6 +247,18 @@ public enum ClaimCheck {
             if b.contains(w) || (w.count >= 5 && b.contains { AnswerBoundary.sharesStem($0, w) }) { out.append(w) }
         }
         return out
+    }
+
+    /// The disagreements that bear on the question: what the two facts are about (the words both passages put next
+    /// to the number) shares a content word, or a stem, with the question or a sub-question. A note about late
+    /// shipments does not need to report that two passages count the staff differently.
+    public static func relevant(_ conflicts: [Conflict], to question: String, subQuestions: [String] = []) -> [Conflict] {
+        let asked = ([question] + subQuestions).flatMap(AnswerBoundary.words(of:))
+            .filter { $0.count >= 4 && !AnswerBoundary.stopwords.contains($0) && parseNumber($0) == nil }
+        guard !asked.isEmpty else { return conflicts }
+        return conflicts.filter { c in
+            AnswerBoundary.words(of: c.about).contains { w in asked.contains { $0 == w || AnswerBoundary.sharesStem($0, w) } }
+        }
     }
 
     /// The lines the writer is given, so it reports the disagreement instead of hiding it.
@@ -458,8 +470,8 @@ public enum ResearchBrief {
             Write the answer as a short research note in markdown:
             1. **In short**: the direct answer in two or three sentences, cited.
             2. One `###` section per sub-question that the passages answer, two to five sentences each, every fact cited like [3] or [2, 5]. Skip a sub-question the passages do not cover.
-            3. If there are disagreements, a `### Where the sources disagree` section that gives both numbers with their citations.
-            4. If there are gaps, a one-line `### Not in this notebook`.
+            3. Only if a disagreement is listed above: a `### Where the sources disagree` section that gives both numbers with their citations. No disagreement listed means no such section; do not hunt for other differences between the passages.
+            4. Only if a gap is listed above: a one-line `### Not in this notebook`. Otherwise leave that section out.
             Use only the passages. Never invent a number, date or name. Keep the whole note under \(maxWords) words.
             """
         return p
@@ -471,12 +483,14 @@ public enum ResearchBrief {
 
     /// The boundary question asked before writing: retrieval always finds something, and a deep answer built from
     /// the sub-questions alone padded 300 words about plans and shipping when the notebook had nothing on the question.
-    public static let boundaryInstructions = "You check whether notes answer a question. Reply with one word: yes or no."
+    public static let boundaryInstructions = "You check whether notes answer a question. Reply with one word: yes, partly or no."
+    /// Three answers, and only a clear "no" refuses: a comparison the notebook half-answers (the carriers of two
+    /// regions, late shipments of one) is "partly", and the note then says what is missing.
     public static func boundaryPrompt(question: String, passages: [String]) -> String {
         "Question: \(question)\n\nPassages:\n" + passages.enumerated().map { "[\($0.offset + 1)] \(String($0.element.prefix(700)))" }.joined(separator: "\n\n")
-            + "\n\nDo the passages say anything that answers the question, even in part? Facts about the same company or topic that do not bear on the question do not count. Answer yes or no."
+            + "\n\nDo the passages answer the question? Reply yes if they answer it, partly if they answer some part of it (one side of a comparison, one of two things asked), and no only if nothing in them bears on any part of the question. Facts about the same company that do not touch the question do not count as an answer. One word."
     }
-    /// "No", "**No**", "No, they do not." → true; anything else (yes, empty, unsure) → false, so a flaky reply never hides an answer.
+    /// "No", "**No**", "No, they do not." → true; anything else (yes, partly, empty, unsure) → false, so a flaky reply never hides an answer.
     public static func saysNo(_ reply: String?) -> Bool {
         let w = (reply ?? "").lowercased().trimmingCharacters(in: CharacterSet.alphanumerics.inverted)
         return w == "no" || w.hasPrefix("no ") || w.hasPrefix("no,") || w.hasPrefix("no.")

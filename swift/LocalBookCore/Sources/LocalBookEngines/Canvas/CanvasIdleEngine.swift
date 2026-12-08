@@ -57,7 +57,8 @@ public final class CanvasIdleEngine {
     }
 
     /// The pass now, as if the Mac had been quiet for `idle` seconds (the inspector's button; a test without the wait).
-    public func runNow(idle: TimeInterval = CanvasIdle.awayBeforeResearch) async { await pass(idle: idle) }
+    /// The user is at the keyboard when they press the button, so this pass does not yield to them.
+    public func runNow(idle: TimeInterval = CanvasIdle.awayBeforeResearch) async { await pass(idle: idle, force: true) }
 
     /// One line on where the clock stands, for the inspector.
     public var standing: String {
@@ -78,17 +79,19 @@ public final class CanvasIdleEngine {
 
     /// One pass over every notebook that has a map. `idle` says how long the Mac has been quiet; research needs the
     /// longer away-time and the cool-down. `lookup` is the web half, swappable for tests; nil skips it.
-    public func pass(idle: TimeInterval, now: Date = Date(),
+    public func pass(idle: TimeInterval, now: Date = Date(), force: Bool = false,
                      lookup: ((String) async -> [SiteSearch.Result])? = CanvasIdleEngine.webLookup) async {
         guard !running else { return }
         running = true; lastPass = now
         defer { running = false }
-        let notebooks = (library?.notebooks.map(\.id) ?? []).filter { FileManager.default.fileExists(atPath: CanvasStore.url(notebook: $0).path) }
+        let all = library?.notebooks.map(\.id) ?? []
+        let notebooks = all.filter { FileManager.default.fileExists(atPath: CanvasStore.url(notebook: $0).path) }
+        if force { for id in all where !notebooks.contains(id) { reports[id] = Report(when: now, connections: 0, note: "no map built yet (Refresh the Canvas first)") } }
         let lastResearch = UserDefaults.standard.object(forKey: Self.cooldownKey) as? Date ?? .distantPast
         var mayResearch = lookup != nil && idle >= CanvasIdle.awayBeforeResearch && now.timeIntervalSince(lastResearch) >= CanvasIdle.researchCooldown
         for id in notebooks {
-            // The user came back: leave the rest for the next quiet spell.
-            if let nowIdle = Self.secondsIdle(), nowIdle < CanvasIdle.quietBeforeConnections { break }
+            // The user came back: leave the rest for the next quiet spell (not when they asked for this pass).
+            if !force, let nowIdle = Self.secondsIdle(), nowIdle < CanvasIdle.quietBeforeConnections { break }
             var layout = CanvasStore.load(notebook: id)
             guard layout.threads.count >= 2 else { reports[id] = Report(when: now, connections: 0, note: "fewer than two things on the map"); continue }
             let vectors = CanvasEngine.loadVectors(notebook: id)

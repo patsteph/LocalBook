@@ -940,7 +940,10 @@ struct CanvasPane: View {
             Text("Left alone for ten minutes, the map draws the connections it is sure of (lavender); away for half an hour with a network, it looks one gap up on the web (rose). Offline it only connects.")
                 .font(.caption2).foregroundStyle(.tertiary)
         }
-        if let r = report, let note = r.note { Text("Last pass at \(r.when.formatted(date: .omitted, time: .shortened)): \(note).").font(.caption2).foregroundStyle(.secondary) }
+        if let r = report {
+            let did = r.note ?? "\(r.connections) connection\(r.connections == 1 ? "" : "s") drawn" + (r.researched.map { ", looked up “\($0.prefix(50))”" } ?? "")
+            Text("Last pass at \(r.when.formatted(date: .omitted, time: .shortened)): \(did).").font(.caption2).foregroundStyle(.secondary)
+        }
         HStack(spacing: 6) {
             Text(Agents.canvasIdle.standing).font(.caption2).foregroundStyle(.tertiary)
             Spacer()

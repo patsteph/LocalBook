@@ -237,6 +237,19 @@ import Testing
         #expect(ResearchBrief.boundaryPrompt(question: "q?", passages: ["a", "b"]).contains("[2] b"))
     }
 
+    @Test func claimCheckKeepsOnlyDisagreementsAboutTheQuestion() {
+        let a = "Harbor Lights Coffee was founded by Rosa Alvarez in Portland, Maine, in 2014. The FY23 review counted 63 employees across the roastery, two cafes and the field team. It reached 180 wholesale accounts by Q4 2021."
+        let b = "Harbor Lights Coffee says it now employs 71 people and expects to pass 300 wholesale accounts by year-end. Founder Rosa Alvarez, who started the company in 2015, told us the subscription has 2,400 members."
+        let all = ClaimCheck.conflicts([a, b], sourceOf: ["history", "press"])
+        #expect(all.contains { Set([$0.valueA, $0.valueB]) == ["180", "300"] })
+        let staff = ClaimCheck.relevant(all, to: "How many employees does Harbor Lights have, and when was it founded?")
+        #expect(staff.contains { Set([$0.valueA, $0.valueB]) == ["63", "71"] })
+        #expect(staff.contains { Set([$0.valueA, $0.valueB]) == ["2014", "2015"] })
+        #expect(!staff.contains { Set([$0.valueA, $0.valueB]) == ["180", "300"] })
+        #expect(ClaimCheck.relevant(all, to: "What is the night-shift wellness program?").isEmpty)
+        #expect(ClaimCheck.relevant(all, to: "???").count == all.count)      // nothing to go on: keep them all
+    }
+
     @Test func claimCheckLeavesTwoFactsInOnePassageAlone() {
         // Founded in 2014, moved in 2019: the same passage states both years, so a copy that says 2014 does not disagree.
         let handbook = "Harbor Lights Coffee began roasting in Portland, Maine in 2014 and moved its roastery to Austin, Texas in 2019."
