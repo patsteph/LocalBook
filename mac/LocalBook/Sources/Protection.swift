@@ -141,14 +141,11 @@ enum LoginItem {
     static func openSettings() { SMAppService.openSystemSettingsLoginItems() }
 }
 
-/// Settings › Security › the protection and background sections.
+/// Settings › Security › the lock and encryption sections. What runs while the window is closed is `BackgroundSettings`
+/// in General.
 struct ProtectionSettings: View {
     @Environment(AppModel.self) private var model
-    @AppStorage(MenuBarPanel.keepRunningKey) private var keepRunning = true
     @State private var fileVault: FileVaultStatus.State = .unknown("checking…")
-    @State private var loginOn = LoginItem.isOn
-    @State private var loginProblem: String?
-    @State private var hotKeys = GlobalHotKeys.enabled
 
     var body: some View {
         let lock = model.lock
@@ -177,6 +174,19 @@ struct ProtectionSettings: View {
             Text("The library lives inside LocalBook's own container, which only LocalBook (and you, in the Finder) can open. A sandboxed app cannot mount its own encrypted disk image the way the old app did, so the disk's encryption is the layer here; backups are encrypted on their own, and the recovery phrase opens them anywhere.")
                 .font(.callout).foregroundStyle(.secondary)
         }
+        .task { fileVault = await FileVaultStatus.read() }
+    }
+}
+
+/// Settings › General › While the window is closed: the menu bar item, the hot keys and opening at login. These are how the
+/// agents run while you are not looking, so they sit with the app's other everyday choices, not under Security.
+struct BackgroundSettings: View {
+    @AppStorage(MenuBarPanel.keepRunningKey) private var keepRunning = true
+    @State private var loginOn = LoginItem.isOn
+    @State private var loginProblem: String?
+    @State private var hotKeys = GlobalHotKeys.enabled
+
+    var body: some View {
         Section("While the window is closed") {
             Toggle("Keep LocalBook in the menu bar when its window is closed", isOn: $keepRunning)
             Text("Closing the window leaves LocalBook running, so the Collector, the Correspondent, the People profiler and the daily backup keep their schedules. The menu bar item shows what is running, takes a question, a note, a paste or a meeting recording, and opens the window again. Quit from there, or with ⌘Q, to stop everything.")
@@ -195,7 +205,8 @@ struct ProtectionSettings: View {
             Text("Together, these are how the agents run while you are not looking: LocalBook opens with your Mac and stays in the menu bar. Nothing runs when the Mac is asleep or you are logged out; a due schedule simply runs at the next chance.")
                 .font(.callout).foregroundStyle(.secondary)
         }
-        .task { fileVault = await FileVaultStatus.read(); loginOn = LoginItem.isOn }
+        .task { loginOn = LoginItem.isOn }
         .onChange(of: hotKeys) { _, on in GlobalHotKeys.enabled = on }
     }
 }
+

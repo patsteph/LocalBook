@@ -4,13 +4,13 @@ import LocalBookEngines
 import Observation
 import SwiftUI
 
-/// Settings › Models › Lab, shown only with developer tools on (Settings › Diagnostics). The old app's Evaluator for the
-/// Swift Mac: pick a model already on this Mac, run it through the course (speed, probes, the notebook questions of the
+/// Settings › Models › Lab, shown only with Developer tools on (Settings › General). The speed test with its history,
+/// and the old app's Evaluator for the Swift Mac: pick a model already on this Mac, run it through the course (speed, probes, the notebook questions of the
 /// research bench), keep the run, and lay any two runs side by side. The model that answers is not changed by a run;
 /// "Use this model" after a run is the one-click switch.
 @MainActor @Observable
 final class ModelLabModel {
-    private(set) var history: [ModelLab.Run] = ModelLab.history(in: ParityDiagnostics.folder)
+    private(set) var history: [ModelLab.Run] = ModelLab.history(in: DiagnosticsFiles.folder)
     private(set) var running = false
     private(set) var progress = LibraryModel.ModelLabProgress(done: 0, total: 1, line: "")
     private(set) var last: ModelLab.Run?
@@ -27,7 +27,7 @@ final class ModelLabModel {
     private var task: Task<Void, Never>?
 
     // Fast jobs
-    private(set) var fastResults: [FastJobs.Result] = FastJobs.history(in: ParityDiagnostics.folder)
+    private(set) var fastResults: [FastJobs.Result] = FastJobs.history(in: DiagnosticsFiles.folder)
     private(set) var fastRunning = false
     private(set) var fastReportURL: URL?
     var profileName: String = FastJobs.profiles[0].name
@@ -55,21 +55,21 @@ final class ModelLabModel {
             guard let self else { return }
             fastResults.removeAll { $0.setup == r.setup }          // one row per set-up, the latest
             fastResults.insert(r, at: 0)
-            FastJobs.save(fastResults, in: ParityDiagnostics.folder)
+            FastJobs.save(fastResults, in: DiagnosticsFiles.folder)
             writeFastReport()
             fastRunning = false
         }
     }
 
     func writeFastReport() {
-        let url = ParityDiagnostics.folder.appending(path: "fast-jobs-\(Int(Date().timeIntervalSince1970)).md")
+        let url = DiagnosticsFiles.folder.appending(path: "fast-jobs-\(Int(Date().timeIntervalSince1970)).md")
         try? FastJobs.markdown(fastResults, answerModelGB: answerModelGB, profile: profile).data(using: .utf8)?.write(to: url)
         fastReportURL = url
     }
 
     func forgetFast(_ setup: String) {
         fastResults.removeAll { $0.setup == setup }
-        FastJobs.save(fastResults, in: ParityDiagnostics.folder)
+        FastJobs.save(fastResults, in: DiagnosticsFiles.folder)
     }
 
     func openFixture(_ url: URL) {
@@ -104,8 +104,8 @@ final class ModelLabModel {
             guard let self else { return }
             last = run
             history.insert(run, at: 0)
-            ModelLab.save(history, in: ParityDiagnostics.folder)
-            let url = ParityDiagnostics.folder.appending(path: "model-lab-\(Int(run.date.timeIntervalSince1970))-\(run.model).md")
+            ModelLab.save(history, in: DiagnosticsFiles.folder)
+            let url = DiagnosticsFiles.folder.appending(path: "model-lab-\(Int(run.date.timeIntervalSince1970))-\(run.model).md")
             try? ModelLab.markdown(run).data(using: .utf8)?.write(to: url)
             lastReportURL = url
             if runA == nil { runA = history.dropFirst().first?.id }
@@ -118,7 +118,7 @@ final class ModelLabModel {
 
     func forget(_ ids: Set<UUID>) {
         history.removeAll { ids.contains($0.id) }
-        ModelLab.save(history, in: ParityDiagnostics.folder)
+        ModelLab.save(history, in: DiagnosticsFiles.folder)
         if let a = runA, ids.contains(a) { runA = nil }
         if let b = runB, ids.contains(b) { runB = nil }
     }
@@ -127,7 +127,7 @@ final class ModelLabModel {
 
     func writeComparison() {
         guard let a = run(runA), let b = run(runB) else { return }
-        let url = ParityDiagnostics.folder.appending(path: "model-lab-compare-\(Int(Date().timeIntervalSince1970)).md")
+        let url = DiagnosticsFiles.folder.appending(path: "model-lab-compare-\(Int(Date().timeIntervalSince1970)).md")
         try? ModelLab.markdown(comparing: a, with: b).data(using: .utf8)?.write(to: url)
         compareURL = url
         NSWorkspace.shared.open(url)
@@ -139,12 +139,14 @@ struct ModelLabView: View {
     @Bindable var lab: ModelLabModel
     let studio: LLMStudioModel
     @State private var selection: Set<UUID> = []
+    @State private var benchSelection: Set<UUID> = []
     @State private var importing = false
 
     private var library: LibraryModel { model.library }
 
     var body: some View {
         Form {
+            speedSection
             setup
             if lab.running || lab.fastRunning { progressSection }
             if let r = lab.last { resultSection(r) }
@@ -162,6 +164,46 @@ struct ModelLabView: View {
             Button("OK", role: .cancel) {}
         } message: { Text(lab.errorMessage ?? "") }
     }
+
+    // MARK: speed test
+
+    /// The speed test alone (the course runs it too): a 500-token prompt and a 160-token answer on the model answering now,
+    /// kept so models can be compared across runs.
+    private var speedSection: some View {
+        Section {
+            HStack {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("Speed test on \(AnswerModels.shortName(studio.chosenId))")
+                    Text("A 500-token prompt and a 160-token answer; first word, words per second and memory are kept.")
+                        .font(.footnote).foregroundStyle(.secondary)
+                }
+                Spacer()
+                if studio.benchRunning { ProgressView().controlSize(.small) }
+                Button("Run") { Task { await studio.bench(library: library) } }
+                    .disabled(studio.benchRunning || library.answerModelState != .ready || library.answering || lab.running || lab.fastRunning)
+            }
+            if library.answerModelState != .ready { Text("The answer model is not loaded yet.").font(.footnote).foregroundStyle(.secondary) }
+            if let p = studio.benchProblem { Text(p).font(.footnote).foregroundStyle(.orange) }
+            if studio.history.isEmpty {
+                Text("No runs yet.").font(.callout).foregroundStyle(.secondary)
+            } else {
+                Table(studio.history, selection: $benchSelection) {
+                    TableColumn("Model") { Text($0.model).lineLimit(1) }.width(min: 140)
+                    TableColumn("When") { Text($0.date.formatted(date: .abbreviated, time: .shortened)) }.width(min: 110)
+                    TableColumn("First word") { Text(seconds($0.firstWordSeconds)) }.width(70)
+                    TableColumn("Tokens/s") { Text(number($0.tokensPerSecond, 1)) }.width(70)
+                    TableColumn("Peak memory") { Text("\(Int($0.peakFootprintMB)) MB") }.width(90)
+                }
+                .frame(height: min(220, 28 + CGFloat(studio.history.count) * 24))
+                .contextMenu(forSelectionType: UUID.self) { ids in
+                    Button("Remove", role: .destructive) { studio.forget(ids) }
+                }
+            }
+        } header: { Text("Speed test") }
+    }
+
+    private func seconds(_ v: Double) -> String { v.isNaN ? "–" : v.formatted(.number.precision(.fractionLength(2))) + " s" }
+    private func number(_ v: Double, _ digits: Int) -> String { v.isNaN ? "–" : v.formatted(.number.precision(.fractionLength(digits))) }
 
     // MARK: setup
 

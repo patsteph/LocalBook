@@ -12,8 +12,6 @@ import SwiftUI
 @MainActor @Observable
 public final class StudioEngine {
     public init() {}
-    /// Settings key: let the critic look at each visual (Mac, off by default: it costs one vision call per picture).
-    public static let criticKey = "studio.visualCritic"
     /// Whether every run of digits in `value` ("180", "87%", "$2.5M") occurs in the passages, so a stat is only ever a
     /// figure the notes hold. A value without digits (a short fact) passes.
     static func grounded(_ value: String, in passages: [LibraryHit]) -> Bool {
@@ -238,9 +236,9 @@ public final class StudioEngine {
                 if let next, defects(next).count < found.count { spec = next }
                 SoakTrace.log("studio visual: lint found \(found.count) defect(s); the second fill \(next.map { defects($0).count < found.count } == true ? "fixed it" : "was no better")")
             }
-            // The critic, when asked for and the model can look: one vision call, and one more fill when the verdict is
-            // below the bar, kept only when the critic likes it better.
-            let wantCritic = critic ?? UserDefaults.standard.bool(forKey: Self.criticKey)
+            // The critic, whenever the model can look (always on: nothing in Studio is optional, 2026-12-08): one vision
+            // call, and one more fill when the verdict is below the bar, kept only when the critic likes it better.
+            let wantCritic = critic ?? true
             if wantCritic, library.answerModelSeesImages, let eyes = await library.plainAnswerModel() {
                 status = "Looking it over…"
                 if let verdict = await VisualCritic.judge(spec, with: eyes) {

@@ -42,7 +42,7 @@ enum WhatsNew {
             Item(symbol: "text.bubble", title: "Ask, then adjust",
                  detail: "A fresh notebook opens on one field. The knobs (length, voice, sources, Studio) appear with the first answer. Each notebook keeps its own chat, and answers stay inside the notebook."),
             Item(symbol: "gearshape.2", title: "Settings moved",
-                 detail: "General, Sync, Models (the LLM Studio: locker, browse, speed test, hardware), Library, Agents (keys, local API, MCP setup), Security (lock, backups, recovery phrase), Diagnostics."),
+                 detail: "General, Sync, Models (locker and browse), Library, Agents (keys, local API, MCP setup), Security (lock, backups, recovery phrase)."),
             Item(symbol: "rectangle.3.group", title: "Insights is one pane",
                  detail: "Timeline, knowledge graph, contradictions, comparison, perspectives, topics, findings and the writing assistant live together under Insights (⌥⌘4)."),
             Item(symbol: "envelope", title: "Correspondent reads Mail.app or IMAP",
@@ -64,7 +64,7 @@ enum WhatsNew {
             Item(symbol: "camera.viewfinder", title: "The scan pipeline from the phone",
                  detail: "The Mac camera scans pages; the phone-to-Mac capture sessions of the old app are not ported."),
             Item(symbol: "heart.text.square", title: "Health portal and update checks",
-                 detail: "Settings › Diagnostics has the parity and bench tools; the old dashboard pages are not."),
+                 detail: "The old dashboard pages are not here; the research bench and the model lab are behind Developer tools in Settings › General."),
         ]),
     ]
 }

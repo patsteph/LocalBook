@@ -4,9 +4,11 @@ import LocalBookCore
 import LocalBookEngines
 import SwiftUI
 
-/// Settings, one tab per subject. The tabs are the map of every Settings panel the Python app has, grouped the
-/// Mac way; each fills in during the phase named in `01-absorption-map.md`.
+/// Settings, one tab per subject: six for everyone, and Diagnostics only while Developer tools (General, at the bottom) is
+/// on. Nothing a tester sees is a test, a gate or a fixture; those live behind the switch (settings cleanup, 2026-12-08).
 struct SettingsView: View {
+    @AppStorage("developerTools") private var developerTools = false
+
     var body: some View {
         TabView {
             Tab("General", systemImage: "gear") { GeneralSettings() }
@@ -15,22 +17,41 @@ struct SettingsView: View {
             Tab("Library", systemImage: "books.vertical") { LibrarySettings() }
             Tab("Agents", systemImage: "person.2") { AgentsSettings() }
             Tab("Security", systemImage: "lock") { SecuritySettings() }
-            Tab("Diagnostics", systemImage: "stethoscope") { DiagnosticsSettings() }
+            if developerTools {
+                Tab("Diagnostics", systemImage: "stethoscope") { DiagnosticsSettings() }
+            }
         }
         .scenePadding()
         .frame(width: 680, height: 560)
     }
 }
 
-/// Settings › General: the voices. Answer length lives on the Ask bar, where it is used (one home per choice); the tone
-/// note in front of every answer is always on, so it is not a setting ("Ask, then adjust", 2026-12-01).
+/// Settings › General: the voices, how LocalBook behaves while its window is closed, and the Developer tools switch.
+/// Answer length lives on the Ask bar, where it is used (one home per choice); the tone note in front of every answer
+/// is always on, so it is not a setting ("Ask, then adjust", 2026-12-01).
 struct GeneralSettings: View {
     var body: some View {
         Form {
             ReadAloudSettings()
             StudioVoiceSettings()
+            BackgroundSettings()
+            DeveloperToolsSection()
         }
         .formStyle(.grouped)
+    }
+}
+
+/// The one switch that brings the Diagnostics tab and the Models › Lab segment back, the way Safari keeps its developer
+/// features under Advanced. Off for everyone by default; runs and reports are kept either way.
+struct DeveloperToolsSection: View {
+    @AppStorage("developerTools") private var developerTools = false
+
+    var body: some View {
+        Section {
+            Toggle("Developer tools", isOn: $developerTools)
+        } footer: {
+            Text("Adds a Diagnostics tab (the research bench, maintenance, compute, logs) and the Lab segment in Models, where any model on this Mac goes through the same course and runs are compared. Off by default.")
+        }
     }
 }
 
@@ -115,14 +136,6 @@ struct SyncSettings: View {
                 Text("A second Mac pairs with the first the way the iPhone does (that Mac: Let a device pair with this one), copies the notebooks it is given over your own network, and sends its notes, Studio items and edits back. Only what changed moves, in either direction.")
                     .font(.footnote)
             }
-            Section {
-                HStack {
-                    Text("Moves every notebook, every source's text, your notes and Studio items from the LocalBook already on this Mac. The old app must be running; nothing in it is changed.")
-                        .font(.callout).foregroundStyle(.secondary)
-                    Spacer()
-                    Button("Move My Library Here…") { model.showImport = true }
-                }
-            } header: { Text("From the LocalBook on this Mac") }
             PhoneHostSections()
             Section {
                 if model.paired {
@@ -182,7 +195,6 @@ struct SyncSettings: View {
     }
 }
 
-/// Settings › Library: what is on this Mac, the folders it watches, and the maintenance commands of the old app.
 /// This Mac as the host of the phone link: pair an iPhone, see the devices paired, choose which notebooks they get.
 struct PhoneHostSections: View {
     @Environment(AppModel.self) private var model
@@ -274,10 +286,10 @@ struct PhoneHostSections: View {
     }
 }
 
+/// Settings › Library: what is on this Mac and the folders it watches. The repair commands (re-index, repair vectors) are
+/// in Diagnostics, behind Developer tools; the image model is chosen in Models › Browse.
 struct LibrarySettings: View {
     @Environment(AppModel.self) private var model
-    @AppStorage(StudioEngine.criticKey) private var visualCritic = false
-    @AppStorage(AppModel.imageModelKey) private var imageModel = AppModel.imageModelChoice
     @State private var counts = LibraryStore.Counts()
     @State private var folders: [LibraryStore.WatchedFolder] = []
     @State private var busy = false
@@ -285,26 +297,12 @@ struct LibrarySettings: View {
 
     private var library: LibraryModel { model.library }
 
-    /// The chosen image model, if one is.
-    private var chosenImagery: (any VisualImagery)? { model.imagery }
-
-    /// What Settings says about the chosen image model.
-    private var imageryLine: String {
-        switch chosenImagery?.state ?? .absent {
-        case .absent: "The weights (about \(imageModel == "klein" ? 6 : 10) GB) download after the answer model is ready."
-        case .downloading(let p, let part): "Downloading, \(Int(p * 100)) % (\(part))."
-        case .ready: "Ready. Value propositions and infographics get a painted backdrop under their title, and the Whiteboard, Sketch and Photo themes paint the whole page; the first takes a minute or two while the model loads."
-        case .failed(let why): "The download failed (\(why))."
-        }
-    }
-
     var body: some View {
         Form {
             Section("On this Mac") {
                 LabeledContent("Notebooks", value: "\(counts.notebooks)")
                 LabeledContent("Sources", value: "\(counts.sources)")
                 LabeledContent("Passages", value: "\(counts.chunks)")
-                LabeledContent("Sources made here", value: "\(counts.localSources)")
                 HStack {
                     Text("Data folder").foregroundStyle(.secondary)
                     Spacer()
@@ -329,80 +327,17 @@ struct LibrarySettings: View {
                         Button("Stop Watching") { run { await library.unwatchFolder(f.id) } }.disabled(busy)
                     }
                 }
-                HStack {
-                    Spacer()
-                    Button("Add Folder…") { NotificationCenter.default.post(name: .watchFolder, object: nil) }
-                }
-            } header: { Text("Watched folders") }
-            Section {
-                HStack {
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text("Re-index sources made here")
-                        Text("Cuts and embeds the \(counts.localSources) sources this Mac read itself again, with the current search model.").font(.caption).foregroundStyle(.secondary)
-                    }
-                    Spacer()
-                    Button("Re-index") { run { let r = await library.reindexLocalSources(enrich: false) { s in status = s }; status = done(r) } }
-                        .disabled(busy || counts.localSources == 0)
-                }
-                HStack {
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text("Repair empty vectors")
-                        Text(counts.emptyVectors == 0 ? "Every passage has its vector." : "\(counts.emptyVectors) passages have no vector and cannot be found by meaning.")
-                            .font(.caption).foregroundStyle(.secondary)
-                    }
-                    Spacer()
-                    Button("Repair") { run { let r = await library.repairEmptyVectors { s in status = s }; status = done(r) } }
-                        .disabled(busy || counts.emptyVectors == 0)
-                }
                 if busy || !status.isEmpty {
                     HStack(spacing: 8) {
                         if busy { ProgressView().controlSize(.small) }
                         Text(status).font(.callout).foregroundStyle(.secondary)
                     }
                 }
-            } header: { Text("Maintenance") }
-            Section {
-                Toggle("Have the answer model look over each visual", isOn: $visualCritic)
-                Text(library.answerModelSeesImages
-                     ? "After a visual is drawn, the model looks at the picture and scores it; one below the bar is filled once more with its note. Adds a few seconds per visual."
-                     : library.gemma == nil
-                     ? "Waiting for the answer model to finish loading."
-                     : "The answer model loaded without its vision tower, so it cannot look at pictures. " + (AnswerModels.visionProblem.map { "The loader said: \($0)" } ?? "Choose a model with vision, such as Gemma 4."))
-                    .font(.callout).foregroundStyle(.secondary)
-                Picker("Image model for backdrops", selection: $imageModel) {
-                    Text("FLUX.1 schnell").tag("schnell")
-                    Text("FLUX.2 Klein 4B").tag("klein")
-                    Text("None").tag("none")
-                }
-                .onChange(of: imageModel) { _, _ in model.applyImageModel() }
-                if let chosen = chosenImagery {
-                    Text(imageModel == "klein" ? KleinImagery.note : SchnellImagery.note).font(.callout).foregroundStyle(.secondary)
-                    HStack(spacing: 8) {
-                        if case .downloading = chosen.state { ProgressView().controlSize(.small) }
-                        Text(imageryLine).font(.callout).foregroundStyle(.secondary)
-                        Spacer()
-                        if case .failed = chosen.state { Button("Try again") { Task { await chosen.prepare() } } }
-                    }
-                    Text("The backdrop is painted, then painted again from itself for finer detail. The answer model writes the art direction first, and the diagram's colours follow the picture.")
-                        .font(.callout).foregroundStyle(.secondary)
-                } else {
-                    Text("No image model: these forms draw a coloured band instead. Nothing is downloaded.").font(.callout).foregroundStyle(.secondary)
-                }
-                if imageModel != "klein", KleinImagery.anythingOnDisk {
-                    HStack { Spacer(); Button("Remove Klein weights") { model.klein.deleteWeights() } }
-                }
-                if imageModel != "schnell", SchnellImagery.anythingOnDisk {
-                    HStack { Spacer(); Button("Remove schnell weights") { model.schnell.deleteWeights() } }
-                }
-            } header: { Text("Studio visuals") }
-            Section {
                 HStack {
-                    Text("Moves every notebook, every source's text, your notes and Studio items from the LocalBook already on this Mac. The old app must be running; nothing in it is changed.")
-                        .font(.callout).foregroundStyle(.secondary)
                     Spacer()
-                    Button("Move My Library Here…") { model.showImport = true }
+                    Button("Add Folder…") { NotificationCenter.default.post(name: .watchFolder, object: nil) }
                 }
-            } header: { Text("From the LocalBook on this Mac") }
+            } header: { Text("Watched folders") }
         }
         .formStyle(.grouped)
         .task { await reload() }
@@ -425,24 +360,10 @@ struct LibrarySettings: View {
         }
     }
 
-    private func done(_ r: LibraryModel.MaintenanceReport) -> String {
-        r.failed.isEmpty ? "Done: \(r.done)." : "Done: \(r.done); \(r.failed.count) failed. \(r.failed.first ?? "")"
-    }
-
     private func notebookTitle(_ id: String) -> String { library.notebooks.first { $0.id == id }?.title ?? "a notebook that is gone" }
 
     private func lastScan(_ f: LibraryStore.WatchedFolder) -> String {
         guard let at = f.lastScan, let date = ISO8601DateFormatter().date(from: at) else { return "not scanned yet" }
         return "last scan \(date.formatted(.relative(presentation: .named))): \(f.lastReport ?? "")"
-    }
-}
-
-struct SettingsPlaceholder: View {
-    let line: String
-    var body: some View {
-        Form {
-            Text(line).foregroundStyle(.secondary)
-        }
-        .formStyle(.grouped)
     }
 }

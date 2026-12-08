@@ -44,7 +44,7 @@ struct AgentsSettings: View {
                 Spacer()
                 if api.isListening { Button("Stop") { api.stop() } } else { Button("Start") { Task { await api.start() } } }
             }
-            Text("Agents on this Mac (Claude Code, Claude Desktop, Jocasta, the browser extension) reach LocalBook at \(api.address). It answers only to programs on this Mac; web pages are refused. Nothing here needs the internet.")
+            Text("Agents on this Mac (Claude Code, Claude Desktop, anything that speaks MCP) reach LocalBook at \(api.address). It answers only to programs on this Mac; web pages are refused. Nothing here needs the internet.")
                 .font(.caption).foregroundStyle(.secondary)
         } header: { Text("Local API") }
     }
@@ -64,7 +64,7 @@ struct AgentsSettings: View {
                 HStack(alignment: .firstTextBaseline) {
                     VStack(alignment: .leading, spacing: 2) {
                         Text(key.companionId).font(.body.weight(.medium))
-                        Text(key.scopes.joined(separator: " · ") + (key.lastUsedAt.map { " · last used \(short($0))" } ?? " · never used"))
+                        Text(key.scopes.map(Self.scopeLabel).joined(separator: " · ") + (key.lastUsedAt.map { " · last used \(short($0))" } ?? " · never used"))
                             .font(.caption).foregroundStyle(.secondary)
                     }
                     Spacer()
@@ -80,11 +80,11 @@ struct AgentsSettings: View {
                 }
                 HStack(spacing: 14) {
                     ForEach(CompanionKeys.scopes, id: \.self) { scope in
-                        Toggle(scope, isOn: Binding(get: { scopes.contains(scope) }, set: { on in if on { scopes.insert(scope) } else { scopes.remove(scope) } }))
+                        Toggle(Self.scopeLabel(scope), isOn: Binding(get: { scopes.contains(scope) }, set: { on in if on { scopes.insert(scope) } else { scopes.remove(scope) } }))
                             .toggleStyle(.checkbox).font(.callout)
                     }
                 }
-                Text("mcp lets the agent search and read; all_notebooks lets it search every notebook in one call (only @curator does that otherwise); llm is the OpenAI-style /v1; memory lets it remember and recall.")
+                Text("Search and read is what Claude Code and Claude Desktop need. Every notebook lets the agent search all of them in one call (otherwise only @curator does). Chat API is the OpenAI-style endpoint for other tools.")
                     .font(.caption).foregroundStyle(.secondary)
                 HStack {
                     Button("Issue Key") { api.issue(newName, scopes: Array(scopes)); newName = "" }
@@ -95,7 +95,7 @@ struct AgentsSettings: View {
                 }
             }
         } header: { Text("Agent keys") } footer: {
-            Text("A key is shown once; LocalBook keeps only a hash. Keys issued by the old app work here when its companion_keys.json is copied into this app's folder.")
+            Text("A key is shown once; LocalBook keeps only a hash. Keys you issued in the LocalBook you had before came over with your library.")
         }
     }
 
@@ -166,7 +166,20 @@ struct AgentsSettings: View {
                 Button("Forget everything \(a) wrote", role: .destructive) { Task { await api.deleteMemories(from: a) } }
             }
         } header: { Text("Memory") } footer: {
-            Text("Core facts and long-term memories, each tagged with who wrote them. Agents with the memory scope read and add here; the chat starts reading memory with the agents build.")
+            Text("Core facts and long-term memories, each tagged with who wrote them. Agents with the Memory scope read and add here; answers in the Ask bar read them too.")
+        }
+    }
+
+    /// The scopes in plain words; the wire names stay in the key sheet's config.
+    static func scopeLabel(_ scope: String) -> String {
+        switch scope {
+        case "mcp": "Search and read"
+        case "all_notebooks": "Every notebook"
+        case "llm": "Chat API"
+        case "memory": "Memory"
+        case "audio": "Audio"
+        case "events": "Events"
+        default: scope
         }
     }
 

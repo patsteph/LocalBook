@@ -3,8 +3,8 @@ import UniformTypeIdentifiers
 import LocalBookCore
 import SwiftUI
 
-/// Settings › Security: backups, the recovery phrase, restoring, the Touch ID lock, encryption at rest and the
-/// menu bar item that keeps the agents working while the window is closed (`Protection.swift`).
+/// Settings › Security: backups, the recovery phrase, restoring, the Touch ID lock and encryption at rest
+/// (`Protection.swift`).
 struct SecuritySettings: View {
     @Environment(AppModel.self) private var model
     @State private var phraseEntry = ""

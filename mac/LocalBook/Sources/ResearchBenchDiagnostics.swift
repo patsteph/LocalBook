@@ -49,7 +49,7 @@ final class ResearchBenchDiagnostics {
             guard let self, !Task.isCancelled else { self?.running = false; return }
             report = result
             let stamp = Int(Date().timeIntervalSince1970)
-            let folder = ParityDiagnostics.folder
+            let folder = DiagnosticsFiles.folder
             try? result.json().write(to: folder.appending(path: "research-bench-\(stamp).json"))
             let md = folder.appending(path: "research-bench-\(stamp).md")
             try? result.markdown().data(using: .utf8)?.write(to: md)

@@ -4,11 +4,10 @@ import LocalBookEngines
 import Observation
 import SwiftUI
 
-/// LLM Studio, as Settings › Models: the Locker (models on this Mac, which one answers), Browse (Hugging Face, with
-/// "will it fit"), the Evaluator (a speed test with history for comparing models), Hardware, and with developer tools
-/// on (Settings › Diagnostics) the Lab: the old app's quality evaluator, one model through the course, runs compared. The Python app's
-/// LLM Studio had the same four ideas; the Mac keeps them in one Settings tab, with the answer model loaded by the
-/// package's `LibraryModel` and chosen through `AnswerModels`.
+/// Settings › Models: the Locker (models on this Mac, which one answers, what this Mac has to give them) and Browse
+/// (answer models from Hugging Face with "will it fit", and the two image models), and with Developer tools on
+/// (Settings › General) the Lab: the speed test and the old app's quality evaluator, one model through the course, runs
+/// compared. The answer model is loaded by the package's `LibraryModel` and chosen through `AnswerModels`.
 @MainActor @Observable
 final class LLMStudioModel {
     private(set) var downloaded: [AnswerModels.Downloaded] = []
@@ -100,9 +99,7 @@ struct LLMStudioView: View {
     @Environment(AppModel.self) private var model
     @State private var studio = LLMStudioModel()
     @State private var section = "locker"
-    @AppStorage("searchUnits") private var searchUnits = "ane"
     @State private var confirmDelete: String?
-    @State private var benchSelection: Set<UUID> = []
     @AppStorage("developerTools") private var developerTools = false
     @State private var lab = ModelLabModel()
     @State private var browseRole = "answer"
@@ -114,15 +111,13 @@ struct LLMStudioView: View {
     var body: some View {
         VStack(spacing: 0) {
             Picker("", selection: $section) {
-                Text("Locker").tag("locker"); Text("Browse").tag("browse"); Text("Evaluator").tag("evaluator"); Text("Hardware").tag("hardware")
+                Text("Locker").tag("locker"); Text("Browse").tag("browse")
                 if developerTools { Text("Lab").tag("lab") }
             }
             .pickerStyle(.segmented).labelsHidden().padding(.horizontal, 20).padding(.top, 8)
             Group {
                 switch section {
                 case "browse": browse
-                case "evaluator": evaluator
-                case "hardware": hardware
                 case "lab" where developerTools: ModelLabView(lab: lab, studio: studio)
                 default: locker
                 }
@@ -147,7 +142,6 @@ struct LLMStudioView: View {
                 if case .failed = library.answerModelState { Button("Load again") { Task { await library.reloadAnswerModel() } } }
                 LabeledContent("Search model", value: searchLine)
                 Text(library.rerankerLine).font(.callout).foregroundStyle(.secondary)
-                Text(library.recipeLine).font(.callout).foregroundStyle(.secondary)
             } header: { Text("Loaded on this Mac") }
             Section {
                 if studio.downloaded.isEmpty {
@@ -176,6 +170,12 @@ struct LLMStudioView: View {
             } header: { Text("On this Mac") } footer: {
                 Text("“Use” switches the answer model now; it is reloaded while you wait. Right-click a model to remove it.")
             }
+            Section("This Mac") {
+                LabeledContent("Memory", value: gb(studio.budget.physicalGB))
+                LabeledContent("Available to models", value: gb(studio.budget.workingSetGB))
+                LabeledContent("LocalBook is using", value: gb(studio.budget.inUseGB))
+                LabeledContent("Device", value: "\(DeviceDescription.model) · \(DeviceDescription.system)")
+            }
         }
         .formStyle(.grouped)
     }
@@ -192,7 +192,8 @@ struct LLMStudioView: View {
 
     /// Image models: only what this build's own FLUX pipelines can load, so exactly these two are listed and nothing else
     /// from Hugging Face is offered (Patrick, 2026-12-03). Each is named by maker and text encoders; "Use" picks it for the
-    /// Studio backdrops, and the weights download after the answer model is ready, as in Settings › Library.
+    /// Studio backdrops, and the weights download after the answer model is ready. This is the image model's one home:
+    /// its state, a retry and the removal of unused weights are here too (settings cleanup, 2026-12-08).
     private var browseImages: some View {
         Form {
             Section {
@@ -202,10 +203,40 @@ struct LLMStudioView: View {
                     Button("Use no image model") { imageModel = "none"; model.applyImageModel() }
                 }
             } header: { Text("Image models that run here") } footer: {
-                Text("Backdrops are painted by the app's own FLUX pipelines, so these two are the image models this build can load. Other image models on Hugging Face cannot run here and are not listed. Removing weights is in Settings › Library › Studio visuals.")
+                Text("Backdrops are painted by the app's own FLUX pipelines, so these two are the image models this build can load. Other image models on Hugging Face cannot run here and are not listed.")
             }
+            Section {
+                if let chosen = model.imagery {
+                    HStack(spacing: 8) {
+                        if case .downloading = chosen.state { ProgressView().controlSize(.small) }
+                        Text(imageryLine(chosen)).font(.callout).foregroundStyle(.secondary)
+                        Spacer()
+                        if case .failed = chosen.state { Button("Try again") { Task { await chosen.prepare() } } }
+                    }
+                    Text("The backdrop is painted, then painted again from itself for finer detail. The answer model writes the art direction first, and the diagram's colours follow the picture.")
+                        .font(.callout).foregroundStyle(.secondary)
+                } else {
+                    Text("No image model: these forms draw a coloured band instead. Nothing is downloaded.").font(.callout).foregroundStyle(.secondary)
+                }
+                if imageModel != "klein", KleinImagery.anythingOnDisk {
+                    HStack { Spacer(); Button("Remove Klein weights") { model.klein.deleteWeights() } }
+                }
+                if imageModel != "schnell", SchnellImagery.anythingOnDisk {
+                    HStack { Spacer(); Button("Remove schnell weights") { model.schnell.deleteWeights() } }
+                }
+            } header: { Text("Studio backdrops") }
         }
         .formStyle(.grouped)
+    }
+
+    /// What Settings says about the chosen image model.
+    private func imageryLine(_ chosen: any VisualImagery) -> String {
+        switch chosen.state {
+        case .absent: "The weights (about \(imageModel == "klein" ? 6 : 10) GB) download after the answer model is ready."
+        case .downloading(let p, let part): "Downloading, \(Int(p * 100)) % (\(part))."
+        case .ready: "Ready. Value propositions and infographics get a painted backdrop under their title, and the Whiteboard, Sketch and Photo themes paint the whole page; the first takes a minute or two while the model loads."
+        case .failed(let why): "The download failed (\(why))."
+        }
     }
 
     private func imageRow(_ name: String, tag: String, note: String, downloaded: Bool) -> some View {
@@ -351,65 +382,6 @@ struct LLMStudioView: View {
 
     /// Only models this build can load are listed (Patrick, 2026-12-03); the rest are counted, not shown.
     private var runnable: [AnswerModels.Found] { studio.found.filter { studio.compat[$0.id]?.runs == true } }
-
-    // MARK: Evaluator
-
-    private var evaluator: some View {
-        VStack(spacing: 0) {
-            Form {
-                Section {
-                    HStack {
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text("Speed test on \(AnswerModels.shortName(studio.chosenId))")
-                            Text("A 500-token prompt and a 160-token answer; first word, words per second and memory are kept so models can be compared.")
-                                .font(.footnote).foregroundStyle(.secondary)
-                        }
-                        Spacer()
-                        if studio.benchRunning { ProgressView().controlSize(.small) }
-                        Button("Run") { Task { await studio.bench(library: library) } }
-                            .disabled(studio.benchRunning || library.answerModelState != .ready || library.answering)
-                    }
-                    if library.answerModelState != .ready { Text("The answer model is not loaded yet.").font(.footnote).foregroundStyle(.secondary) }
-                    if let p = studio.benchProblem { Text(p).font(.footnote).foregroundStyle(.orange) }
-                }
-            }
-            .formStyle(.grouped).frame(height: 120)
-            Table(studio.history, selection: $benchSelection) {
-                TableColumn("Model") { Text($0.model).lineLimit(1) }.width(min: 150)
-                TableColumn("When") { Text($0.date.formatted(date: .abbreviated, time: .shortened)) }.width(min: 120)
-                TableColumn("First word") { Text(seconds($0.firstWordSeconds)) }.width(70)
-                TableColumn("Tokens/s") { Text(number($0.tokensPerSecond, 1)) }.width(70)
-                TableColumn("Prompt tok/s") { Text(number($0.promptTokensPerSecond, 0)) }.width(80)
-                TableColumn("Peak memory") { Text("\(Int($0.peakFootprintMB)) MB") }.width(90)
-            }
-            .contextMenu(forSelectionType: UUID.self) { ids in
-                Button("Remove", role: .destructive) { studio.forget(ids) }
-            }
-            if studio.history.isEmpty { Text("No runs yet.").font(.callout).foregroundStyle(.secondary).padding(.bottom, 8) }
-        }
-    }
-
-    // MARK: Hardware
-
-    private var hardware: some View {
-        Form {
-            Section("Memory") {
-                LabeledContent("In this Mac", value: gb(studio.budget.physicalGB))
-                LabeledContent("Available to models (GPU working set)", value: gb(studio.budget.workingSetGB))
-                LabeledContent("LocalBook is using", value: gb(studio.budget.inUseGB))
-                LabeledContent("Device", value: "\(DeviceDescription.model) · \(DeviceDescription.system)")
-            }
-            Section {
-                Picker("Search runs on", selection: $searchUnits) {
-                    Text("Neural Engine").tag("ane")
-                    Text("GPU").tag("gpu")
-                }
-                Text("Takes effect the next time the app opens. Answers always run on the GPU (MLX).").font(.callout).foregroundStyle(.secondary)
-            } header: { Text("Compute") }
-        }
-        .formStyle(.grouped)
-        .task { studio.reload() }
-    }
 
     // MARK: words
 
