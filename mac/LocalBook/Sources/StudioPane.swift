@@ -224,6 +224,8 @@ private struct MakeSheet: View {
     @State private var style: AudioStyle = .casual
     @State private var videoStyle: VideoStyle = .clean
     @State private var accent: AudioAccent = .british
+    /// A briefing's style (the old app's skills; the user's own came over in the migration). Empty: the plain briefing.
+    @AppStorage("studio.briefingStyle") private var skillId = ""
     // Any of the Kokoro voices Read aloud offers, for the two podcast hosts and the video narrator; kept between sheets.
     @AppStorage("studio.voiceA") private var voiceA = "bf_emma"
     @AppStorage("studio.voiceB") private var voiceB = "bm_george"
@@ -259,6 +261,16 @@ private struct MakeSheet: View {
                             .onSubmit { Task { await make() } }
                         Text(kind.makeLine(notebook.title)).font(.callout).foregroundStyle(.secondary)
                     }
+                    if kind == .doc {
+                        Section("Style") {
+                            Picker("Style", selection: $skillId) {
+                                Text("Briefing").tag("")
+                                ForEach(SkillsStore.all()) { s in Text(s.builtin ? s.name : "\(s.name) · yours").tag(s.id) }
+                            }
+                            .labelsHidden()
+                            if let s = SkillsStore.skill(skillId), !s.description.isEmpty { Text(s.description).font(.callout).foregroundStyle(.secondary) }
+                        }
+                    }
                     if let why = engine.error { Text(why).font(.callout).foregroundStyle(.orange) }
                 }
                 .formStyle(.grouped)
@@ -272,13 +284,13 @@ private struct MakeSheet: View {
                 .padding(14)
             }
         }
-        .frame(width: 480, height: engine.working ? 460 : 280)
+        .frame(width: 480, height: engine.working ? 460 : (kind == .doc ? 370 : 280))
         .interactiveDismissDisabled(engine.working)
         .task { if autoStart, !engine.working { await make() } }
     }
 
     private func make() async {
-        if let made = await engine.make(kind, in: notebook, topic: topic, count: count, notebookOnly: notebookOnly, style: style, videoStyle: videoStyle, accent: accent, voices: kind == .audio ? [voiceA, voiceB] : (kind == .video ? [narrator] : nil), layout: layout, detail: detail, theme: kind == .visual ? theme : nil, library: library) {
+        if let made = await engine.make(kind, in: notebook, topic: topic, count: count, notebookOnly: notebookOnly, style: style, videoStyle: videoStyle, accent: accent, voices: kind == .audio ? [voiceA, voiceB] : (kind == .video ? [narrator] : nil), layout: layout, detail: detail, theme: kind == .visual ? theme : nil, skill: kind == .doc ? SkillsStore.skill(skillId) : nil, library: library) {
             onMade(made); dismiss()
         }
     }

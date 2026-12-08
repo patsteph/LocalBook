@@ -277,7 +277,12 @@ library, so first put it back to a first launch.
     the old videos and plays one; the Canvas of a notebook with an old journey has its questions without any menu action (the Canvas ▾
     menu has no "bring the journey" item any more); Settings › **Sync** lists your iPhone under paired devices. If the old app watched
     folders, the Done screen lists them to add again under File › Watch Folder…. If the old app had a preferred notebook, the window
-    opened on it.
+    opened on it. **Added 2026-12-08:** the Done screen also counts visuals, "briefing styles of yours", "Voice profile" (or "No voice
+    profile to bring"), blocked senders, weekly bundles and routing rules, matching the old app. Studio of a notebook that had
+    visuals shows them and opens one as the picture it was; Studio › **Make Briefing** › **Style** lists your old custom skills marked
+    "· yours" above the built-in ones (Summary, Deep Dive, FAQ…); Insights › **Writing** › Style › **My voice** shows "From your voice
+    profile… in the LocalBook you had"; Correspondent › **Inboxes** › **Senders** lists the blocked senders ("Blocked") and the weekly
+    ones ("Weekly, Monday 8:00") from the old app, and the ⋯ menu on a waiting item can block or bundle a sender.
 44. The phone: the Done screen says "Your iPhone needs one tap to follow" and this Mac is listening. On the iPhone, Settings › Mac ›
     **Pair with a Mac**, pick this Mac: the code appears on both screens; **Codes match** on the Done screen. **Pass:** the phone syncs
     from the Swift Mac within a minute, with the same notebooks. Quit the old app.

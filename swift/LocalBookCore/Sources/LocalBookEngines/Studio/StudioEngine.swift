@@ -46,7 +46,7 @@ public final class StudioEngine {
 
     /// Returns the saved item, or nil (with `error` set) when it could not be made. A visual with no `layout` has its
     /// form chosen by the engine (`VisualPick`): the words of the ask first, the model only when they name no form.
-    public func make(_ kind: StudioItem.Kind, in notebook: LibraryNotebookInfo, topic: String, count: Int, notebookOnly: Bool, style: AudioStyle = .casual, videoStyle: VideoStyle = .clean, accent: AudioAccent = .british, voices: [String]? = nil, layout: VisualSpec.Layout? = nil, detail: VisualSpec.Detail = .standard, theme: String? = nil, critic: Bool? = nil, library: LibraryModel) async -> StudioItem? {
+    public func make(_ kind: StudioItem.Kind, in notebook: LibraryNotebookInfo, topic: String, count: Int, notebookOnly: Bool, style: AudioStyle = .casual, videoStyle: VideoStyle = .clean, accent: AudioAccent = .british, voices: [String]? = nil, layout: VisualSpec.Layout? = nil, detail: VisualSpec.Detail = .standard, theme: String? = nil, critic: Bool? = nil, skill: StudioSkill? = nil, library: LibraryModel) async -> StudioItem? {
         guard !working else { return nil }
         working = true; error = nil; preview = ""; progress = 0; caption = ""; stopped = false
         try? await Task.sleep(for: .milliseconds(200))              // let the making screen appear before the heavy work starts
@@ -149,6 +149,11 @@ public final class StudioEngine {
             }
         } else {
             var request = request
+            if kind == .doc, let skill {
+                // A briefing style (the old app's skills): the brief leads, the default shape follows.
+                request = "Brief for this piece, which comes first: \(skill.prompt)\n\n" + request
+                SoakTrace.log("studio doc: style “\(skill.name)”")
+            }
             if kind == .doc {
                 // Outline first (one short call), so the briefing has a shape before a word of it is written.
                 status = "Planning the sections…"

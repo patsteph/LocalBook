@@ -77,6 +77,13 @@ the first sitting goes with it: export it first if you care.
     Settings › Sync lists your iPhone. If the old app had a preferred notebook, the window opened on it. **Send back:** how long the
     first move took, the counts, whether the picture stuttered or the fans came on, and any row that reads 0 where the old app had
     something.
+16a. **43, added 2026-12-08** The Done screen's next two rows read visuals, "briefing styles of yours", "Voice profile" (or "No voice
+    profile to bring"), blocked senders, weekly bundles, routing rules, each matching the old app. Studio of a notebook that had visuals
+    lists them and opens one as the picture it was. Studio › **Make Briefing** › **Style**: your old custom skills marked "· yours" above
+    Summary, Deep Dive, FAQ…; make one with a style and the text follows it. Insights › **Writing** › Style › **My voice**: the line
+    "From your voice profile… in the LocalBook you had". Correspondent › **Inboxes** › **Senders**: the old blocked senders read
+    "Blocked", the weekly ones "Weekly, Monday 8:00"; **Unblock** and the Live/Weekly switch work; the ⋯ menu on a waiting item offers
+    "Bundle this sender weekly" and "Block this sender". **Send back:** any of these that read 0 or empty where the old app had something.
 17. **44** The Done screen says "Your iPhone needs one tap to follow". On the iPhone, Settings › Mac › **Pair with a Mac**, pick this Mac;
     **Codes match** on the Done screen. **Pass:** the phone syncs from the Swift Mac within a minute with the same notebooks.
 18. **45** After the move, Settings › **Sync** no longer says "Paired with" the old LocalBook, and never "Mac not reachable" once the old

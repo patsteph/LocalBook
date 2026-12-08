@@ -122,6 +122,8 @@ struct MigrationSheet: View {
                         GridRow { stat(r.agentKeys, "agent keys"); stat(r.agents.collectors, "Collectors"); stat(r.agents.people, "People set-ups") }
                         GridRow { stat(r.agents.routedSenders, "mail senders routed"); Text(r.agents.curator ? "Curator profile" : "Curator left as is").font(.callout).foregroundStyle(.secondary); Text("\(Int(r.seconds)) s").font(.callout).foregroundStyle(.secondary) }
                         GridRow { stat(r.more.memories, "memories"); stat(r.more.findings + r.more.highlights, "findings and highlights"); stat(r.more.videos, "videos") }
+                        GridRow { stat(r.visuals, "visuals"); stat(r.more.skills, "briefing styles of yours"); Text(r.more.voiceProfile ? "Voice profile" : "No voice profile to bring").font(.callout).foregroundStyle(.secondary) }
+                        GridRow { stat(r.more.blockedSenders, "blocked senders"); stat(r.more.weeklySenders, "weekly bundles"); stat(r.more.routingRules, "routing rules") }
                     }
                     if !r.more.watchedFolders.isEmpty { watchedFolders(r.more.watchedFolders) }
                     if !r.problems.isEmpty {

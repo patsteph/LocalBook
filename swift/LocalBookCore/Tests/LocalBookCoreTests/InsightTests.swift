@@ -144,7 +144,9 @@ import Testing
         #expect(WritingAssistant.clean("```markdown\nHello there.\n```") == "Hello there.")
         #expect(WritingAssistant.clean("Here is the improved text:\n\nBetter.") == "Better.")
         #expect(WritingAssistant.wordCount("one two  three\nfour") == 4)
-        #expect(WritingAssistant.Task.allCases.count == 8 && WritingAssistant.Format.allCases.count == 8)
+        #expect(WritingAssistant.Task.allCases.count == 8 && WritingAssistant.Format.allCases.count == 9)
+        var voice = VoiceProfile(); voice.vocabulary = "plain, short words"
+        #expect(WritingAssistant.prompt(text: "x", task: .improve, format: .voice, maxWords: nil, reference: [], voice: voice).contains("Vocabulary: plain, short words"))
     }
 
     @Test func storesRoundTrip() { TestFolders.withTemporaryBase("lb-insights") { storesRoundTripBody() } }

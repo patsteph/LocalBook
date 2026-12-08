@@ -105,6 +105,7 @@ final class MigrationController {
             report = r
             fraction = 1
             model.importDone()
+            Agents.correspondent.reload()                    // the blocklist, weekly bundles and rules were written to its file
             if let primary = r.agents.primaryNotebook { model.selection = .notebook(primary) }
             // A pairing with the old app on this same Mac (how the library was first copied over) would keep saying
             // "Mac not reachable" once the old app is gone; the moved library stands on its own now.

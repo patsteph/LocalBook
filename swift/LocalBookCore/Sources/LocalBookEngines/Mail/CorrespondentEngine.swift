@@ -41,6 +41,39 @@ public final class CorrespondentEngine {
     /// For the settings the pane edits in place (the poll interval).
     public func replaceState(_ s: CorrespondentState) { state = s; save() }
 
+    /// After something else wrote the file (the migration): take it as it stands.
+    public func reload() { state = CorrespondentStore.load() }
+
+    // MARK: senders
+
+    public func block(_ sender: String, reason: String? = nil) {
+        state.block(sender, reason: reason)
+        state.queue.removeAll { MailRouter.normalizeSender($0.sender) == MailRouter.normalizeSender(sender) }
+        state.held.removeAll { MailRouter.normalizeSender($0.sender) == MailRouter.normalizeSender(sender) }
+        save()
+    }
+    public func unblock(_ sender: String) { state.unblock(sender); save() }
+    public func setMode(_ mode: SenderMode?, for sender: String) { state.setMode(mode, for: sender); save() }
+
+    /// Newsletters from weekly senders whose day has come go to their notebook now.
+    public func releaseHeld(library: LibraryModel, force: Bool = false) async {
+        let now = Date()
+        let due = state.held.filter { force || ($0.holdUntil ?? now) <= now }
+        guard !due.isEmpty else { return }
+        for item in due {
+            state.held.removeAll { $0.id == item.id }
+            let message = MailParser.parse(item.raw)
+            if let top = item.topCandidate,
+               await ingestNewsletter(message, classification: MailClassification(kind: .newsletter, confidence: top.confidence, summary: item.summary, topicTags: item.topicTags), notebook: top.notebookId, library: library) != nil {
+                EventLog.record("mail_ingested", notebook: top.notebookId, title: item.subject, detail: "weekly bundle from \(item.sender)")
+            } else {
+                var waiting = item; waiting.holdUntil = nil
+                if state.enqueue(waiting) { EventLog.record("mail_queued", notebook: nil, title: item.subject, detail: "weekly bundle without a notebook") }
+            }
+        }
+        save()
+    }
+
     public func remove(_ accountId: String) {
         state.accounts.removeAll { $0.id == accountId }
         state.queue.removeAll { $0.accountId == accountId }
@@ -104,12 +137,14 @@ public final class CorrespondentEngine {
             if due { await poll(a, library: library, trigger: "schedule") }
             if MailWriting.journalDue(account: a) { await sendJournal(a, library: library) }
         }
+        await releaseHeld(library: library)
     }
 
     // MARK: polling
 
     public func pollAll(library: LibraryModel) async {
         for a in state.accounts where a.enabled && a.isConfigured { await poll(a, library: library, trigger: "manual") }
+        await releaseHeld(library: library)
     }
 
     public func poll(_ account: MailAccount, library: LibraryModel, trigger: String = "manual") async {
@@ -211,6 +246,14 @@ public final class CorrespondentEngine {
             return
         }
 
+        // A blocked sender: marked read, never read, nothing made of it.
+        if state.isBlocked(message.sender) {
+            counts.transactional += 1
+            try? await mailbox.markRead(uid: uid, messageId: message.messageId)
+            EventLog.record("mail_blocked", notebook: nil, title: message.subject, detail: "blocked sender \(message.sender)")
+            return
+        }
+
         let classification = await classify(message, library: library)
         switch classification.kind {
         case .personal:
@@ -227,7 +270,17 @@ public final class CorrespondentEngine {
             else if let q = try? await library.documentVector(query) { decision = MailRouter.decide(query: q, notebooks: routing.notebooks, senderCorrections: state.corrections(for: message.sender)) }
             else { decision = .init(verb: .noMatch, reason: "embedding failed") }
             if decision.verb == .queue { decision = await confirmByPassages(decision, text: query, library: library) }
-            if decision.verb == .route, let top = decision.top {
+            let mode = state.mode(for: message.sender)
+            if decision.verb == .route, let top = decision.top, mode.bundle == .weekly {
+                // Bundled weekly: it waits, with its notebook decided, until the sender's day.
+                var item = MailQueueItem(kind: .newsletter, accountId: account.id, uid: uid, messageId: message.messageId, sender: message.sender, subject: message.subject, summary: classification.summary,
+                                         topicTags: classification.topicTags, topCandidate: top, alternatives: decision.alternatives, decisionReason: decision.reason, raw: raw)
+                item.holdUntil = mode.nextDue()
+                if !state.held.contains(where: { $0.messageId == item.messageId && !item.messageId.isEmpty }) { state.held.append(item) }
+                counts.queued += 1
+                EventLog.record("mail_held", notebook: top.notebookId, title: message.subject, detail: "weekly bundle from \(message.sender), due \(item.holdUntil!.formatted(date: .abbreviated, time: .shortened))")
+                try? await mailbox.markRead(uid: uid, messageId: message.messageId)
+            } else if decision.verb == .route, let top = decision.top {
                 guard await ingestNewsletter(message, classification: classification, notebook: top.notebookId, library: library) != nil else { counts.errors += 1; return }
                 counts.ingested += 1
                 EventLog.record("mail_ingested", notebook: top.notebookId, title: message.subject, detail: "newsletter from \(message.sender), \(decision.reason)")

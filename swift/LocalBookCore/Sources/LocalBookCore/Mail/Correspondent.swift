@@ -276,6 +276,8 @@ public struct MailQueueItem: Codable, Sendable, Hashable, Identifiable {
     public var decisionReason: String
     public var rawBase64: String
     public var createdAt: Date
+    /// Set on a newsletter from a sender bundled weekly: it waits in `held` until this moment, then goes to its notebook.
+    public var holdUntil: Date? = nil
 
     public init(id: String = UUID().uuidString.lowercased(), kind: Kind, accountId: String, uid: Int, messageId: String, sender: String, subject: String, summary: String,
                 topicTags: [String], topCandidate: MailRouter.Candidate?, alternatives: [MailRouter.Candidate], decisionReason: String, raw: Data, createdAt: Date = Date()) {
@@ -319,9 +321,52 @@ public struct MailRun: Codable, Sendable, Hashable, Identifiable {
 }
 
 /// Everything the Correspondent remembers, one JSON file under Mail/.
+/// A sender the user stopped reading from: new mail from them is marked read and left alone (the old app's blocklist).
+/// A snooze blocks only until its date.
+public struct BlockedSender: Codable, Sendable, Hashable, Identifiable {
+    public var email: String
+    public var reason: String?
+    public var blockedAt: Date
+    public var snoozeUntil: Date?
+    public var id: String { email }
+
+    public init(email: String, reason: String? = nil, blockedAt: Date = Date(), snoozeUntil: Date? = nil) {
+        self.email = MailRouter.normalizeSender(email); self.reason = reason; self.blockedAt = blockedAt; self.snoozeUntil = snoozeUntil
+    }
+    public func blocks(at now: Date = Date()) -> Bool { snoozeUntil.map { $0 > now } ?? true }
+}
+
+/// How often a sender's newsletters reach their notebook: as they arrive, or bundled once a week (the old app's
+/// weekly digest). `digestDay` is Monday 1 … Sunday 7; `digestHour` the hour of that day.
+public struct SenderMode: Codable, Sendable, Hashable {
+    public enum Bundle: String, Codable, Sendable, CaseIterable { case live, weekly }
+    public var bundle: Bundle
+    public var digestDay: Int
+    public var digestHour: Int
+
+    public init(bundle: Bundle = .weekly, digestDay: Int = 1, digestHour: Int = 8) {
+        self.bundle = bundle; self.digestDay = min(7, max(1, digestDay)); self.digestHour = min(23, max(0, digestHour))
+    }
+
+    /// The next moment the bundle is due after `now`.
+    public func nextDue(after now: Date = Date(), calendar: Calendar = .current) -> Date {
+        var cal = calendar
+        cal.firstWeekday = 2                                   // Monday first, as the old app counted
+        let weekdayComponent = digestDay == 7 ? 1 : digestDay + 1   // Calendar's Sunday = 1
+        var parts = DateComponents(); parts.weekday = weekdayComponent; parts.hour = digestHour; parts.minute = 0; parts.second = 0
+        return cal.nextDate(after: now, matching: parts, matchingPolicy: .nextTime) ?? now.addingTimeInterval(7 * 86_400)
+    }
+}
+
 public struct CorrespondentState: Codable, Sendable, Hashable {
     public var accounts: [MailAccount]
     public var queue: [MailQueueItem]
+    /// Senders whose mail is left alone.
+    public var blocked: [BlockedSender]
+    /// normalized sender → live or weekly. Missing means live.
+    public var senderModes: [String: SenderMode]
+    /// Newsletters from weekly senders waiting for their day.
+    public var held: [MailQueueItem]
     /// normalized sender → notebook id → times the user sent that sender there.
     public var senderRouting: [String: [String: Int]]
     public var seenMessageIds: [String]
@@ -333,13 +378,16 @@ public struct CorrespondentState: Codable, Sendable, Hashable {
     /// added follows it; both paths stay built in, and changing it leaves existing inboxes as they are.
     public var mailPath: MailAccount.Path
 
-    public init() { accounts = []; queue = []; senderRouting = [:]; seenMessageIds = []; seenHashes = []; runs = []; personalFolder = "LocalBook/Personal"; pollHours = 8; mailPath = .mailApp }
+    public init() { accounts = []; queue = []; blocked = []; senderModes = [:]; held = []; senderRouting = [:]; seenMessageIds = []; seenHashes = []; runs = []; personalFolder = "LocalBook/Personal"; pollHours = 8; mailPath = .mailApp }
 
-    enum CodingKeys: String, CodingKey { case accounts, queue, senderRouting, seenMessageIds, seenHashes, runs, personalFolder, pollHours, mailPath }
+    enum CodingKeys: String, CodingKey { case accounts, queue, blocked, senderModes, held, senderRouting, seenMessageIds, seenHashes, runs, personalFolder, pollHours, mailPath }
     public init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         accounts = try c.decodeIfPresent([MailAccount].self, forKey: .accounts) ?? []
         queue = try c.decodeIfPresent([MailQueueItem].self, forKey: .queue) ?? []
+        blocked = try c.decodeIfPresent([BlockedSender].self, forKey: .blocked) ?? []
+        senderModes = try c.decodeIfPresent([String: SenderMode].self, forKey: .senderModes) ?? [:]
+        held = try c.decodeIfPresent([MailQueueItem].self, forKey: .held) ?? []
         senderRouting = try c.decodeIfPresent([String: [String: Int]].self, forKey: .senderRouting) ?? [:]
         seenMessageIds = try c.decodeIfPresent([String].self, forKey: .seenMessageIds) ?? []
         seenHashes = try c.decodeIfPresent([String].self, forKey: .seenHashes) ?? []
@@ -367,6 +415,27 @@ public struct CorrespondentState: Codable, Sendable, Hashable {
         senderRouting[key] = bucket
     }
     public func corrections(for sender: String) -> [String: Int] { senderRouting[MailRouter.normalizeSender(sender)] ?? [:] }
+
+    // MARK: senders
+
+    public func isBlocked(_ sender: String, at now: Date = Date()) -> Bool {
+        let key = MailRouter.normalizeSender(sender)
+        return blocked.contains { $0.email == key && $0.blocks(at: now) }
+    }
+    public mutating func block(_ sender: String, reason: String? = nil, until: Date? = nil) {
+        let b = BlockedSender(email: sender, reason: reason, snoozeUntil: until)
+        blocked.removeAll { $0.email == b.email }
+        blocked.append(b)
+    }
+    public mutating func unblock(_ sender: String) { let key = MailRouter.normalizeSender(sender); blocked.removeAll { $0.email == key } }
+
+    public func mode(for sender: String) -> SenderMode { senderModes[MailRouter.normalizeSender(sender)] ?? SenderMode(bundle: .live) }
+    public mutating func setMode(_ mode: SenderMode?, for sender: String) {
+        let key = MailRouter.normalizeSender(sender)
+        if let mode, mode.bundle == .weekly { senderModes[key] = mode } else { senderModes[key] = nil }
+    }
+    /// The senders the Correspondent knows anything about: routed, bundled or blocked.
+    public var knownSenders: [String] { Array(Set(senderRouting.keys).union(senderModes.keys).union(blocked.map(\.email))).sorted() }
     /// Dedupes the queue on message id, as the old app did.
     @discardableResult public mutating func enqueue(_ item: MailQueueItem) -> Bool {
         if !item.messageId.isEmpty, queue.contains(where: { $0.messageId == item.messageId }) { return false }

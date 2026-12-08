@@ -36,11 +36,14 @@ public enum WritingAssistant {
 
     public enum Format: String, CaseIterable, Identifiable, Sendable {
         case professional, academic, casual, technical, blog, email, bullets, executive
+        /// The user's own voice, from the voice profile when there is one (the old app's "voice matched").
+        case voice
         public var id: String { rawValue }
         public var label: String {
             switch self {
             case .professional: "Professional"; case .academic: "Academic"; case .casual: "Casual"; case .technical: "Technical"
             case .blog: "Blog post"; case .email: "Email"; case .bullets: "Bullet points"; case .executive: "Executive summary"
+            case .voice: "My voice"
             }
         }
         var direction: String {
@@ -53,6 +56,7 @@ public enum WritingAssistant {
             case .email: "Style: concise, clear and action-oriented, as an email body."
             case .bullets: "Style: the key points as a bulleted list."
             case .executive: "Style: a high-level overview for decision makers, the conclusion first."
+            case .voice: "Style: the author's own voice, matched closely from the text itself: keep their word choice, sentence rhythm and tone."
             }
         }
     }
@@ -65,8 +69,8 @@ public enum WritingAssistant {
     """
 
     /// The prompt for `task` in `format` over `text`, with the notebook's passages as reference when given.
-    public static func prompt(text: String, task: Task, format: Format, maxWords: Int?, reference: [String]) -> String {
-        var p = task.direction + "\n" + format.direction
+    public static func prompt(text: String, task: Task, format: Format, maxWords: Int?, reference: [String], voice: VoiceProfile? = nil) -> String {
+        var p = task.direction + "\n" + (format == .voice && voice?.isEmpty == false ? voice!.direction : format.direction)
         if let maxWords { p += "\nTarget length: about \(maxWords) words." }
         if !reference.isEmpty {
             p += "\n\nReference passages from the user's notebook (use these facts, cite none):\n\n"

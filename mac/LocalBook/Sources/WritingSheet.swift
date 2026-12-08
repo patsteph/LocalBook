@@ -31,6 +31,7 @@ struct WritingSheet: View {
                 Stepper("About \(length) words", value: $length, in: 50...2_000, step: 50)
             }
             Text(task.blurb).font(.callout).foregroundStyle(.secondary)
+            if format == .voice { Text(Self.voiceLine()).font(.caption).foregroundStyle(.secondary) }
             Toggle("Use the notebook's passages as reference", isOn: $useNotebook).disabled(notebook == nil)
             HStack(alignment: .top, spacing: 12) {
                 VStack(alignment: .leading, spacing: 4) {
@@ -60,6 +61,14 @@ struct WritingSheet: View {
         .padding(20)
         .frame(width: 820, height: 560)
         .interactiveDismissDisabled(engine.working)
+    }
+
+    private static func voiceLine() -> String {
+        guard let p = VoiceProfileStore.load() else { return "No voice profile yet: the model matches the voice of the text itself." }
+        var line = "From your voice profile"
+        if p.sampleCount > 0 { line += ", built from " + String(p.sampleCount) + " samples of your writing" }
+        line += p.origin == "old-app" ? " in the LocalBook you had." : "."
+        return line
     }
 
     private func run() async {
