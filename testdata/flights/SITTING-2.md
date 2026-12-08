@@ -5,7 +5,7 @@ closed in its own thread (C4 explained, C6 15 of 15). This plan covers what is l
 sidebar, the Constellation explorer, the Canvas at the old depth, the menu bar item, deep answers), and drops what the first plan
 checked twice. About 50 minutes at the Mac, plus two unattended runs (the research bench, the model lab), plus two optional parts.
 
-**Before:** `git pull origin dev && git log --oneline -1` (expect the latest dev commit, at or after 199947d, CI green), rebuild
+**Before:** `git pull origin dev && git log --oneline -1` (expect the latest dev commit, at or after 0a5fb07, CI green), rebuild
 in Xcode. Old app quit. Two Terminals, left running: `cd testdata/flights && python3 -m http.server 8765` and
 `python3 scripts/flights_mailserver.py testdata/flights/mail`. Harbor Lights and Harbor Insights exist from the first sitting; if
 Harbor Insights is gone, make it again from `testdata/flights/insights-notebook/` (five files, a minute). Everything below is the
