@@ -175,7 +175,8 @@ public enum ClaimCheck {
         }
     }
 
-    static let window = 6
+    static let window = 6           // the snippet shown: a few words either side of the number
+    static let contextWindow = 8    // the words a fact is "about": wide enough to reach "founded by Rosa Alvarez in Portland, Maine, in 2014"
     static let ignoredNumbers: Set<String> = ["1", "2", "3", "4", "5", "6", "7", "8", "9", "10"]
 
     public static func facts(in text: String, passage: Int) -> [Fact] {
@@ -187,8 +188,9 @@ public enum ClaimCheck {
             guard let number = parseNumber(cleaned), !ignoredNumbers.contains(cleaned) else { continue }
             let isYear = number >= 1900 && number <= 2100 && !cleaned.contains(".") && !cleaned.contains(",")
             let lo = max(0, i - window), hi = min(tokens.count - 1, i + window)
+            let clo = max(0, i - contextWindow), chi = min(tokens.count - 1, i + contextWindow)
             var context: [String] = []
-            for j in lo...hi where j != i {
+            for j in clo...chi where j != i {
                 let w = tokens[j].lowercased().trimmingCharacters(in: CharacterSet.alphanumerics.inverted)
                 if w.count >= 3, !AnswerBoundary.stopwords.contains(w), parseNumber(w) == nil, !isMonth(w) { context.append(w) }
             }
