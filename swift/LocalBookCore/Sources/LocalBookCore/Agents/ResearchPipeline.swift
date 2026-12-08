@@ -163,6 +163,13 @@ public enum ClaimCheck {
         public var isYear: Bool
         public var context: [String]      // content words within a few words of it
         public var snippet: String
+        public var distance: [String: Int] = [:]   // how many tokens from the number each context word sits
+
+        /// How close `word` (or a word sharing its stem) sits to the number; far when it is not there.
+        func distance(to word: String) -> Int {
+            if let d = distance[word] { return d }
+            return distance.filter { AnswerBoundary.sharesStem($0.key, word) }.map(\.value).min() ?? 99
+        }
     }
     public struct Conflict: Codable, Sendable, Hashable, Identifiable {
         public var id: String { "\(a)/\(b)/\(valueA)/\(valueB)" }
@@ -190,12 +197,15 @@ public enum ClaimCheck {
             let lo = max(0, i - window), hi = min(tokens.count - 1, i + window)
             let clo = max(0, i - contextWindow), chi = min(tokens.count - 1, i + contextWindow)
             var context: [String] = []
+            var distance: [String: Int] = [:]
             for j in clo...chi where j != i {
                 let w = tokens[j].lowercased().trimmingCharacters(in: CharacterSet.alphanumerics.inverted)
-                if w.count >= 3, !AnswerBoundary.stopwords.contains(w), parseNumber(w) == nil, !isMonth(w) { context.append(w) }
+                if w.count >= 3, !AnswerBoundary.stopwords.contains(w), parseNumber(w) == nil, !isMonth(w) {
+                    context.append(w); distance[w] = min(distance[w] ?? 99, abs(j - i))
+                }
             }
             guard !context.isEmpty else { continue }
-            out.append(Fact(passage: passage, value: cleaned, number: number, isYear: isYear, context: context, snippet: tokens[lo...hi].joined(separator: " ")))
+            out.append(Fact(passage: passage, value: cleaned, number: number, isYear: isYear, context: context, snippet: tokens[lo...hi].joined(separator: " "), distance: distance))
         }
         return out
     }
@@ -216,7 +226,7 @@ public enum ClaimCheck {
         var facts: [Fact] = []
         for (i, p) in passages.enumerated() { facts += Self.facts(in: p, passage: i + 1) }
         var out: [Conflict] = []
-        var seen = Set<String>()
+        var seen: [String: (index: Int, closeness: Int)] = [:]    // one conflict per passage pair and subject: the one whose numbers sit nearest the subject words
         for i in facts.indices {
             for j in facts.indices where j > i {
                 let f = facts[i], g = facts[j]
@@ -230,12 +240,18 @@ public enum ClaimCheck {
                 let strong = shared.filter { $0.count >= 6 }.count
                 guard shared.count >= 2 || strong >= 1 else { continue }
                 let key = "\(min(f.passage, g.passage))/\(max(f.passage, g.passage))/\(shared.sorted().joined(separator: ","))"
-                guard seen.insert(key).inserted else { continue }
-                out.append(Conflict(a: f.passage, b: g.passage, valueA: f.value, valueB: g.value, about: shared.prefix(5).joined(separator: " "), snippetA: f.snippet, snippetB: g.snippet))
-                if out.count >= limit { return out }
+                // "employs 71 people and expects to pass 300 wholesale accounts": 71 is near "wholesale accounts" too, but 300 is nearer.
+                let closeness = shared.reduce(0) { $0 + f.distance(to: $1) + g.distance(to: $1) }
+                let conflict = Conflict(a: f.passage, b: g.passage, valueA: f.value, valueB: g.value, about: shared.prefix(5).joined(separator: " "), snippetA: f.snippet, snippetB: g.snippet)
+                if let had = seen[key] {
+                    if closeness < had.closeness { out[had.index] = conflict; seen[key] = (had.index, closeness) }
+                    continue
+                }
+                seen[key] = (out.count, closeness)
+                out.append(conflict)
             }
         }
-        return out
+        return Array(out.prefix(limit))
     }
 
     /// Whether `value` appears in `text` as a number of its own ("2019" in "moved in 2019", not in "20190").
