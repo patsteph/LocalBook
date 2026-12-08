@@ -1,9 +1,11 @@
 # Closing sitting: what is left, in one short list (2026-12-08)
 
 SITTING-2 is done except the items below. Everything there not named here passed. About 15 minutes at the Mac plus two unattended
-runs (the bench, the model lab), then the migration (8 minutes plus the move itself), then one optional part.
+runs (the bench, the model lab), the settings check (6 minutes), then the migration (8 minutes plus the move itself), then one optional
+part. Once the settings cleanup (PR 11) is on dev, "Settings › Diagnostics" means: Settings › General › **Developer tools** on, then the
+Diagnostics tab; the Lab is under Models while it is on.
 
-**Before:** `git pull origin dev && git log --oneline -1` (expect the latest dev commit, at or after 88ac5d1, CI green), rebuild in
+**Before:** `git pull origin dev && git log --oneline -1` (expect the latest dev commit, at or after 821d06b, CI green), rebuild in
 Xcode. Old app quit. One Terminal: `cd testdata/flights && python3 -m http.server 8765`. Harbor Insights must exist (five files from
 `testdata/flights/insights-notebook/`). **Send back, in one message:** the step numbers that did not pass with one line each, plus the
 lines marked **send back**. Everything else is taken as passed.
@@ -35,7 +37,7 @@ lines marked **send back**. Everything else is taken as passed.
 
 ## B. The model lab (3 minutes at the Mac, then unattended)
 
-8. **33** Settings › Diagnostics › **Developer tools** on. Settings › Models gains a **Lab** segment.
+8. **33** Developer tools on (Settings › Diagnostics today; Settings › General after PR 11). Settings › Models gains a **Lab** segment.
 9. **34–35** Lab: "Model under test" lists the models on this Mac (`name · family (maker)`, the current one "answering now"). "Ask the
    notebook questions too" on, Notebook = Harbor Insights, **Run the course**. A progress bar walks Speed test → Probe → Answer → Done
    while Ask in Harbor Lights still answers. At the end: a result card with the overall percent and a letter, six category rows, a
@@ -77,6 +79,12 @@ the first sitting goes with it: export it first if you care.
     Settings › Sync lists your iPhone. If the old app had a preferred notebook, the window opened on it. **Send back:** how long the
     first move took, the counts, whether the picture stuttered or the fans came on, and any row that reads 0 where the old app had
     something.
+16a. **43, added 2026-12-08** The Done screen also counts visuals, "briefing styles of yours", "Voice profile" (or "No voice profile to
+    bring"), blocked senders, weekly bundles and routing rules, matching the old app. Studio of a notebook that had visuals shows them
+    and opens one as the picture it was; Studio › **Make Briefing** › **Style** lists your old custom skills marked "· yours" above the
+    built-in ones; Insights › **Writing** › Style › **My voice** reads "From your voice profile… in the LocalBook you had";
+    Correspondent › **Inboxes** › **Senders** lists the blocked senders ("Blocked") and the weekly ones ("Weekly, Monday 8:00"), and
+    the ⋯ menu on a waiting item can block or bundle a sender.
 16a. **43, added 2026-12-08** The Done screen's next two rows read visuals, "briefing styles of yours", "Voice profile" (or "No voice
     profile to bring"), blocked senders, weekly bundles, routing rules, each matching the old app. Studio of a notebook that had visuals
     lists them and opens one as the picture it was. Studio › **Make Briefing** › **Style**: your old custom skills marked "· yours" above
@@ -90,9 +98,28 @@ the first sitting goes with it: export it first if you care.
     app is quit. Pair with the old app once more (its Sync › Let a device pair), then **Forget the pairing, keep the library here**:
     the pairing goes, every notebook stays and still answers.
 
+## D. Settings for testers (6 minutes; after PR 11 is on dev)
+
+Clear the one switch first in Terminal: `defaults delete com.patsteph.localbook.mac developerTools` (it may say the pair does not
+exist; fine).
+
+20. Settings. **Pass:** six tabs (General · Sync · Models · Library · Agents · Security), no Diagnostics. **General** holds Read aloud,
+    Studio voices, **While the window is closed** (menu bar, ⌃⌥L / ⌃⌥N, open at login) and, at the bottom, a **Developer tools**
+    switch, off. **Security** holds Backups, Recovery phrase, Restore, Lock and Encryption at rest, nothing about the menu bar.
+21. **Models**: two segments (Locker · Browse). Locker ends with **This Mac** (memory, available to models, in use, device). **Browse ›
+    Image models**: the two FLUX rows with Use, then **Studio backdrops** with the chosen model's state and a **Remove … weights**
+    button for a downloaded model not in use. **Library**: On this Mac and Watched folders only; no Maintenance, no Studio visuals, no
+    Move My Library Here. **Sync**: no Move My Library Here either (the Notebook menu still has it).
+22. **Agents › Agent keys**: scopes read Chat API · Search and read · Audio · Memory · Events · Every notebook. Issue a key named
+    `settings-check` with Search and read: the sheet still shows the wire names (`mcp`) in the Claude Code command and the JSON. Revoke it.
+23. **General › Developer tools** on. **Pass:** a **Diagnostics** tab appears (Research bench, Maintenance with Re-index and Repair,
+    Compute, Logs) and Models gains **Lab**, opening with **Speed test** above Model lab; earlier lab runs still under Runs on this Mac.
+24. Developer tools off: Diagnostics and Lab gone at once, six tabs. Studio › make one Visual in Harbor Insights: the status passes
+    "Looking it over…" (the critic is always on now); the picture arrives as before.
+
 ## Optional: Mac-to-Mac sync (10 minutes, a second Mac with the Swift app from the same commit)
 
-19. **31–32** Hub: Settings › Sync › **Let a device pair with this one**. Companion: **Pair with a Mac…** › the hub › codes match ›
+25. **31–32** Hub: Settings › Sync › **Let a device pair with this one**. Companion: **Pair with a Mac…** › the hub › codes match ›
     **Codes match** on the hub. Companion: ask Harbor Insights "Who runs the Mountain region?" (quit the hub's app and ask again: still
     answers, "Mac not reachable, showing local copy"). Add a note and rename the notebook on the companion, **Sync Now**: both reach the
     hub. Rename back on the hub; Sync Now on the companion: renamed back. Companion › Collector: no Collector set up. **Send back:**
