@@ -931,13 +931,22 @@ struct CanvasPane: View {
     @ViewBuilder private var awayLine: some View {
         let drawn = layout.edges.filter { $0.meta["origin"] == CanvasIdle.origin && $0.state == "curator" }.count
         let looked = layout.nodes.filter { $0.snapshot.metadata?.researchInsight != nil }.count
+        let report = notebookId.flatMap { Agents.canvasIdle.reports[$0] }
         if drawn > 0 || looked > 0 {
-            let when = notebookId.flatMap { Agents.canvasIdle.reports[$0] }.map { ", last at " + $0.when.formatted(date: .omitted, time: .shortened) } ?? ""
+            let when = report.map { ", last at " + $0.when.formatted(date: .omitted, time: .shortened) } ?? ""
             Text("While you were away\(when): \(drawn) connection\(drawn == 1 ? "" : "s") drawn" + (looked > 0 ? ", \(looked) question\(looked == 1 ? "" : "s") looked up on the web (rose lines)" : "") + ".")
                 .font(.caption).foregroundStyle(.secondary)
         } else {
             Text("Left alone for ten minutes, the map draws the connections it is sure of (lavender); away for half an hour with a network, it looks one gap up on the web (rose). Offline it only connects.")
                 .font(.caption2).foregroundStyle(.tertiary)
+        }
+        if let r = report, let note = r.note { Text("Last pass at \(r.when.formatted(date: .omitted, time: .shortened)): \(note).").font(.caption2).foregroundStyle(.secondary) }
+        HStack(spacing: 6) {
+            Text(Agents.canvasIdle.standing).font(.caption2).foregroundStyle(.tertiary)
+            Spacer()
+            Button("Run the away-time pass now") { Task { await Agents.canvasIdle.runNow() } }
+                .controlSize(.mini).disabled(Agents.canvasIdle.running || engine.working)
+                .help("What the map would do on its own after half an hour away, without the wait")
         }
     }
 

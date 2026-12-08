@@ -21,6 +21,10 @@ public final class CanvasIdleEngine {
         public var when: Date
         public var connections: Int
         public var researched: String?       // the question that was looked up, when one was
+        public var note: String?             // why nothing was drawn, when nothing was
+        public init(when: Date, connections: Int, researched: String? = nil, note: String? = nil) {
+            self.when = when; self.connections = connections; self.researched = researched; self.note = note
+        }
     }
 
     /// What the last pass did for each notebook (the inspector tells the user).
@@ -52,6 +56,18 @@ public final class CanvasIdleEngine {
         #endif
     }
 
+    /// The pass now, as if the Mac had been quiet for `idle` seconds (the inspector's button; a test without the wait).
+    public func runNow(idle: TimeInterval = CanvasIdle.awayBeforeResearch) async { await pass(idle: idle) }
+
+    /// One line on where the clock stands, for the inspector.
+    public var standing: String {
+        guard Agents.schedulesRunHere else { return "Schedules run on the paired Mac, not here (Settings › Sync)." }
+        guard let idle = Self.secondsIdle() else { return "The Mac cannot say how long it has been quiet, so the pass never runs by itself." }
+        let quiet = Int(idle), need = Int(CanvasIdle.quietBeforeConnections)
+        let last = lastPass.map { "last pass " + $0.formatted(date: .omitted, time: .shortened) } ?? "no pass yet"
+        return "Quiet \(quiet) s of the \(need) s needed · checks every 10 min · \(last)."
+    }
+
     public func runDue() async {
         guard Agents.schedulesRunHere, !running, let idle = Self.secondsIdle(), idle >= CanvasIdle.quietBeforeConnections else { return }
         if let lastPass, Date().timeIntervalSince(lastPass) < CanvasIdle.passEvery { return }
@@ -74,7 +90,7 @@ public final class CanvasIdleEngine {
             // The user came back: leave the rest for the next quiet spell.
             if let nowIdle = Self.secondsIdle(), nowIdle < CanvasIdle.quietBeforeConnections { break }
             var layout = CanvasStore.load(notebook: id)
-            guard layout.threads.count >= 2 else { continue }
+            guard layout.threads.count >= 2 else { reports[id] = Report(when: now, connections: 0, note: "fewer than two things on the map"); continue }
             let vectors = CanvasEngine.loadVectors(notebook: id)
             let candidates = CanvasEngine.candidates(for: layout, vectors: vectors, notebook: id)
             let drawn = CanvasIdle.curatorEdges(candidates: candidates, layout: layout, now: now)
@@ -86,7 +102,11 @@ public final class CanvasIdleEngine {
                     UserDefaults.standard.set(now, forKey: Self.cooldownKey)
                 }
             }
-            guard !drawn.isEmpty || researched != nil else { continue }
+            guard !drawn.isEmpty || researched != nil else {
+                let best = candidates.map(\.score).max().map { String(format: "%.0f %%", $0 * 100) } ?? "none"
+                reports[id] = Report(when: now, connections: 0, note: "no pair at or above \(Int(CanvasIdle.minScore * 100)) % that is not already joined (best \(best))")
+                continue
+            }
             CanvasStore.save(layout, notebook: id)
             reports[id] = Report(when: now, connections: drawn.count, researched: researched)
             SoakTrace.log("canvas idle: \(id) +\(drawn.count) connections" + (researched.map { ", researched “\($0.prefix(40))”" } ?? ""))

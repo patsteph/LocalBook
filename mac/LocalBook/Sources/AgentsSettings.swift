@@ -74,7 +74,10 @@ struct AgentsSettings: View {
             }
             if api.keys.isEmpty { Text("No agent has a key yet.").foregroundStyle(.secondary) }
             VStack(alignment: .leading, spacing: 8) {
-                TextField("Name", text: $newName, prompt: Text("claude-code, claude-desktop, jocasta…"))
+                HStack {
+                    Text("Name")
+                    TextField("claude-code, claude-desktop, jocasta…", text: $newName).textFieldStyle(.roundedBorder)
+                }
                 HStack(spacing: 14) {
                     ForEach(CompanionKeys.scopes, id: \.self) { scope in
                         Toggle(scope, isOn: Binding(get: { scopes.contains(scope) }, set: { on in if on { scopes.insert(scope) } else { scopes.remove(scope) } }))

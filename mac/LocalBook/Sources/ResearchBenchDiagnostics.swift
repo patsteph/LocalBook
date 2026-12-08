@@ -33,7 +33,8 @@ final class ResearchBenchDiagnostics {
     /// The notebook the fixture names, when it is here.
     func pickNotebook(_ library: LibraryModel) {
         if notebookId == nil || !library.notebooks.contains(where: { $0.id == notebookId }) {
-            notebookId = library.notebooks.first { $0.title.caseInsensitiveCompare(fixture.notebookTitle) == .orderedSame }?.id ?? library.scopeToNotebook
+            // Only the fixture's own notebook: a run on whatever is on screen scores a notebook without the planted facts.
+            notebookId = library.notebooks.first { $0.title.caseInsensitiveCompare(fixture.notebookTitle) == .orderedSame }?.id
         }
     }
 
@@ -75,6 +76,10 @@ struct ResearchBenchSection: View {
             Picker("Notebook", selection: $bench.notebookId) {
                 Text("Choose…").tag(String?.none)
                 ForEach(library.notebooks) { nb in Text(nb.title).tag(Optional(nb.id)) }
+            }
+            if bench.notebookId == nil {
+                Text("The built-in questions are about a notebook called “\(bench.fixture.notebookTitle)” (testdata/flights/insights-notebook, five files). Make it, or pick it above if it has another name; any other notebook scores 0 on the planted facts.")
+                    .font(.caption).foregroundStyle(.orange)
             }
             HStack {
                 Button("Open a fixture…", action: choose)

@@ -231,6 +231,12 @@ import Testing
         #expect(ClaimCheck.describe(found).contains("DISAGREE"))
     }
 
+    @Test func boundaryVerdictReadsOnlyAClearNo() {
+        #expect(ResearchBrief.saysNo("No") && ResearchBrief.saysNo("**No**.") && ResearchBrief.saysNo("No, they do not."))
+        #expect(!ResearchBrief.saysNo("Yes") && !ResearchBrief.saysNo("Not entirely, but yes") && !ResearchBrief.saysNo(nil) && !ResearchBrief.saysNo(""))
+        #expect(ResearchBrief.boundaryPrompt(question: "q?", passages: ["a", "b"]).contains("[2] b"))
+    }
+
     @Test func claimCheckLeavesTwoFactsInOnePassageAlone() {
         // Founded in 2014, moved in 2019: the same passage states both years, so a copy that says 2014 does not disagree.
         let handbook = "Harbor Lights Coffee began roasting in Portland, Maine in 2014 and moved its roastery to Austin, Texas in 2019."

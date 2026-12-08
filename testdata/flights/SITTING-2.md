@@ -18,10 +18,9 @@ else is taken as passed.
 
 1. Settings › Diagnostics › **Research bench**: Harbor Insights preselected, **Run the bench**, leave it. It takes about 10 minutes
    on its own; you read it in step 23.
-2. The sidebar: notebook sections fold; one **Agents** group (Curator, Correspondent) folds and stays folded after a relaunch; nothing
-   else is in it. Select Harbor Lights, click the **Studio** pill, then select Harbor Insights: still Studio, now for Harbor Insights,
-   no notebook picker in the pane. **More › People** shows People and a People pill appears while it is on screen. The toolbar's
-   Sources button toggles Sources and Ask. Window › **Curator in New Window** opens the Curator in its own window.
+2. The sidebar: notebook sections fold, and one **Agents** group (Curator, Correspondent) folds and stays folded after a relaunch.
+   The strip along the top (Ask · Sources · Studio …) picks the view; switch notebooks and the view stays. **More › People** shows
+   People. Window › **Curator in New Window** opens the Curator in its own window.
 3. Flip System Settings › Appearance to dark and back while looking at Ask, Studio, Insights and Canvas. **Send back:** any hard line,
    sharp corner or fixed-colour surface, with the pane it is in (the Constellation's dark sky is by design).
 
@@ -65,7 +64,8 @@ else is taken as passed.
     click anywhere on it to go there. The toolbar's buttons are icons with tooltips and nothing is cut off. Quit and relaunch: the
     map comes back where you left it. **Send back:** anything about the feel (scroll direction, speed) that is wrong.
 8b. Settings › Sync must say this Mac holds its own library (if it says it is paired with a Mac that is no longer there, press **Forget the
-    pairing, keep the library here** first: a paired companion runs no schedules). Leave the Mac alone. Ten minutes of no mouse or keys (the app may be behind other windows, but open): on the maps that have two or more
+    pairing, keep the library here** first: a paired companion runs no schedules). The inspector (nothing selected) now shows the pass's standing line (quiet seconds, last pass, why nothing was
+    drawn) and **Run the away-time pass now**, which does the full pass without the wait: press it first. Then leave the Mac alone. Ten minutes of no mouse or keys (the app may be behind other windows, but open): on the maps that have two or more
     things, the strongest suggested pairs become lavender dashed **Curator** lines, at most four per map per pass, and the inspector
     (nothing selected) says "While you were away: n connections drawn". Half an hour away with a network: one gap (a question the
     notebook could not answer, else a loose question) gets a rose **Researched →** arrow to its nearest card-mate, captioned with
@@ -165,7 +165,7 @@ else is taken as passed.
     Ask "What happens when a shipment is late, and who handles the credit?" **Pass:** both halves in one answer (5 percent credit, two
     days; regional manager and Marcus Lindqvist). `/deep What does the notebook say about the company's espresso machine suppliers?`
     **Pass:** Gather lines say "nothing in this notebook", a one-line refusal, no invented suppliers.
-25. Settings › Diagnostics › **Research bench** (the Notebook picker must read Harbor Insights): **Pass:** the header is green "Deep answer passes the bar"; the table shows plain vs
+25. Settings › Diagnostics › **Research bench** (the Notebook picker must read Harbor Insights; it no longer falls back to the notebook on screen, and says so in orange when that notebook is missing): **Pass:** the header is green "Deep answer passes the bar"; the table shows plain vs
     deep. **Open blind sheet**: judge the 8 A/B pairs before opening the key. **Send back:** the summary rows, your 8 verdicts, the key.
 
 ## 9. The lock, FileVault and the menu bar item (8 minutes)

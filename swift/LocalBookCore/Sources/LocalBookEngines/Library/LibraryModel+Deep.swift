@@ -87,6 +87,12 @@ extension LibraryModel {
         }
         found.sort { $0.rerank > $1.rerank }
         found = Array(found.prefix(Self.deepPassageCap))
+        // Retrieval finds something for nearly any question; the model says whether what it found answers THIS one.
+        if let main = subs.first, !gaps.contains(main), !found.isEmpty {
+            let top = found.filter { $0.foundBy.contains(0) }.prefix(4).map(\.hit.text)
+            let verdict = await AgentText.generate(gemma, instructions: ResearchBrief.boundaryInstructions, prompt: ResearchBrief.boundaryPrompt(question: question, passages: top.isEmpty ? found.prefix(4).map(\.hit.text) : Array(top)), tokens: 4, temperature: 0, label: "deep")
+            if ResearchBrief.saysNo(verdict) { gaps.insert(main, at: 0) }
+        }
         // The first sub-question is the question itself. When the notebook has nothing on it, the deep path refuses
         // as the plain path does; what the narrower sub-questions pulled in would only pad an answer about
         // something else (the plain path's boundary, kept here).

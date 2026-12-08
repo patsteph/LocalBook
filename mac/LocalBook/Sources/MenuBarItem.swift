@@ -383,7 +383,7 @@ struct MenuBarPanel: View {
             HStack(spacing: 8) {
                 MenuBarButton("New Note", symbol: "square.and.pencil") { QuickCapture.shared.show(.note) }
                     .disabled(model.lock.locked || model.library.notebooks.isEmpty)
-                MenuBarButton(pasted ?? "+ Source", symbol: "plus") { paste() }
+                MenuBarButton(pasted ?? "Source", symbol: "plus") { paste() }
                     .disabled(model.lock.locked || model.currentNotebookId == nil || model.intake.working)
                 recordButton
             }

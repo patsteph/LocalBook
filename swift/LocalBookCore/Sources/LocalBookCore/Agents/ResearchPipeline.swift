@@ -468,6 +468,19 @@ public enum ResearchBrief {
     // MARK: the web brief
 
     public static let gradeInstructions = "You grade web pages for a researcher. Reply with JSON only."
+
+    /// The boundary question asked before writing: retrieval always finds something, and a deep answer built from
+    /// the sub-questions alone padded 300 words about plans and shipping when the notebook had nothing on the question.
+    public static let boundaryInstructions = "You check whether notes answer a question. Reply with one word: yes or no."
+    public static func boundaryPrompt(question: String, passages: [String]) -> String {
+        "Question: \(question)\n\nPassages:\n" + passages.enumerated().map { "[\($0.offset + 1)] \(String($0.element.prefix(700)))" }.joined(separator: "\n\n")
+            + "\n\nDo the passages say anything that answers the question, even in part? Facts about the same company or topic that do not bear on the question do not count. Answer yes or no."
+    }
+    /// "No", "**No**", "No, they do not." → true; anything else (yes, empty, unsure) → false, so a flaky reply never hides an answer.
+    public static func saysNo(_ reply: String?) -> Bool {
+        let w = (reply ?? "").lowercased().trimmingCharacters(in: CharacterSet.alphanumerics.inverted)
+        return w == "no" || w.hasPrefix("no ") || w.hasPrefix("no,") || w.hasPrefix("no.")
+    }
     /// One short call per page: how well it serves the topic, and the facts it adds.
     public static func gradePrompt(topic: String, subQuestions: [String], title: String, text: String) -> String {
         """
