@@ -175,7 +175,7 @@ import Testing
     @Test func candidatesComeFromMeaningAloneAndSkipOneCard() {
         // Two questions with no named things and no shared source, as close as one card's members on Gemma vectors: a candidate.
         let v1: [Float] = VectorMath.normalized([1, 0, 0]), v2: [Float] = VectorMath.normalized([1, 0.45, 0])     // cosine 0.912
-        #expect(VectorMath.cosine(v1, v2) > CanvasPopulate.assignThreshold && VectorMath.cosine(v1, v2) < CanvasPopulate.seedThreshold)
+        #expect(Float(VectorMath.cosine(v1, v2)) > CanvasPopulate.assignThreshold && Float(VectorMath.cosine(v1, v2)) < CanvasPopulate.seedThreshold)
         let q1 = CanvasCandidates.Input(id: "q1", vector: v1, sourceIds: [], concepts: [])
         let q2 = CanvasCandidates.Input(id: "q2", vector: v2, sourceIds: [], concepts: [])
         let found = CanvasCandidates.compute([q1, q2], existing: [])
