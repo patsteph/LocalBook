@@ -78,8 +78,8 @@ public enum CanvasCandidates {
     }
 
     /// A cosine on the map's vectors, laid onto the 0…1 scale the weights expect.
-    public static func scaledSimilarity(_ cosine: Float) -> Double {
-        Double(max(0, min(1, (cosine - embedFloor) / (embedCeiling - embedFloor))))
+    public static func scaledSimilarity(_ cosine: Double) -> Double {
+        max(0, min(1, (cosine - Double(embedFloor)) / Double(embedCeiling - embedFloor)))
     }
 
     /// Pairs between the given nodes, bounded, skipping pairs already joined by a kept edge.
