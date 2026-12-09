@@ -281,11 +281,12 @@ public enum AnswerModels {
     public static func search(_ text: String, limit: Int = 40) async throws -> [Found] {
         let q = text.trimmingCharacters(in: .whitespaces)
         let sort = q.isEmpty ? "trendingScore" : "downloads"
-        let expand: ExtensibleCommaSeparatedList<ModelExpandField> = CommaSeparatedList([
-            .known(.downloads), .known(.likes), .known(.lastModified), .known(.safetensors), .known(.tags), .known(.gated), .known(.author)])
         let page: PaginatedResponse<Model>
         do {
-            page = try await HubClient().listModels(search: q.isEmpty ? nil : q, filter: "mlx", sort: sort, direction: .descending, limit: limit, expand: expand)
+            page = try await HubClient().listModels(
+                search: q.isEmpty ? nil : q, filter: "mlx", sort: sort, direction: .descending, limit: limit,
+                expand: CommaSeparatedList([.known(.downloads), .known(.likes), .known(.lastModified), .known(.safetensors),
+                                            .known(.tags), .known(.gated), .known(.author)]))
         } catch let error where !(error is URLError) {
             // The Hub answered but refused the detailed query (a parameter it no longer takes, a busy moment): the plain
             // listing still names the models; sizes and dates are then filled in by the compatibility check.
