@@ -281,8 +281,8 @@ public enum AnswerModels {
     public static func search(_ text: String, limit: Int = 40) async throws -> [Found] {
         let q = text.trimmingCharacters(in: .whitespaces)
         let sort = q.isEmpty ? "trendingScore" : "downloads"
-        let expand = CommaSeparatedList([.known(.downloads), .known(.likes), .known(.lastModified), .known(.safetensors),
-                                         .known(.tags), .known(.gated), .known(.author)])
+        let expand: ExtensibleCommaSeparatedList<ModelExpandField> = CommaSeparatedList([
+            .known(.downloads), .known(.likes), .known(.lastModified), .known(.safetensors), .known(.tags), .known(.gated), .known(.author)])
         let page: PaginatedResponse<Model>
         do {
             page = try await HubClient().listModels(search: q.isEmpty ? nil : q, filter: "mlx", sort: sort, direction: .descending, limit: limit, expand: expand)
