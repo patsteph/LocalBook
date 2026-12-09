@@ -5,7 +5,7 @@ runs (the bench, the model lab), the settings check (6 minutes), then the migrat
 part. Once the settings cleanup (PR 11) is on dev, "Settings › Diagnostics" means: Settings › General › **Developer tools** on, then the
 Diagnostics tab; the Lab is under Models while it is on.
 
-**Before:** `git pull origin dev && git log --oneline -1` (expect the latest dev commit, at or after 821d06b, CI green), rebuild in
+**Before:** `git pull origin dev && git log --oneline -1` (expect the latest dev commit, at or after 9aad53b, CI green), rebuild in
 Xcode. Old app quit. One Terminal: `cd testdata/flights && python3 -m http.server 8765`. Harbor Insights must exist (five files from
 `testdata/flights/insights-notebook/`). **Send back, in one message:** the step numbers that did not pass with one line each, plus the
 lines marked **send back**. Everything else is taken as passed.
@@ -51,7 +51,7 @@ lines marked **send back**. Everything else is taken as passed.
 11. **37a** Still with Apple Foundation Model under test, **Run the course** (a few minutes): a result card with no **Use this model**
     button, orange lines on dropped passages and projected M2 seconds. **Compare two runs** (A = Gemma's, B = Apple's). **Send back:**
     the Notebook answers and Notebook boundary deltas, the speed line, the dropped-passages line.
-12. **35a** Settings › Models › **Browse**: a shelf of cards with the Picks (Gemma 4 E4B first, "Answering"), each with maker · country,
+12. **35a** Settings › Models › **Browse** (an orange line now says what Hugging Face answered, not just "can't be reached"; if it shows, **send back** its text): a shelf of cards with the Picks (Gemma 4 E4B first, "Answering"), each with maker · country,
     chips, size and a fit badge; **Only what fits this Mac** hides the red cards; with the internet, **More from Hugging Face** fills in
     below. **Send back:** the first card's badge and chips. Then **38**: Developer tools off; the Lab segment is gone, the runs are kept.
 
