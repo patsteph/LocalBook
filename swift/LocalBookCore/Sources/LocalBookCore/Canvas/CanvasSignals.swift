@@ -41,14 +41,19 @@ public enum CanvasGaps {
 
 /// Candidate connections between the nodes on the map, from three signals the notebook already has: shared named
 /// things (the knowledge graph), similar meaning (the search model's vectors), shared sources. Blended
-/// 0.5 · concept + 0.35 · embed + 0.15 · shared, per-node top 3, score ≥ 0.5, at most 12 on the whole map, never
-/// stored (the old canvas_candidates).
+/// 0.5 · concept + 0.35 · embed + 0.15 · shared, or a strong single signal on its own (the old app's rule: a
+/// question↔question pair has no concepts, so the blend alone never cleared the bar and the dots were always empty);
+/// per-node top 3, score ≥ 0.5, at most 12 on the whole map, pairs inside one card skipped, never stored.
 public enum CanvasCandidates {
     public static let weightConcept = 0.5, weightEmbed = 0.35, weightShared = 0.15
     public static let topK = 3, minScore = 0.5, globalCap = 12, conceptSaturation = 5.0
+    /// The map's vectors are Gemma clustering vectors, where unrelated things already sit near 0.8 and one card's
+    /// members at 0.893+ (CanvasPopulate.assignThreshold). The old scores were calibrated on Arctic vectors, where
+    /// 0.5 meant related, so the cosine is laid onto that scale: 0.80 → 0, 0.893 → 0.62, 0.923 → 0.82, 0.95 → 1.
+    public static let embedFloor: Float = 0.80, embedCeiling: Float = 0.95
 
-    public struct Input: Sendable { public let id: String; public let vector: [Float]; public let sourceIds: Set<String>; public let concepts: Set<String>
-        public init(id: String, vector: [Float], sourceIds: Set<String>, concepts: Set<String>) { self.id = id; self.vector = vector; self.sourceIds = sourceIds; self.concepts = concepts } }
+    public struct Input: Sendable { public let id: String; public let vector: [Float]; public let sourceIds: Set<String>; public let concepts: Set<String>; public let topicId: String?
+        public init(id: String, vector: [Float], sourceIds: Set<String>, concepts: Set<String>, topicId: String? = nil) { self.id = id; self.vector = vector; self.sourceIds = sourceIds; self.concepts = concepts; self.topicId = topicId } }
     public struct Candidate: Sendable, Hashable, Identifiable {
         public var id: String { CanvasEdge.pairId(a, b, "candidate") }
         public let a: String, b: String, score: Double, signal: String
@@ -64,12 +69,17 @@ public enum CanvasCandidates {
     public static func score(_ x: Input, _ y: Input) -> (score: Double, signal: String) {
         let concept = min(1, Double(x.concepts.intersection(y.concepts).count) / conceptSaturation)
         var embed = 0.0
-        if !x.vector.isEmpty, x.vector.count == y.vector.count { embed = max(0, min(1, VectorMath.cosine(x.vector, y.vector))) }
+        if !x.vector.isEmpty, x.vector.count == y.vector.count { embed = scaledSimilarity(VectorMath.cosine(x.vector, y.vector)) }
         let shared = overlap(x.sourceIds, y.sourceIds)
         let parts = [("concept", weightConcept * concept), ("embed", weightEmbed * embed), ("shared_source", weightShared * shared)]
-        let total = parts.reduce(0) { $0 + $1.1 }
+        let blend = parts.reduce(0) { $0 + $1.1 }
         let strongest = parts.max { $0.1 < $1.1 }?.0 ?? "embed"
-        return (total, strongest)
+        return (max(blend, embed, concept), strongest)
+    }
+
+    /// A cosine on the map's vectors, laid onto the 0…1 scale the weights expect.
+    public static func scaledSimilarity(_ cosine: Float) -> Double {
+        Double(max(0, min(1, (cosine - embedFloor) / (embedCeiling - embedFloor))))
     }
 
     /// Pairs between the given nodes, bounded, skipping pairs already joined by a kept edge.
@@ -79,6 +89,8 @@ public enum CanvasCandidates {
         for i in nodes.indices { for j in nodes.indices where j > i {
             let key = [nodes[i].id, nodes[j].id].sorted().joined(separator: "|")
             if joined.contains(key) { continue }
+            // Same card: the card already says it. Two loose things are a genuine unclustered link and stay eligible.
+            if let t = nodes[i].topicId, t == nodes[j].topicId { continue }
             let (s, signal) = score(nodes[i], nodes[j])
             if s >= minScore { all.append(Candidate(a: nodes[i].id, b: nodes[j].id, score: s, signal: signal)) }
         } }

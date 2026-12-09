@@ -508,6 +508,20 @@ public enum ResearchBrief {
         "Question: \(question)\n\nPassages:\n" + passages.enumerated().map { "[\($0.offset + 1)] \(String($0.element.prefix(700)))" }.joined(separator: "\n\n")
             + "\n\nDo the passages answer the question? Reply yes if they answer it, partly if they answer some part of it (one side of a comparison, one of two things asked), and no only if nothing in them bears on any part of the question. Facts about the same company that do not touch the question do not count as an answer. One word."
     }
+    /// How much of the question the passages visibly cover: the share of its content words (stems count) that appear
+    /// in them. "Compare the carriers and late shipments of the Mountain and South regions" over the shipping policy
+    /// and the Mountain notes is near 1; "espresso machine suppliers" over the same notebook is near 0. A question
+    /// the passages cover at half or more is never refused on the model's word alone.
+    public static let coveredEnough = 0.5
+    public static func coverage(question: String, passages: [String]) -> Double {
+        let asked = Array(NSOrderedSet(array: AnswerBoundary.words(of: question).filter {
+            $0.count >= 4 && !AnswerBoundary.stopwords.contains($0) && !AnswerBoundary.holisticWords.contains($0) && !["compare", "comparison", "difference", "differences", "between", "company", "companies"].contains($0)
+        })) as? [String] ?? []
+        guard !asked.isEmpty else { return 0 }
+        let have = Set(passages.flatMap(AnswerBoundary.words(of:)))
+        let hit = asked.filter { w in have.contains(w) || have.contains { AnswerBoundary.sharesStem($0, w) } }.count
+        return Double(hit) / Double(asked.count)
+    }
     /// "No", "**No**", "No, they do not." → true; anything else (yes, partly, empty, unsure) → false, so a flaky reply never hides an answer.
     public static func saysNo(_ reply: String?) -> Bool {
         let w = (reply ?? "").lowercased().trimmingCharacters(in: CharacterSet.alphanumerics.inverted)

@@ -250,6 +250,14 @@ import Testing
         #expect(ClaimCheck.relevant(all, to: "???").count == all.count)      // nothing to go on: keep them all
     }
 
+    @Test func deepBoundaryCoverageReadsTheQuestionsWords() {
+        let policy = "Shipments leave within two business days. UPS is the carrier for the Mountain region and FedEx for the South region. A late shipment earns a 5 percent credit."
+        let notes = "Late shipments in the quarter: 6, all UPS, credits issued at 5 percent. Colorado accounts: 42."
+        #expect(ResearchBrief.coverage(question: "Compare the carriers and late shipments of the Mountain and South regions.", passages: [policy, notes]) >= ResearchBrief.coveredEnough)
+        #expect(ResearchBrief.coverage(question: "What does the notebook say about the company's espresso machine suppliers?", passages: [policy, notes]) < ResearchBrief.coveredEnough)
+        #expect(ResearchBrief.coverage(question: "?", passages: [policy]) == 0)
+    }
+
     @Test func claimCheckLeavesTwoFactsInOnePassageAlone() {
         // Founded in 2014, moved in 2019: the same passage states both years, so a copy that says 2014 does not disagree.
         let handbook = "Harbor Lights Coffee began roasting in Portland, Maine in 2014 and moved its roastery to Austin, Texas in 2019."
