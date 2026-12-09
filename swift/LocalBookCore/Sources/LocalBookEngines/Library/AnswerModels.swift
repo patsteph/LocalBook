@@ -177,10 +177,13 @@ public enum AnswerModels {
     /// What to tell a person when Hugging Face cannot be reached, instead of the client's error code.
     public static func friendly(_ error: Error) -> String {
         let text = error.localizedDescription
-        if error is URLError || text.contains("HTTPClientError") || text.contains("network") || text.contains("offline") || text.contains("Internet") {
+        SoakTrace.log("hugging face: \(type(of: error)) \(text)")
+        if error is URLError || text.contains("offline") || text.contains("Internet") || text.contains("network connection") {
             return "Hugging Face can't be reached. Check the connection and try again; the picks are always here."
         }
-        return text
+        // Hugging Face answered, but not with a result (a 4xx on a parameter, a 429 when busy): say what it said, so the
+        // cause is on screen rather than hidden behind "can't be reached".
+        return "Hugging Face answered with a problem: \(text). The picks are always here."
     }
 
     // MARK: will it run here?
@@ -277,11 +280,18 @@ public enum AnswerModels {
     /// MLX models on Hugging Face matching `text` (empty: the trending MLX models), most downloaded first.
     public static func search(_ text: String, limit: Int = 40) async throws -> [Found] {
         let q = text.trimmingCharacters(in: .whitespaces)
-        let page = try await HubClient().listModels(
-            search: q.isEmpty ? nil : q, filter: "mlx", sort: q.isEmpty ? "trendingScore" : "downloads",
-            direction: .descending, limit: limit,
-            expand: CommaSeparatedList([.known(.downloads), .known(.likes), .known(.lastModified), .known(.safetensors),
-                                        .known(.tags), .known(.gated), .known(.author)]))
+        let sort = q.isEmpty ? "trendingScore" : "downloads"
+        let expand = CommaSeparatedList([.known(.downloads), .known(.likes), .known(.lastModified), .known(.safetensors),
+                                         .known(.tags), .known(.gated), .known(.author)])
+        let page: PaginatedResponse<Model>
+        do {
+            page = try await HubClient().listModels(search: q.isEmpty ? nil : q, filter: "mlx", sort: sort, direction: .descending, limit: limit, expand: expand)
+        } catch let error where !(error is URLError) {
+            // The Hub answered but refused the detailed query (a parameter it no longer takes, a busy moment): the plain
+            // listing still names the models; sizes and dates are then filled in by the compatibility check.
+            SoakTrace.log("hugging face: detailed listing refused (\(error.localizedDescription)); plain listing")
+            page = try await HubClient().listModels(search: q.isEmpty ? nil : q, filter: "mlx", sort: sort, direction: .descending, limit: limit)
+        }
         return page.items.map { m in
             Found(id: m.id.rawValue, author: m.author ?? m.id.namespace, downloads: m.downloads ?? 0, likes: m.likes ?? 0,
                   bytes: weightBytes(m.safetensors), updated: m.lastModified, isMLX: m.tags?.contains("mlx") ?? true,
