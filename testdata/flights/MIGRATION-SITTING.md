@@ -1,8 +1,8 @@
-# Migration sitting: the move from the old app, on a second Mac (deferred 2026-12-10)
+# Second-machine sitting: the migration, the tester settings and Mac-to-Mac sync (deferred 2026-12-10)
 
-Patrick's own Mac already holds the moved library and the link to the old app is cut, so this is run later, on another Mac with
-the old app installed, when the app is packaged for outside testers. The steps are those of SITTING-2 section "migration" and the
-closing list's section C, unchanged. About 8 minutes plus the move itself.
+Patrick's own Mac already holds the moved library and the link to the old app is cut, so these run later, on another Mac, when the
+app is packaged for outside testers: the migration (closing list section C, SITTING-2 39–45 and 16a), the six-tab settings check
+(section D) and Mac-to-Mac sync (the optional part). About 25 minutes plus the move itself.
 
 **Before:** the old app installed and holding a library on that Mac; the Swift app from the packaged build; `git log --oneline -1`
 on the build if it came from a checkout. **Send back, in one message:** the step numbers that did not pass with one line each,
@@ -47,4 +47,32 @@ If the Swift app on that Mac already holds a library, first put it back to a fir
 18. **45** After the move, Settings › **Sync** no longer says "Paired with" the old LocalBook, and never "Mac not reachable" once the old
     app is quit. Pair with the old app once more (its Sync › Let a device pair), then **Forget the pairing, keep the library here**:
     the pairing goes, every notebook stays and still answers.
+
+
+## D. Settings for testers (6 minutes; after PR 11 is on dev)
+
+Clear the one switch first in Terminal: `defaults delete com.patsteph.localbook.mac developerTools` (it may say the pair does not
+exist; fine).
+
+20. Settings. **Pass:** six tabs (General · Sync · Models · Library · Agents · Security), no Diagnostics. **General** holds Read aloud,
+    Studio voices, **While the window is closed** (menu bar, ⌃⌥L / ⌃⌥N, open at login) and, at the bottom, a **Developer tools**
+    switch, off. **Security** holds Backups, Recovery phrase, Restore, Lock and Encryption at rest, nothing about the menu bar.
+21. **Models**: two segments (Locker · Browse). Locker ends with **This Mac** (memory, available to models, in use, device). **Browse ›
+    Image models**: the two FLUX rows with Use, then **Studio backdrops** with the chosen model's state and a **Remove … weights**
+    button for a downloaded model not in use. **Library**: On this Mac and Watched folders only; no Maintenance, no Studio visuals, no
+    Move My Library Here. **Sync**: no Move My Library Here either (the Notebook menu still has it).
+22. **Agents › Agent keys**: scopes read Chat API · Search and read · Audio · Memory · Events · Every notebook. Issue a key named
+    `settings-check` with Search and read: the sheet still shows the wire names (`mcp`) in the Claude Code command and the JSON. Revoke it.
+23. **General › Developer tools** on. **Pass:** a **Diagnostics** tab appears (Research bench, Maintenance with Re-index and Repair,
+    Compute, Logs) and Models gains **Lab**, opening with **Speed test** above Model lab; earlier lab runs still under Runs on this Mac.
+24. Developer tools off: Diagnostics and Lab gone at once, six tabs. Studio › make one Visual in Harbor Insights: the status passes
+    "Looking it over…" (the critic is always on now); the picture arrives as before.
+
+## Optional: Mac-to-Mac sync (10 minutes, a second Mac with the Swift app from the same commit)
+
+25. **31–32** Hub: Settings › Sync › **Let a device pair with this one**. Companion: **Pair with a Mac…** › the hub › codes match ›
+    **Codes match** on the hub. Companion: ask Harbor Insights "Who runs the Mountain region?" (quit the hub's app and ask again: still
+    answers, "Mac not reachable, showing local copy"). Add a note and rename the notebook on the companion, **Sync Now**: both reach the
+    hub. Rename back on the hub; Sync Now on the companion: renamed back. Companion › Collector: no Collector set up. **Send back:**
+    anything that did not match, with the Mac it happened on.
 

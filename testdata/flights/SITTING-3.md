@@ -1,8 +1,8 @@
 # Closing sitting: what is left, in one short list (2026-12-08)
 
 SITTING-2 is done except the items below. Everything there not named here passed. About 15 minutes at the Mac plus two unattended
-runs (the bench, the model lab), the settings check (6 minutes), then one optional part. The migration (section C) is deferred to
-MIGRATION-SITTING.md. Once the settings cleanup (PR 11) is on dev, "Settings › Diagnostics" means: Settings › General › **Developer tools** on, then the
+runs (the bench, the model lab). The migration, the settings check and Mac-to-Mac sync (C, D, Optional) are deferred to
+MIGRATION-SITTING.md, for a second machine. Once the settings cleanup (PR 11) is on dev, "Settings › Diagnostics" means: Settings › General › **Developer tools** on, then the
 Diagnostics tab; the Lab is under Models while it is on.
 
 **Before:** `git pull origin dev && git log --oneline -1` (expect the latest dev commit, at or after 9aad53b, CI green), rebuild in
@@ -60,32 +60,10 @@ lines marked **send back**. Everything else is taken as passed.
 Patrick's Mac already holds the moved library and the link to the old app is cut (2026-12-10), so the migration steps (SITTING-2
 39–45 and 16a) moved to MIGRATION-SITTING.md, to be run on a second Mac with the old app when the app is packaged for outside testers.
 
-## D. Settings for testers (6 minutes; after PR 11 is on dev)
+## D and Optional: deferred
 
-Clear the one switch first in Terminal: `defaults delete com.patsteph.localbook.mac developerTools` (it may say the pair does not
-exist; fine).
-
-20. Settings. **Pass:** six tabs (General · Sync · Models · Library · Agents · Security), no Diagnostics. **General** holds Read aloud,
-    Studio voices, **While the window is closed** (menu bar, ⌃⌥L / ⌃⌥N, open at login) and, at the bottom, a **Developer tools**
-    switch, off. **Security** holds Backups, Recovery phrase, Restore, Lock and Encryption at rest, nothing about the menu bar.
-21. **Models**: two segments (Locker · Browse). Locker ends with **This Mac** (memory, available to models, in use, device). **Browse ›
-    Image models**: the two FLUX rows with Use, then **Studio backdrops** with the chosen model's state and a **Remove … weights**
-    button for a downloaded model not in use. **Library**: On this Mac and Watched folders only; no Maintenance, no Studio visuals, no
-    Move My Library Here. **Sync**: no Move My Library Here either (the Notebook menu still has it).
-22. **Agents › Agent keys**: scopes read Chat API · Search and read · Audio · Memory · Events · Every notebook. Issue a key named
-    `settings-check` with Search and read: the sheet still shows the wire names (`mcp`) in the Claude Code command and the JSON. Revoke it.
-23. **General › Developer tools** on. **Pass:** a **Diagnostics** tab appears (Research bench, Maintenance with Re-index and Repair,
-    Compute, Logs) and Models gains **Lab**, opening with **Speed test** above Model lab; earlier lab runs still under Runs on this Mac.
-24. Developer tools off: Diagnostics and Lab gone at once, six tabs. Studio › make one Visual in Harbor Insights: the status passes
-    "Looking it over…" (the critic is always on now); the picture arrives as before.
-
-## Optional: Mac-to-Mac sync (10 minutes, a second Mac with the Swift app from the same commit)
-
-25. **31–32** Hub: Settings › Sync › **Let a device pair with this one**. Companion: **Pair with a Mac…** › the hub › codes match ›
-    **Codes match** on the hub. Companion: ask Harbor Insights "Who runs the Mountain region?" (quit the hub's app and ask again: still
-    answers, "Mac not reachable, showing local copy"). Add a note and rename the notebook on the companion, **Sync Now**: both reach the
-    hub. Rename back on the hub; Sync Now on the companion: renamed back. Companion › Collector: no Collector set up. **Send back:**
-    anything that did not match, with the Mac it happened on.
+The six-tab settings check (D) and Mac-to-Mac sync (Optional) wait with the migration for the second machine: see
+MIGRATION-SITTING.md (Patrick, 2026-12-10).
 
 ## Fixtures
 
