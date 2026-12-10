@@ -199,6 +199,15 @@ public enum AnswerModels {
         public let quantized: Bool
         /// nil when the model runs here; otherwise why it does not.
         public let problem: String?
+        /// What the repository says about itself, for the card's details; the listing may lack these when the Hub
+        /// refuses the detailed query, so the per-model check fills them in.
+        public var bytes: Int64? = nil
+        public var parameters: Int64? = nil
+        public var license: String? = nil
+        public var updated: Date? = nil
+        public var downloads: Int? = nil
+        public var likes: Int? = nil
+        public var gated: Bool = false
         public var runs: Bool { problem == nil }
         public var line: String {
             if let problem { return "won't run here: \(problem)" }
@@ -231,7 +240,23 @@ public enum AnswerModels {
         let tags = json["tags"] as? [String] ?? []
         let config = json["config"] as? [String: Any]
         let type = (config?["model_type"] as? String) ?? ""
-        return await judge(id: id, family: family, type: type, files: siblings, tags: tags)
+        var c = await judge(id: id, family: family, type: type, files: siblings, tags: tags)
+        c.bytes = weightBytes(safetensorsValue(json["safetensors"]))
+        if let st = json["safetensors"] as? [String: Any], let total = st["total"] as? Double { c.parameters = Int64(total) }
+        c.license = (json["cardData"] as? [String: Any])?["license"] as? String ?? tags.first { $0.hasPrefix("license:") }.map { String($0.dropFirst("license:".count)) }
+        c.downloads = json["downloads"] as? Int
+        c.likes = json["likes"] as? Int
+        if let g = json["gated"] { c.gated = (g as? Bool) ?? ((g as? String).map { $0 != "false" } ?? false) }
+        if let iso = json["lastModified"] as? String { c.updated = (try? Date(iso, strategy: .iso8601)) ?? (try? Date(iso, strategy: Date.ISO8601FormatStyle(includingFractionalSeconds: true))) }
+        return c
+    }
+
+    /// The JSON `safetensors` object as the Hub client's value type, so one `weightBytes` serves both paths.
+    static func safetensorsValue(_ any: Any?) -> [String: Value]? {
+        guard let st = any as? [String: Any], let params = st["parameters"] as? [String: Any] else { return nil }
+        var out: [String: Value] = [:]
+        for (k, v) in params { if let i = v as? Int { out[k] = .int(i) } else if let d = v as? Double { out[k] = .double(d) } }
+        return ["parameters": .object(out)]
     }
 
     /// The decision itself, given what the repository says; pure apart from the loaders' registries.
