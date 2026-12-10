@@ -322,7 +322,7 @@ struct LLMStudioView: View {
     private func fits(_ bytes: Int64?) -> AnswerModels.Fit? { bytes.map { AnswerModels.fit(bytes: $0, budget: studio.budget) } }
 
     private func cardGrid(_ cards: [BrowseCard]) -> some View {
-        LazyVGrid(columns: [GridItem(.adaptive(minimum: 280), spacing: 12)], alignment: .top, spacing: 12) {
+        LazyVGrid(columns: [GridItem(.adaptive(minimum: 280), spacing: 12)], alignment: .leading, spacing: 12) {
             ForEach(cards) { card in modelCard(card) }
         }
     }
@@ -386,6 +386,7 @@ struct LLMStudioView: View {
     /// The open card: what the old explorer's expanded chip told, from the picks' facts and the Hub's model page.
     @ViewBuilder private func cardDetails(_ c: BrowseCard) -> some View {
         let comp = studio.compat[c.id]
+        let fit = fits(c.bytes ?? comp?.bytes)
         Divider()
         Grid(alignment: .leading, horizontalSpacing: 10, verticalSpacing: 3) {
             detailRow("Model", c.id)
