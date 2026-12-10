@@ -5,7 +5,7 @@ runs (the bench, the model lab). The migration, the settings check and Mac-to-Ma
 MIGRATION-SITTING.md, for a second machine. Once the settings cleanup (PR 11) is on dev, "Settings › Diagnostics" means: Settings › General › **Developer tools** on, then the
 Diagnostics tab; the Lab is under Models while it is on.
 
-**Before:** `git pull origin dev && git log --oneline -1` (expect the latest dev commit, at or after 9aad53b, CI green), rebuild in
+**Before:** `git pull origin dev && git log --oneline -1` (expect the latest dev commit, at or after 9eff54d, CI green), rebuild in
 Xcode. Old app quit. One Terminal: `cd testdata/flights && python3 -m http.server 8765`. Harbor Insights must exist (five files from
 `testdata/flights/insights-notebook/`). **Send back, in one message:** the step numbers that did not pass with one line each, plus the
 lines marked **send back**. Everything else is taken as passed.
