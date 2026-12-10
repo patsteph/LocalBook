@@ -30,7 +30,7 @@ enum AppleFastJobs {
             switch reason {
             case .deviceNotEligible: return "This Mac cannot run Apple Intelligence."
             case .appleIntelligenceNotEnabled: return "Apple Intelligence is off (System Settings › Apple Intelligence & Siri)."
-            case .modelNotReady: return "Apple's model is still downloading or getting ready."
+            case .modelNotReady: return "Apple's model is still downloading or getting ready: macOS fetches it after Apple Intelligence is switched on, with the Mac on power and Wi-Fi (System Settings › Apple Intelligence & Siri shows the progress). Come back once it is done; nothing in LocalBook can hurry it."
             @unknown default: return "Apple's model is not available right now."
             }
         }

@@ -177,10 +177,13 @@ public enum AnswerModels {
     /// What to tell a person when Hugging Face cannot be reached, instead of the client's error code.
     public static func friendly(_ error: Error) -> String {
         let text = error.localizedDescription
-        if error is URLError || text.contains("HTTPClientError") || text.contains("network") || text.contains("offline") || text.contains("Internet") {
+        SoakTrace.log("hugging face: \(type(of: error)) \(text)")
+        if error is URLError || text.contains("offline") || text.contains("Internet") || text.contains("network connection") {
             return "Hugging Face can't be reached. Check the connection and try again; the picks are always here."
         }
-        return text
+        // Hugging Face answered, but not with a result (a 4xx on a parameter, a 429 when busy): say what it said, so the
+        // cause is on screen rather than hidden behind "can't be reached".
+        return "Hugging Face answered with a problem: \(text). The picks are always here."
     }
 
     // MARK: will it run here?
@@ -196,6 +199,15 @@ public enum AnswerModels {
         public let quantized: Bool
         /// nil when the model runs here; otherwise why it does not.
         public let problem: String?
+        /// What the repository says about itself, for the card's details; the listing may lack these when the Hub
+        /// refuses the detailed query, so the per-model check fills them in.
+        public var bytes: Int64? = nil
+        public var parameters: Int64? = nil
+        public var license: String? = nil
+        public var updated: Date? = nil
+        public var downloads: Int? = nil
+        public var likes: Int? = nil
+        public var gated: Bool = false
         public var runs: Bool { problem == nil }
         public var line: String {
             if let problem { return "won't run here: \(problem)" }
@@ -228,7 +240,23 @@ public enum AnswerModels {
         let tags = json["tags"] as? [String] ?? []
         let config = json["config"] as? [String: Any]
         let type = (config?["model_type"] as? String) ?? ""
-        return await judge(id: id, family: family, type: type, files: siblings, tags: tags)
+        var c = await judge(id: id, family: family, type: type, files: siblings, tags: tags)
+        c.bytes = weightBytes(safetensorsValue(json["safetensors"]))
+        if let st = json["safetensors"] as? [String: Any], let total = st["total"] as? Double { c.parameters = Int64(total) }
+        c.license = (json["cardData"] as? [String: Any])?["license"] as? String ?? tags.first { $0.hasPrefix("license:") }.map { String($0.dropFirst("license:".count)) }
+        c.downloads = json["downloads"] as? Int
+        c.likes = json["likes"] as? Int
+        if let g = json["gated"] { c.gated = (g as? Bool) ?? ((g as? String).map { $0 != "false" } ?? false) }
+        if let iso = json["lastModified"] as? String { c.updated = (try? Date(iso, strategy: .iso8601)) ?? (try? Date(iso, strategy: Date.ISO8601FormatStyle(includingFractionalSeconds: true))) }
+        return c
+    }
+
+    /// The JSON `safetensors` object as the Hub client's value type, so one `weightBytes` serves both paths.
+    static func safetensorsValue(_ any: Any?) -> [String: Value]? {
+        guard let st = any as? [String: Any], let params = st["parameters"] as? [String: Any] else { return nil }
+        var out: [String: Value] = [:]
+        for (k, v) in params { if let i = v as? Int { out[k] = .int(i) } else if let d = v as? Double { out[k] = .double(d) } }
+        return ["parameters": .object(out)]
     }
 
     /// The decision itself, given what the repository says; pure apart from the loaders' registries.
@@ -277,11 +305,19 @@ public enum AnswerModels {
     /// MLX models on Hugging Face matching `text` (empty: the trending MLX models), most downloaded first.
     public static func search(_ text: String, limit: Int = 40) async throws -> [Found] {
         let q = text.trimmingCharacters(in: .whitespaces)
-        let page = try await HubClient().listModels(
-            search: q.isEmpty ? nil : q, filter: "mlx", sort: q.isEmpty ? "trendingScore" : "downloads",
-            direction: .descending, limit: limit,
-            expand: CommaSeparatedList([.known(.downloads), .known(.likes), .known(.lastModified), .known(.safetensors),
-                                        .known(.tags), .known(.gated), .known(.author)]))
+        let sort = q.isEmpty ? "trendingScore" : "downloads"
+        let page: PaginatedResponse<Model>
+        do {
+            page = try await HubClient().listModels(
+                search: q.isEmpty ? nil : q, filter: "mlx", sort: sort, direction: .descending, limit: limit,
+                expand: CommaSeparatedList([.known(.downloads), .known(.likes), .known(.lastModified), .known(.safetensors),
+                                            .known(.tags), .known(.gated), .known(.author)]))
+        } catch let error where !(error is URLError) {
+            // The Hub answered but refused the detailed query (a parameter it no longer takes, a busy moment): the plain
+            // listing still names the models; sizes and dates are then filled in by the compatibility check.
+            SoakTrace.log("hugging face: detailed listing refused (\(error.localizedDescription)); plain listing")
+            page = try await HubClient().listModels(search: q.isEmpty ? nil : q, filter: "mlx", sort: sort, direction: .descending, limit: limit)
+        }
         return page.items.map { m in
             Found(id: m.id.rawValue, author: m.author ?? m.id.namespace, downloads: m.downloads ?? 0, likes: m.likes ?? 0,
                   bytes: weightBytes(m.safetensors), updated: m.lastModified, isMLX: m.tags?.contains("mlx") ?? true,

@@ -256,7 +256,7 @@ public final class InsightEngine {
         guard GPUGuard.canStart else { error = "Open the app and try again: this can't run while the screen is off."; return nil }
         var reference: [String] = []
         if let notebook, let found = try? await library.retrieve(question: String(text.prefix(300)), notebook: notebook.id) { reference = found.hits.prefix(6).map(\.text) }
-        guard let out = await generate(gemma, instructions: WritingAssistant.instructions, prompt: WritingAssistant.prompt(text: text, task: task, format: format, maxWords: maxWords, reference: reference), tokens: max(400, (maxWords ?? 500) * 2)) else { return nil }
+        guard let out = await generate(gemma, instructions: WritingAssistant.instructions, prompt: WritingAssistant.prompt(text: text, task: task, format: format, maxWords: maxWords, reference: reference, voice: format == .voice ? VoiceProfileStore.load() : nil), tokens: max(400, (maxWords ?? 500) * 2)) else { return nil }
         let cleaned = WritingAssistant.clean(out)
         return cleaned.isEmpty ? nil : cleaned
     }

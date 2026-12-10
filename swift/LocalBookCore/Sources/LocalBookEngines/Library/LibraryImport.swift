@@ -19,6 +19,8 @@ public enum LibraryImport {
 
     public struct Report: Sendable {
         public var notebooks = 0, sources = 0, chunks = 0, texts = 0, notes = 0, studio = 0, agentKeys = 0
+        /// Of the Studio items, the old visuals (their SVG, shown as a picture).
+        public var visuals = 0
         /// Questions on the learning journey and Canvas maps, read from the old folder's database.
         public var journey = 0, canvases = 0
         /// The agents' set-ups, the pinned phones and the preferred notebook, read from the old folder.
@@ -138,8 +140,10 @@ public enum LibraryImport {
         fraction(0.9)
         progress("Studio items…")
         let before = StudioStore.all(notebook: nil).count
+        let visualsBefore = StudioStore.all(notebook: nil).filter { $0.kind == .visual && $0.body.contains("<svg") }.count
         if await StudioPull.pull(call: call, root: "/migrate/studio") {
             report.studio = max(0, StudioStore.all(notebook: nil).count - before)
+            report.visuals = max(0, StudioStore.all(notebook: nil).filter { $0.kind == .visual && $0.body.contains("<svg") }.count - visualsBefore)
         } else if let why = await StudioPull.lastProblem {
             report.problems.append("Studio items: \(why)")
         }
@@ -154,7 +158,7 @@ public enum LibraryImport {
         report.agentKeys = OldLibrary.importAgentKeys(from: app.folder)
         report.agents = OldLibrary.importAgents(from: app.folder, notebooks: Set(await store.notebooks().map(\.id)))
         report.problems.append(contentsOf: report.agents.problems)
-        progress("Memory, findings and videos…")
+        progress("Memory, findings, videos, voice, styles and senders…")
         report.more = await OldLibrary.importMore(from: app.folder, notebooks: Set(await store.notebooks().map(\.id)))
         report.problems.append(contentsOf: report.more.problems)
         try await store.setMeta("imported_from", app.folder.path)

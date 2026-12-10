@@ -286,6 +286,12 @@ extension OldLibrary {
     /// old app comes over by default).
     public struct MoreImport: Sendable {
         public var memories = 0, findings = 0, highlights = 0, videos = 0
+        /// The writing assistant's voice profile came over.
+        public var voiceProfile = false
+        /// The user's own briefing styles (the old app's custom skills), blocked senders, weekly bundles and routing rules.
+        public var skills = 0, blockedSenders = 0, weeklySenders = 0, routingRules = 0
+        /// Visuals the old app saved without a drawing: nothing to bring.
+        public var visualsWithoutDrawing = 0
         /// Folders the old app watched. The sandbox cannot be handed them; the person re-adds each one once.
         public var watchedFolders: [String] = []
         public var problems: [String] = []
@@ -380,6 +386,69 @@ extension OldLibrary {
                 StudioStore.save(item)
                 out.videos += 1
             } catch { out.problems.append("Video \(r["topic"] as? String ?? id): \(error.localizedDescription)") }
+        }
+
+        // The voice profile (one row), for the writing assistant's "My voice" style.
+        if VoiceProfileStore.load() == nil,
+           let r = rows(in: db, sql: "SELECT profile_json, sample_count, last_rebuilt FROM voice_profile WHERE id = 1").first,
+           let json = (r["profile_json"] as? String).flatMap({ try? JSONSerialization.jsonObject(with: Data($0.utf8)) as? [String: Any] }),
+           let profile = VoiceProfile(old: json, samples: Int(r["sample_count"] as? Int64 ?? 0), rebuilt: isoDate(r["last_rebuilt"] as? String ?? "")) {
+            VoiceProfileStore.save(profile)
+            out.voiceProfile = true
+        }
+
+        // The user's own skills become briefing styles; the built-in ones are built in here too.
+        let haveSkills = Set(SkillsStore.custom().map(\.id))
+        let builtin = Set(SkillsStore.builtins.map(\.id))
+        for r in rows(in: db, sql: "SELECT skill_id, name, system_prompt, description, is_builtin FROM skills WHERE is_builtin = 0") {
+            guard let id = r["skill_id"] as? String, !id.isEmpty, !haveSkills.contains(id), !builtin.contains(id),
+                  let prompt = r["system_prompt"] as? String, !prompt.trimmingCharacters(in: .whitespaces).isEmpty else { continue }
+            SkillsStore.save(StudioSkill(id: id, name: r["name"] as? String ?? id, prompt: prompt, description: r["description"] as? String ?? ""))
+            out.skills += 1
+        }
+        if out.skills == 0, let data = try? Data(contentsOf: folder.appending(path: "skills.json")),
+           let obj = try? JSONSerialization.jsonObject(with: data) as? [String: Any], let dict = obj["skills"] as? [String: [String: Any]] {
+            for (id, sk) in dict where (sk["is_builtin"] as? Bool) != true && !haveSkills.contains(id) && !builtin.contains(id) {
+                guard let prompt = sk["system_prompt"] as? String, !prompt.isEmpty else { continue }
+                SkillsStore.save(StudioSkill(id: id, name: sk["name"] as? String ?? id, prompt: prompt, description: sk["description"] as? String ?? ""))
+                out.skills += 1
+            }
+        }
+
+        // The Correspondent's blocklist, weekly bundles and routing rules.
+        var mail = CorrespondentStore.load()
+        var mailChanged = false
+        for r in rows(in: db, sql: "SELECT sender_email, reason, blocked_at, snooze_until FROM sender_blocklist") {
+            guard let email = r["sender_email"] as? String, !email.isEmpty, !mail.isBlocked(email, at: .distantPast) else { continue }
+            let snooze = (r["snooze_until"] as? String).flatMap(isoDate)
+            if let snooze, snooze < Date() { continue }                 // a snooze that ran out blocks nothing any more
+            mail.blocked.append(BlockedSender(email: email, reason: r["reason"] as? String, blockedAt: isoDate(r["blocked_at"] as? String ?? "") ?? Date(), snoozeUntil: snooze))
+            out.blockedSenders += 1; mailChanged = true
+        }
+        for r in rows(in: db, sql: "SELECT sender_email, bundle_mode, digest_day, digest_hour FROM sender_settings WHERE bundle_mode = 'weekly_digest'") {
+            guard let email = r["sender_email"] as? String, !email.isEmpty, mail.senderModes[MailRouter.normalizeSender(email)] == nil else { continue }
+            mail.setMode(SenderMode(bundle: .weekly, digestDay: Int(r["digest_day"] as? Int64 ?? 1), digestHour: Int(r["digest_hour"] as? Int64 ?? 8)), for: email)
+            out.weeklySenders += 1; mailChanged = true
+        }
+        for r in rows(in: db, sql: "SELECT scope_participants, notebook_id, hit_count FROM routing_rules WHERE enabled = 1") {
+            guard let nb = r["notebook_id"] as? String, notebooks.contains(nb) else { continue }
+            let people = (r["scope_participants"] as? String).flatMap { try? JSONSerialization.jsonObject(with: Data($0.utf8)) as? [String] } ?? []
+            let weight = max(1, Int(r["hit_count"] as? Int64 ?? 0))
+            var used = false
+            for p in people where p.contains("@") {
+                let key = MailRouter.normalizeSender(p)
+                var counts = mail.senderRouting[key] ?? [:]
+                if counts[nb] == nil { counts[nb] = weight; mail.senderRouting[key] = counts; used = true }
+            }
+            if used { out.routingRules += 1; mailChanged = true }
+        }
+        if mailChanged { CorrespondentStore.save(mail) }
+
+        // Visuals come over with the Studio items (their SVG); one line for any saved without a drawing.
+        if let r = rows(in: db, sql: "SELECT COUNT(*) AS n FROM visual_generations WHERE svg_markup IS NULL OR trim(svg_markup) = ''").first,
+           let n = r["n"] as? Int64, n > 0 {
+            out.visualsWithoutDrawing = Int(n)
+            out.problems.append("\(n) visual\(n == 1 ? "" : "s") had no drawing saved in the old app, so there was nothing to bring")
         }
 
         // Watched folders: listed for the person to grant again (the sandbox takes a folder only from a chooser).

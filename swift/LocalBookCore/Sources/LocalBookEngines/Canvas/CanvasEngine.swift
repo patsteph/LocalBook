@@ -281,7 +281,7 @@ public final class CanvasEngine {
         let inputs = layout.nodes.filter { !$0.isTopic }.prefix(60).map { n in
             let text = n.snapshot.payload.lowercased()
             let concepts = Set(names.filter { text.contains($0.1) }.map(\.0))
-            return CanvasCandidates.Input(id: n.id, vector: vectors[n.id] ?? [], sourceIds: Set(n.sourceIds), concepts: concepts)
+            return CanvasCandidates.Input(id: n.id, vector: vectors[n.id] ?? [], sourceIds: Set(n.sourceIds), concepts: concepts, topicId: n.topicId)
         }
         return CanvasCandidates.compute(Array(inputs), existing: layout.edges)
     }

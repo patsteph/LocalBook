@@ -58,7 +58,9 @@ public enum CrossNotebook {
         return lines.joined(separator: "\n\n")
     }
 
-    public static let instructions = "Answer only from the passages given. Cite them as [1], [2] by their numbers, and say which notebook a point comes from when they differ. "
+    public static let instructions = "Answer only from the passages given. Each passage is numbered and starts with the notebook it came from and its file. "
+        + "Cite passages as [1], [2] by their numbers; the numbers are passages, never notebooks. Call a notebook by its name, never by a number. "
+        + "When the question asks which notebooks say something, open with the notebook names, then one line per notebook on what it says, citing its passages. "
         + "Write plain text: no LaTeX or dollar-sign math, and no tables."
 
     public static func prompt(question: String, hits: [LibraryHit], notebooksSearched: Int) -> String {

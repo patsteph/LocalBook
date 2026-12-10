@@ -94,8 +94,11 @@ extension LibraryModel {
             let shown = Array((byMain + rest).prefix(6)).map(\.hit.text)
             let verdict = await AgentText.generate(gemma, instructions: ResearchBrief.boundaryInstructions, prompt: ResearchBrief.boundaryPrompt(question: question, passages: shown), tokens: 4, temperature: 0, label: "deep")
             let said = (verdict ?? "").trimmingCharacters(in: CharacterSet.alphanumerics.inverted).lowercased()
-            progress.note(.gather, "does the notebook answer this? " + (said.isEmpty ? "no clear reply, going on" : said))
-            if ResearchBrief.saysNo(verdict) { gaps.insert(main, at: 0) }
+            let covered = ResearchBrief.coverage(question: question, passages: shown)
+            progress.note(.gather, "does the notebook answer this? " + (said.isEmpty ? "no clear reply, going on" : said) + String(format: " · %.0f %% of the question's words are in the passages", covered * 100))
+            // The model's "no" refuses only when the passages visibly lack the question's words too; a half-answered
+            // comparison is written with its gap named, not refused.
+            if ResearchBrief.saysNo(verdict), covered < ResearchBrief.coveredEnough { gaps.insert(main, at: 0) }
         }
         // The first sub-question is the question itself. When the notebook has nothing on it, the deep path refuses
         // as the plain path does; what the narrower sub-questions pulled in would only pad an answer about

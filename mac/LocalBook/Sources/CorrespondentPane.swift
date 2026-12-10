@@ -144,6 +144,10 @@ struct CorrespondentPane: View {
                     .disabled(busy || (chosen.wrappedValue.isEmpty && item.topCandidate == nil))
                     .help("Ingest into the chosen notebook; the Correspondent learns this sender's home from it")
                 Button("Dismiss") { engine.dismiss(item.id) }
+                Menu {
+                    Button("Bundle this sender weekly") { engine.setMode(SenderMode(bundle: .weekly), for: item.sender) }
+                    Button("Block this sender", role: .destructive) { engine.block(item.sender, reason: "blocked from the waiting list") }
+                } label: { Image(systemName: "ellipsis.circle") }.menuStyle(.borderlessButton).frame(width: 28).help("Bundle this sender's newsletters weekly, or stop reading from them")
                 Spacer()
             }.controlSize(.small)
         }
@@ -180,10 +184,78 @@ struct CorrespondentPane: View {
                     .font(.callout).foregroundStyle(.secondary)
                 Stepper("Check inboxes every \(engine.state.pollHours) hours", value: Binding(get: { engine.state.pollHours }, set: { v in var s = engine.state; s.pollHours = max(1, min(48, v)); engine.replaceState(s) }), in: 1...48)
                     .frame(maxWidth: 320)
+                Divider().padding(.vertical, 4)
+                senders
             }
             .padding(16)
         }
     }
+
+    // MARK: senders
+
+    /// Every sender the Correspondent knows: where it goes, whether it is bundled weekly, whether it is blocked.
+    private var senders: some View {
+        let all = engine.state.knownSenders
+        let held = engine.state.held.count
+        return VStack(alignment: .leading, spacing: 8) {
+            HStack {
+                Text("Senders").font(.headline)
+                Spacer()
+                if held > 0 {
+                    Text("\(held) waiting for their weekly day").font(.caption).foregroundStyle(.secondary)
+                    Button("Bring them now") { Task { await engine.releaseHeld(library: library, force: true) } }.controlSize(.small).disabled(busy)
+                }
+            }
+            if all.isEmpty {
+                Text("Nothing yet. Approving a waiting item teaches the Correspondent a sender's home; the ⋯ menu on an item bundles a sender weekly or blocks them.").font(.callout).foregroundStyle(.secondary)
+            } else {
+                Text("Live senders reach their notebook as mail arrives. A weekly sender's newsletters wait and go in together on their day. A blocked sender's mail is marked read and never opened.").font(.caption).foregroundStyle(.secondary)
+                ForEach(all, id: \.self) { sender in senderRow(sender) }
+            }
+        }
+    }
+
+    private func senderRow(_ sender: String) -> some View {
+        let blocked = engine.state.blocked.first { $0.email == sender }
+        let mode = engine.state.mode(for: sender)
+        return HStack(spacing: 10) {
+            Image(systemName: blocked != nil ? "hand.raised.fill" : (mode.bundle == .weekly ? "calendar.badge.clock" : "envelope.open")).foregroundStyle(blocked != nil ? .red : (mode.bundle == .weekly ? .orange : .secondary)).frame(width: 18)
+            VStack(alignment: .leading, spacing: 1) {
+                Text(sender).font(.callout).lineLimit(1)
+                Text(senderLine(sender, blocked: blocked, mode: mode)).font(.caption).foregroundStyle(.secondary).lineLimit(1)
+            }
+            Spacer()
+            if blocked != nil {
+                Button("Unblock") { engine.unblock(sender) }
+            } else {
+                Picker("", selection: Binding(get: { mode.bundle }, set: { v in engine.setMode(v == .weekly ? SenderMode(bundle: .weekly, digestDay: mode.digestDay, digestHour: mode.digestHour) : nil, for: sender) })) {
+                    Text("Live").tag(SenderMode.Bundle.live); Text("Weekly").tag(SenderMode.Bundle.weekly)
+                }.pickerStyle(.segmented).labelsHidden().frame(width: 130)
+                Button("Block", role: .destructive) { engine.block(sender) }
+            }
+        }
+        .controlSize(.small)
+        .padding(.vertical, 2)
+    }
+
+    /// "Blocked: reason until date", "Weekly, Monday 8:00 · Harbor Lights" or "Live · Harbor Lights".
+    private func senderLine(_ sender: String, blocked: BlockedSender?, mode: SenderMode) -> String {
+        if let b = blocked {
+            var line = "Blocked"
+            if let r = b.reason, !r.isEmpty { line += ": " + r }
+            if let u = b.snoozeUntil { line += " until " + u.formatted(date: .abbreviated, time: .omitted) }
+            return line
+        }
+        let counts: [String: Int] = engine.state.senderRouting[sender] ?? [:]
+        let ids: [String] = counts.sorted { $0.value > $1.value }.prefix(2).map(\.key)
+        var homes: [String] = []
+        for id in ids { if let nb = library.notebooks.first(where: { $0.id == id }) { homes.append(nb.title) } }
+        var line = mode.bundle == .weekly ? "Weekly, " + Self.dayName(mode.digestDay) + " " + String(mode.digestHour) + ":00" : "Live"
+        if !homes.isEmpty { line += " · " + homes.joined(separator: ", ") }
+        return line
+    }
+
+    private static func dayName(_ d: Int) -> String { ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"][max(0, min(6, d - 1))] }
 
     private static func detailLine(_ a: MailAccount) -> String {
         var parts = [a.path.label]

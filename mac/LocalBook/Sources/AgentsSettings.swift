@@ -155,11 +155,18 @@ struct AgentsSettings: View {
                 }
             }
             if api.memories.isEmpty { Text("Nothing remembered yet.").foregroundStyle(.secondary) }
-            HStack {
+            VStack(alignment: .leading, spacing: 8) {
                 TextField("Something LocalBook should remember about you", text: $newMemory)
-                TextField("category", text: $memoryCategory).frame(width: 110)
-                Button("Remember") { Task { await api.addMemory(newMemory, category: memoryCategory); newMemory = "" } }
-                    .disabled(newMemory.trimmingCharacters(in: .whitespaces).isEmpty)
+                    .textFieldStyle(.roundedBorder)
+                HStack {
+                    Picker("Kind", selection: $memoryCategory) {
+                        Text("Preference").tag("preference"); Text("Fact").tag("fact"); Text("Project").tag("project"); Text("Person").tag("person")
+                    }
+                    .fixedSize()
+                    Spacer()
+                    Button("Remember") { Task { await api.addMemory(newMemory, category: memoryCategory); newMemory = "" } }
+                        .disabled(newMemory.trimmingCharacters(in: .whitespaces).isEmpty)
+                }
             }
             let agents = Set(api.memories.map(\.source)).subtracting(["you", "localbook"]).sorted()
             ForEach(agents, id: \.self) { a in

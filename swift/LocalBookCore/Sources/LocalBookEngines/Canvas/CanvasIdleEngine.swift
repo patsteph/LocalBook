@@ -106,8 +106,15 @@ public final class CanvasIdleEngine {
                 }
             }
             guard !drawn.isEmpty || researched != nil else {
-                let best = candidates.map(\.score).max().map { String(format: "%.0f %%", $0 * 100) } ?? "none"
-                reports[id] = Report(when: now, connections: 0, note: "no pair at or above \(Int(CanvasIdle.minScore * 100)) % that is not already joined (best \(best))")
+                let note: String
+                if let best = candidates.map(\.score).max() {
+                    note = "no pair at or above \(Int(CanvasIdle.minScore * 100)) % that is not already joined (best \(Int(best * 100)) %)"
+                } else if vectors.isEmpty {
+                    note = "the map has no vectors yet (open the Canvas and Refresh, then run again)"
+                } else {
+                    note = "no pair scored above \(Int(CanvasCandidates.minScore * 100)) % (\(layout.threads.count) things, \(vectors.count) with vectors)"
+                }
+                reports[id] = Report(when: now, connections: 0, note: note)
                 continue
             }
             CanvasStore.save(layout, notebook: id)

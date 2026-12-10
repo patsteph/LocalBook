@@ -172,6 +172,22 @@ import Testing
         #expect(CanvasCandidates.overlap(["x", "y"], ["y"]) == 1 && CanvasCandidates.overlap([], ["y"]) == 0)
     }
 
+    @Test func candidatesComeFromMeaningAloneAndSkipOneCard() {
+        // Two questions with no named things and no shared source, as close as one card's members on Gemma vectors: a candidate.
+        let v1: [Float] = VectorMath.normalized([1, 0, 0]), v2: [Float] = VectorMath.normalized([1, 0.45, 0])     // cosine 0.912
+        #expect(Float(VectorMath.cosine(v1, v2)) > CanvasPopulate.assignThreshold && Float(VectorMath.cosine(v1, v2)) < CanvasPopulate.seedThreshold)
+        let q1 = CanvasCandidates.Input(id: "q1", vector: v1, sourceIds: [], concepts: [])
+        let q2 = CanvasCandidates.Input(id: "q2", vector: v2, sourceIds: [], concepts: [])
+        let found = CanvasCandidates.compute([q1, q2], existing: [])
+        #expect(found.count == 1 && found[0].signal == "embed" && found[0].score >= 0.6 && found[0].score < 0.8)
+        // Unrelated on Gemma vectors (cosine near 0.8) scores nothing.
+        #expect(CanvasCandidates.scaledSimilarity(0.80) == 0 && CanvasCandidates.scaledSimilarity(0.95) == 1)
+        // The same card already says it.
+        let c1 = CanvasCandidates.Input(id: "q1", vector: v1, sourceIds: [], concepts: [], topicId: "card")
+        let c2 = CanvasCandidates.Input(id: "q2", vector: v2, sourceIds: [], concepts: [], topicId: "card")
+        #expect(CanvasCandidates.compute([c1, c2], existing: []).isEmpty)
+    }
+
     @Test func tensionAndProvenanceEdges() {
         let nodes = [CanvasNode(id: "source:s1", kind: CanvasNode.sourceKind, refId: "s1", title: "a", snapshot: .init(payload: "")),
                      CanvasNode(id: "source:s2", kind: CanvasNode.sourceKind, refId: "s2", title: "b", snapshot: .init(payload: "")),
