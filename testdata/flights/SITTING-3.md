@@ -1,8 +1,8 @@
 # Closing sitting: what is left, in one short list (2026-12-08)
 
 SITTING-2 is done except the items below. Everything there not named here passed. About 15 minutes at the Mac plus two unattended
-runs (the bench, the model lab), the settings check (6 minutes), then the migration (8 minutes plus the move itself), then one optional
-part. Once the settings cleanup (PR 11) is on dev, "Settings › Diagnostics" means: Settings › General › **Developer tools** on, then the
+runs (the bench, the model lab), the settings check (6 minutes), then one optional part. The migration (section C) is deferred to
+MIGRATION-SITTING.md. Once the settings cleanup (PR 11) is on dev, "Settings › Diagnostics" means: Settings › General › **Developer tools** on, then the
 Diagnostics tab; the Lab is under Models while it is on.
 
 **Before:** `git pull origin dev && git log --oneline -1` (expect the latest dev commit, at or after 9aad53b, CI green), rebuild in
@@ -55,48 +55,10 @@ lines marked **send back**. Everything else is taken as passed.
     chips, size and a fit badge; **Only what fits this Mac** hides the red cards; with the internet, **More from Hugging Face** fills in
     below. **Send back:** the first card's badge and chips. Then **38**: Developer tools off; the Lab segment is gone, the runs are kept.
 
-## C. Migration from the old app (8 minutes plus the move; the old app installed)
+## C. Migration from the old app: deferred
 
-Your Swift app already holds a copy of the library, so first put it back to a first launch. Anything made only in the Swift app since
-the first sitting goes with it: export it first if you care.
-
-13. **39** Quit the old app. Settings › **Sync** › **Remove this Mac** › **Remove and delete library**. Quit and relaunch the Swift app.
-    **Pass:** a sheet comes up by itself: "Your LocalBook library is on this Mac", the notebook and source counts, the first notebook
-    names, the old version number, two buttons. If it says "No earlier LocalBook library found", click **Choose the folder…**, pick
-    Library › Application Support › LocalBook, and **send back** that the entitlement did not take.
-14. **40** **Not now**, quit, relaunch: no sheet. Sidebar › **Move my library here…** › **Migrate**. **Pass:** "Waking the LocalBook you
-    had"; the old app's icon appears in the Dock with no window in front; within about a minute the sheet moves to "Moving your
-    library": pages drift from one book into the other, the bar grows, the line names each notebook, "n of N notebooks here" counts
-    up, notebooks appear in the sidebar as they finish. The window cannot be closed while it runs.
-15. **41** At the end: "Everything is here" with counts for notebooks, sources, passages, texts, notes, Studio items, agent keys and
-    seconds; the agent-key count matches the old app's Settings › Companions › Agent keys. **See what's new**: three groups (new,
-    changed, not here yet). **Done**. Help › **What's New in LocalBook** opens it again.
-16. **42–43** Ask Harbor Lights a question: it answers from the moved copy. **Move my library here…** › **Migrate** once more: a quick
-    pass, every notebook "up to date", Done within a minute. Everything else came over without asking: the Done screen's rows show
-    Collectors, People set-ups, mail senders routed, "Curator profile", memories, findings and highlights, videos; **Collector** for a
-    notebook that had one shows its feeds and keywords; **Curator** shows the old name and personality; Insights › **Findings** lists
-    the old findings; Studio plays an old video; the Canvas of a notebook with an old journey has its questions with no menu action;
-    Settings › Sync lists your iPhone. If the old app had a preferred notebook, the window opened on it. **Send back:** how long the
-    first move took, the counts, whether the picture stuttered or the fans came on, and any row that reads 0 where the old app had
-    something.
-16a. **43, added 2026-12-08** The Done screen also counts visuals, "briefing styles of yours", "Voice profile" (or "No voice profile to
-    bring"), blocked senders, weekly bundles and routing rules, matching the old app. Studio of a notebook that had visuals shows them
-    and opens one as the picture it was; Studio › **Make Briefing** › **Style** lists your old custom skills marked "· yours" above the
-    built-in ones; Insights › **Writing** › Style › **My voice** reads "From your voice profile… in the LocalBook you had";
-    Correspondent › **Inboxes** › **Senders** lists the blocked senders ("Blocked") and the weekly ones ("Weekly, Monday 8:00"), and
-    the ⋯ menu on a waiting item can block or bundle a sender.
-16a. **43, added 2026-12-08** The Done screen's next two rows read visuals, "briefing styles of yours", "Voice profile" (or "No voice
-    profile to bring"), blocked senders, weekly bundles, routing rules, each matching the old app. Studio of a notebook that had visuals
-    lists them and opens one as the picture it was. Studio › **Make Briefing** › **Style**: your old custom skills marked "· yours" above
-    Summary, Deep Dive, FAQ…; make one with a style and the text follows it. Insights › **Writing** › Style › **My voice**: the line
-    "From your voice profile… in the LocalBook you had". Correspondent › **Inboxes** › **Senders**: the old blocked senders read
-    "Blocked", the weekly ones "Weekly, Monday 8:00"; **Unblock** and the Live/Weekly switch work; the ⋯ menu on a waiting item offers
-    "Bundle this sender weekly" and "Block this sender". **Send back:** any of these that read 0 or empty where the old app had something.
-17. **44** The Done screen says "Your iPhone needs one tap to follow". On the iPhone, Settings › Mac › **Pair with a Mac**, pick this Mac;
-    **Codes match** on the Done screen. **Pass:** the phone syncs from the Swift Mac within a minute with the same notebooks.
-18. **45** After the move, Settings › **Sync** no longer says "Paired with" the old LocalBook, and never "Mac not reachable" once the old
-    app is quit. Pair with the old app once more (its Sync › Let a device pair), then **Forget the pairing, keep the library here**:
-    the pairing goes, every notebook stays and still answers.
+Patrick's Mac already holds the moved library and the link to the old app is cut (2026-12-10), so the migration steps (SITTING-2
+39–45 and 16a) moved to MIGRATION-SITTING.md, to be run on a second Mac with the old app when the app is packaged for outside testers.
 
 ## D. Settings for testers (6 minutes; after PR 11 is on dev)
 

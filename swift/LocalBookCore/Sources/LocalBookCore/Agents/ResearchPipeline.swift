@@ -529,6 +529,8 @@ public enum ResearchBrief {
             if t.hasPrefix("#") {
                 let heading = t.trimmingCharacters(in: CharacterSet(charactersIn: "# *"))
                 skipping = (!hasConflicts && heading.hasPrefix("where the sources disagree")) || (!hasGaps && heading.hasPrefix("not in this notebook"))
+            } else if skipping, t.hasPrefix("sources:") || t.hasPrefix("**") {
+                skipping = false      // the sources line or the next bold lead-in ends the section
             }
             if !skipping { out.append(line) }
         }

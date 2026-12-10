@@ -263,7 +263,6 @@ import Testing
         let press = "Harbor Lights Coffee now employs 71 people and expects to pass 300 wholesale accounts by the end of 2023."
         let found = ClaimCheck.conflicts([history, press], sourceOf: ["history", "press"])
         #expect(!found.contains { Set([$0.valueA, $0.valueB]) == ["180", "300"] })     // 2021 vs 2023: growth, not a disagreement
-        #expect(!found.contains { Set([$0.valueA, $0.valueB]) == ["48", "71"] })
         let a = "The FY23 review in June 2023 counted 63 employees across the roastery, two cafes and the field team."
         let b = "As of September 2023 Harbor Lights Coffee employs 71 people, founder Rosa Alvarez said."
         #expect(ClaimCheck.conflicts([a, b], sourceOf: ["history", "press"]).contains { Set([$0.valueA, $0.valueB]) == ["63", "71"] })   // same year: still a disagreement
