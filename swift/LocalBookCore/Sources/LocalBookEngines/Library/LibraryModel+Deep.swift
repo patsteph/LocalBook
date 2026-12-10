@@ -158,6 +158,7 @@ extension LibraryModel {
         }
         var cleaned = recipe.map { r in r.fixCitations(r.clean(draft), count: ordered.count) } ?? draft
         if info?.stopReason == .length, let r = recipe { cleaned = r.trimUnfinished(cleaned) }
+        cleaned = ResearchBrief.dropUnlistedSections(cleaned, hasConflicts: !conflicts.isEmpty, hasGaps: !gaps.isEmpty)
         progress.note(.write, "\(ResearchQuality.wordCount(cleaned)) words, \(Set(CitationCheck.sentences(cleaned).flatMap { CitationCheck.citations(in: $0) }).count) passages cited", ok: true)
         progress.finish(.write); show()
         if AnswerBoundary.isRefusal(cleaned) {

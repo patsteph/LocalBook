@@ -258,6 +258,28 @@ import Testing
         #expect(ResearchBrief.coverage(question: "?", passages: [policy]) == 0)
     }
 
+    @Test func claimCheckLeavesDatedFiguresAlone() {
+        let history = "By Q4 2021 Harbor Lights had 48 employees and 180 wholesale accounts after the move to Austin."
+        let press = "Harbor Lights Coffee now employs 71 people and expects to pass 300 wholesale accounts by the end of 2023."
+        let found = ClaimCheck.conflicts([history, press], sourceOf: ["history", "press"])
+        #expect(!found.contains { Set([$0.valueA, $0.valueB]) == ["180", "300"] })     // 2021 vs 2023: growth, not a disagreement
+        #expect(!found.contains { Set([$0.valueA, $0.valueB]) == ["48", "71"] })
+        let a = "The FY23 review in June 2023 counted 63 employees across the roastery, two cafes and the field team."
+        let b = "As of September 2023 Harbor Lights Coffee employs 71 people, founder Rosa Alvarez said."
+        #expect(ClaimCheck.conflicts([a, b], sourceOf: ["history", "press"]).contains { Set([$0.valueA, $0.valueB]) == ["63", "71"] })   // same year: still a disagreement
+    }
+
+    @Test func deepAnswerDropsSectionsNobodyListed() {
+        let draft = "**In short**: A [1].\n\n### Program\nB [1].\n\n### Where the sources disagree\n* 42 vs 48 [1, 2].\n\n### Not in this notebook\n* Demographics?\n\nSources: x"
+        let cut = ResearchBrief.dropUnlistedSections(draft, hasConflicts: false, hasGaps: false)
+        #expect(!cut.contains("disagree") && !cut.contains("Demographics") && cut.contains("### Program") && cut.contains("Sources: x"))
+        let kept = ResearchBrief.dropUnlistedSections(draft, hasConflicts: true, hasGaps: true)
+        #expect(kept == draft)
+        // An uncited claim no passage backs is removed by the verify step, as the bench counts it.
+        let r = CitationCheck.verify("The roastery moved to Austin in 2019 [1]. The board met in Q1 2024 to approve it.", passages: ["The roastery moved to Austin, Texas, in 2019."])
+        #expect(r.sentencesRemoved == 1 && r.text.contains("2019 [1]") && !r.text.contains("Q1 2024"))
+    }
+
     @Test func claimCheckLeavesTwoFactsInOnePassageAlone() {
         // Founded in 2014, moved in 2019: the same passage states both years, so a copy that says 2014 does not disagree.
         let handbook = "Harbor Lights Coffee began roasting in Portland, Maine in 2014 and moved its roastery to Austin, Texas in 2019."
