@@ -218,14 +218,30 @@ public enum AnswerModels {
     private static let compatibilityLock = NSLock()
     nonisolated(unsafe) private static var compatibilityCache: [String: Compatibility] = [:]
 
-    public static func compatibility(of id: String) async -> Compatibility {
-        if let cached = compatibilityLock.withLock({ compatibilityCache[id] }) { return cached }
-        let c = await readCompatibility(of: id)
-        compatibilityLock.withLock { compatibilityCache[id] = c }
+    /// What Browse offers besides answer models. Image and embedding models are listed from Hugging Face too (Patrick,
+    /// 2026-12-11), but only the ones the app's own pipelines load can run: the two FLUX image models, and EmbeddingGemma 2,
+    /// whose vectors every notebook's index is built with.
+    public static let imageIds = ["black-forest-labs/FLUX.1-schnell", "black-forest-labs/FLUX.2-klein-4B"]
+    public static let embeddingId = "google/embeddinggemma-300m"
+
+    /// Why a model of this role cannot run here, or nil when it can. Answer models are judged by the loaders instead.
+    public static func roleProblem(id: String, role: String) -> String? {
+        switch role {
+        case "image": return imageIds.contains(id) ? nil : "backdrops are painted by the app's own FLUX pipelines, so only FLUX.1 schnell and FLUX.2 Klein load in this build"
+        case "embedding": return id == embeddingId ? nil : "every notebook's index is built with EmbeddingGemma 2's vectors; a different search model would mean re-indexing every notebook on every device"
+        default: return nil
+        }
+    }
+
+    public static func compatibility(of id: String, role: String = "answer") async -> Compatibility {
+        let key = role == "answer" ? id : "\(role):\(id)"
+        if let cached = compatibilityLock.withLock({ compatibilityCache[key] }) { return cached }
+        let c = await readCompatibility(of: id, role: role)
+        compatibilityLock.withLock { compatibilityCache[key] = c }
         return c
     }
 
-    static func readCompatibility(of id: String) async -> Compatibility {
+    static func readCompatibility(of id: String, role: String = "answer") async -> Compatibility {
         let family = ModelLab.family(of: id)
         func no(_ why: String, type: String = "") -> Compatibility { Compatibility(id: id, modelType: type, family: family, quantized: false, problem: why) }
         guard let url = URL(string: "https://huggingface.co/api/models/\(id)") else { return no("not a model id") }
@@ -240,7 +256,13 @@ public enum AnswerModels {
         let tags = json["tags"] as? [String] ?? []
         let config = json["config"] as? [String: Any]
         let type = (config?["model_type"] as? String) ?? ""
-        var c = await judge(id: id, family: family, type: type, files: siblings, tags: tags)
+        var c: Compatibility
+        if role == "answer" {
+            c = await judge(id: id, family: family, type: type, files: siblings, tags: tags)
+        } else {
+            // Not loaded by MLX's language loaders: the pipelines decide, and the page only supplies the card's facts.
+            c = Compatibility(id: id, modelType: (json["pipeline_tag"] as? String) ?? type, family: family, quantized: false, problem: roleProblem(id: id, role: role))
+        }
         c.bytes = weightBytes(safetensorsValue(json["safetensors"]))
         if let st = json["safetensors"] as? [String: Any], let total = st["total"] as? Double { c.parameters = Int64(total) }
         c.license = (json["cardData"] as? [String: Any])?["license"] as? String ?? tags.first { $0.hasPrefix("license:") }.map { String($0.dropFirst("license:".count)) }
@@ -302,21 +324,29 @@ public enum AnswerModels {
         public let gated: Bool
     }
 
-    /// MLX models on Hugging Face matching `text` (empty: the trending MLX models), most downloaded first.
-    public static func search(_ text: String, limit: Int = 40) async throws -> [Found] {
+    /// The Hub's pipeline tag that lists models of a Browse role; answer models are found by the `mlx` tag instead.
+    static func pipelineTag(for role: String) -> String? {
+        switch role { case "image": "text-to-image"; case "embedding": "sentence-similarity"; default: nil }
+    }
+
+    /// Models on Hugging Face matching `text` (empty: the trending ones), most downloaded first. Answer models are the
+    /// MLX ones; image and embedding models are listed by their pipeline tag, whatever format they come in.
+    public static func search(_ text: String, role: String = "answer", limit: Int = 40) async throws -> [Found] {
         let q = text.trimmingCharacters(in: .whitespaces)
         let sort = q.isEmpty ? "trendingScore" : "downloads"
+        let filter: String? = role == "answer" ? "mlx" : nil
+        let pipeline = pipelineTag(for: role)
         let page: PaginatedResponse<Model>
         do {
             page = try await HubClient().listModels(
-                search: q.isEmpty ? nil : q, filter: "mlx", sort: sort, direction: .descending, limit: limit,
+                search: q.isEmpty ? nil : q, filter: filter, sort: sort, direction: .descending, limit: limit, pipelineTag: pipeline,
                 expand: CommaSeparatedList([.known(.downloads), .known(.likes), .known(.lastModified), .known(.safetensors),
                                             .known(.tags), .known(.gated), .known(.author)]))
         } catch let error where !(error is URLError) {
             // The Hub answered but refused the detailed query (a parameter it no longer takes, a busy moment): the plain
             // listing still names the models; sizes and dates are then filled in by the compatibility check.
             SoakTrace.log("hugging face: detailed listing refused (\(error.localizedDescription)); plain listing")
-            page = try await HubClient().listModels(search: q.isEmpty ? nil : q, filter: "mlx", sort: sort, direction: .descending, limit: limit)
+            page = try await HubClient().listModels(search: q.isEmpty ? nil : q, filter: filter, sort: sort, direction: .descending, limit: limit, pipelineTag: pipeline)
         }
         return page.items.map { m in
             Found(id: m.id.rawValue, author: m.author ?? m.id.namespace, downloads: m.downloads ?? 0, likes: m.likes ?? 0,

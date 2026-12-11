@@ -27,8 +27,17 @@ final class LLMStudioModel {
     private(set) var benchProblem: String?
     private(set) var budget = AnswerModels.budget()
     var query = ""
+    /// What Browse is looking for: "answer", "embedding" or "image". Each role has its own Hugging Face listing.
+    private(set) var role = "answer"
 
     var chosenId: String { AnswerModels.chosenId }
+
+    /// Switches the shelf to another kind of model and lists that kind afresh.
+    func show(role newRole: String) async {
+        guard newRole != role else { return }
+        role = newRole; found = []; compat = [:]; searchProblem = nil
+        await search()
+    }
 
     func reload() {
         downloaded = AnswerModels.downloaded()
@@ -52,26 +61,29 @@ final class LLMStudioModel {
     func search() async {
         searching = true; searchProblem = nil
         defer { searching = false }
-        do { found = try await AnswerModels.search(query) } catch { searchProblem = AnswerModels.friendly(error); found = [] }
+        let role = self.role
+        do { found = try await AnswerModels.search(query, role: role) } catch { searchProblem = AnswerModels.friendly(error); found = [] }
+        guard role == self.role else { return }
         await checkFound()
     }
 
     /// One model's facts from Hugging Face, for a pick's open card.
     func check(_ id: String) async {
         guard compat[id] == nil else { return }
-        let c = await AnswerModels.compatibility(of: id)
+        let c = await AnswerModels.compatibility(of: id, role: role)
         compat[id] = c
     }
 
     /// Asks Hugging Face what each found model is and the loaders whether they can run it, a few at a time.
     private func checkFound() async {
         let ids = found.map(\.id).filter { compat[$0] == nil }
+        let role = self.role
         await withTaskGroup(of: AnswerModels.Compatibility.self) { group in
             var next = ids.makeIterator()
-            for _ in 0..<min(6, ids.count) { if let id = next.next() { group.addTask { await AnswerModels.compatibility(of: id) } } }
+            for _ in 0..<min(6, ids.count) { if let id = next.next() { group.addTask { await AnswerModels.compatibility(of: id, role: role) } } }
             for await c in group {
-                compat[c.id] = c
-                if let id = next.next() { group.addTask { await AnswerModels.compatibility(of: id) } }
+                if role == self.role { compat[c.id] = c }
+                if let id = next.next() { group.addTask { await AnswerModels.compatibility(of: id, role: role) } }
             }
         }
     }
@@ -192,23 +204,18 @@ struct LLMStudioView: View {
 
     /// Browse as the old app's model explorer had it: one screen, one search field, a filter for what the model is for
     /// (Answer · Embedding · Image), a shelf of cards that each say at a glance what the model is, who made it and where,
-    /// how big it is and whether it fits this Mac, with one button; click a card for its details. Answer models come from
-    /// the picks and Hugging Face, already filtered to what this build can load. Image and embedding models are the ones
-    /// the app's own pipelines load, so the search narrows those, and the footer says why nothing else is offered.
+    /// how big it is and whether it fits this Mac, with one button; click a card for its details. Every role searches
+    /// Hugging Face the same way (type, press Return or the arrow; Patrick, 2026-12-11). Answer models are listed already
+    /// filtered to what this build can load; image and embedding models are listed as the Hub has them, with the ones the
+    /// app's own pipelines load first and the rest marked as not loadable here, so the shelf answers the question honestly.
     private var browse: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 14) {
                 HStack(spacing: 10) {
                     Picker("", selection: $browseRole) { Text("Answer").tag("answer"); Text("Embedding").tag("embedding"); Text("Image").tag("image") }
                         .pickerStyle(.segmented).labelsHidden().fixedSize()
-                    TextField(browseRole == "answer" ? "Search Hugging Face for more" : "Filter by name", text: Bindable(studio).query)
-                        .textFieldStyle(.roundedBorder)
-                        .onSubmit { if browseRole == "answer" { Task { await studio.search() } } }
-                        .frame(maxWidth: 320)
-                    if browseRole == "answer" {
-                        Button("Search") { Task { await studio.search() } }.disabled(studio.searching)
-                        if studio.searching { ProgressView().controlSize(.small) }
-                    }
+                        .onChange(of: browseRole) { Task { await studio.show(role: browseRole) } }
+                    searchField
                     Spacer()
                     Toggle("Only what fits this Mac", isOn: $fitsOnly).toggleStyle(.checkbox)
                 }
@@ -223,62 +230,95 @@ struct LLMStudioView: View {
         .task { if studio.found.isEmpty, studio.searchProblem == nil { await studio.search() } }
     }
 
-    private var nameFilter: String { studio.query.trimmingCharacters(in: .whitespaces).lowercased() }
-    private func matchesFilter(_ card: BrowseCard) -> Bool {
-        nameFilter.isEmpty || card.name.lowercased().contains(nameFilter) || card.id.lowercased().contains(nameFilter) || card.about.lowercased().contains(nameFilter)
+    /// One field for all three roles, shaped like the Ask bar: the arrow sits inside it, and Return searches too.
+    private var searchField: some View {
+        HStack(spacing: 6) {
+            Image(systemName: "magnifyingglass").foregroundStyle(.secondary)
+            TextField("Search Hugging Face", text: Bindable(studio).query)
+                .textFieldStyle(.plain)
+                .onSubmit { Task { await studio.search() } }
+            if studio.searching {
+                ProgressView().controlSize(.small)
+            } else {
+                Button { Task { await studio.search() } } label: { Image(systemName: "arrow.up.circle.fill").font(.title3) }
+                    .buttonStyle(.plain)
+                    .help("Search (Return)")
+                    .accessibilityLabel("Search")
+            }
+        }
+        .padding(.horizontal, 8).padding(.vertical, 4)
+        .background(.quaternary.opacity(0.5), in: RoundedRectangle(cornerRadius: 10))
+        .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(.separator))
+        .frame(maxWidth: 340)
     }
 
-    /// Image models: only what this build's own FLUX pipelines can load, so exactly these two are offered (Patrick,
-    /// 2026-12-03). "Use" picks one for the Studio backdrops; its weights download after the answer model is ready.
+    /// The two image models this build's own FLUX pipelines load (Patrick, 2026-12-03), then what Hugging Face lists.
+    /// "Use" picks one for the Studio backdrops; its weights download after the answer model is ready.
     private var browseImages: some View {
         let cards = [
-            BrowseCard(id: "black-forest-labs/FLUX.1-schnell", name: "FLUX.1 schnell", about: SchnellImagery.note, bytes: 9_600_000_000, roles: ["image"], gated: false, downloads: nil, role: "image", tag: "schnell", downloadedHere: SchnellImagery.downloaded),
-            BrowseCard(id: "black-forest-labs/FLUX.2-klein-4B", name: "FLUX.2 Klein 4B", about: KleinImagery.note, bytes: 6_000_000_000, roles: ["image"], gated: false, downloads: nil, role: "image", tag: "klein", downloadedHere: KleinImagery.downloaded),
-        ].filter(matchesFilter).filter { !fitsOnly || fits($0.bytes) != .tooBig }
+            BrowseCard(id: AnswerModels.imageIds[0], name: "FLUX.1 schnell", about: SchnellImagery.note, bytes: 9_600_000_000, roles: ["image"], gated: false, downloads: nil, role: "image", tag: "schnell", downloadedHere: SchnellImagery.downloaded),
+            BrowseCard(id: AnswerModels.imageIds[1], name: "FLUX.2 Klein 4B", about: KleinImagery.note, bytes: 6_000_000_000, roles: ["image"], gated: false, downloads: nil, role: "image", tag: "klein", downloadedHere: KleinImagery.downloaded),
+        ].filter { !fitsOnly || fits($0.bytes) != .tooBig }
         return VStack(alignment: .leading, spacing: 14) {
-            Text("Image models that run here").font(.headline)
-            if cards.isEmpty { Text("No image model by that name runs here.").font(.callout).foregroundStyle(.secondary) } else { cardGrid(cards) }
+            problems
+            Text("Runs here").font(.headline)
+            if cards.isEmpty { Text("Neither image model fits this Mac.").font(.callout).foregroundStyle(.secondary) } else { cardGrid(cards) }
             if imageModel != "none" { Button("Use no image model") { imageModel = "none"; model.applyImageModel() } }
-            Text("Backdrops are painted by the app's own FLUX pipelines, so these two are the image models this build can load; other image models on Hugging Face cannot run here and are not searched. Removing weights is in Settings › Library › Studio visuals.")
+            moreSection
+            Text("Backdrops are painted by the app's own FLUX pipelines, so these two are the image models this build loads; the rest of Hugging Face is listed for the record, not for download. Removing weights is in Settings › Library › Studio visuals.")
                 .font(.footnote).foregroundStyle(.secondary)
         }
     }
 
-    /// The search model: one, EmbeddingGemma 2 on Core ML, because every notebook's index is built with its vectors and
-    /// a different one would mean re-indexing every notebook on every device. Listed so the shelf answers the question.
+    /// The search model, EmbeddingGemma 2 on Core ML, then what Hugging Face lists. Every notebook's index is built with
+    /// its vectors, so a different one would mean re-indexing every notebook on every device; the others are shown, not offered.
     private var browseEmbeddings: some View {
         let cards = [
-            BrowseCard(id: "google/embeddinggemma-300m", name: "EmbeddingGemma 2", about: "The search model: turns every passage and question into vectors for retrieval, the Canvas and the Constellation. Runs on the Neural Engine or GPU through Core ML.", bytes: 530_000_000, roles: ["embedding"], gated: false, downloads: nil, role: "embedding", tag: "embedding", downloadedHere: library.searchState == .ready),
-        ].filter(matchesFilter)
+            BrowseCard(id: AnswerModels.embeddingId, name: "EmbeddingGemma 2", about: "The search model: turns every passage and question into vectors for retrieval, the Canvas and the Constellation. Runs on the Neural Engine or GPU through Core ML.", bytes: 530_000_000, roles: ["embedding"], gated: false, downloads: nil, role: "embedding", tag: "embedding", downloadedHere: library.searchState == .ready),
+        ]
         return VStack(alignment: .leading, spacing: 14) {
-            Text("Embedding model").font(.headline)
-            if cards.isEmpty { Text("No embedding model by that name runs here.").font(.callout).foregroundStyle(.secondary) } else { cardGrid(cards) }
-            Text("Status: \(searchLine). Every notebook's index is built with this model's vectors on every device, so it is not swappable here; a different search model would mean re-indexing every notebook.")
+            problems
+            Text("Runs here").font(.headline)
+            cardGrid(cards)
+            moreSection
+            Text("Status: \(searchLine). Every notebook's index is built with this model's vectors on every device, so the search model is not swappable here; the rest of Hugging Face is listed for the record, not for download.")
                 .font(.footnote).foregroundStyle(.secondary)
         }
     }
 
     private var browseAnswers: some View {
         VStack(alignment: .leading, spacing: 14) {
-            if let p = studio.searchProblem { Label(p, systemImage: "wifi.slash").font(.callout).foregroundStyle(.orange) }
-            if let p = studio.downloadProblem { Label(p, systemImage: "exclamationmark.triangle").font(.callout).foregroundStyle(.orange) }
+            problems
             Text("Picks").font(.headline)
             cardGrid(pickCards)
-            if !moreCards.isEmpty || studio.checking > 0 || studio.hidden > 0 || unsized > 0 {
-                HStack {
-                    Text("More from Hugging Face").font(.headline)
-                    if studio.checking > 0 { ProgressView().controlSize(.small); Text("checking \(studio.checking) more…").font(.caption).foregroundStyle(.secondary) }
-                }
-                if !moreCards.isEmpty { cardGrid(moreCards) }
-                if studio.hidden > 0 {
-                    Text("\(studio.hidden) of the \(studio.found.count) found cannot run in this build and are not shown.").font(.caption).foregroundStyle(.secondary)
-                }
-                if fitsOnly, unsized > 0 {
-                    Text("\(unsized) more with no size on Hugging Face; untick “Only what fits this Mac” to see them.").font(.caption).foregroundStyle(.secondary)
-                }
-            }
+            moreSection
             Text("Sizes are the weights alone; “fits” allows for the context and the search model. Only models this build can load are offered. Click a card for its details.")
                 .font(.footnote).foregroundStyle(.secondary)
+        }
+    }
+
+    @ViewBuilder private var problems: some View {
+        if let p = studio.searchProblem { Label(p, systemImage: "wifi.slash").font(.callout).foregroundStyle(.orange) }
+        if let p = studio.downloadProblem { Label(p, systemImage: "exclamationmark.triangle").font(.callout).foregroundStyle(.orange) }
+    }
+
+    /// What the Hub listed for the current role, beyond the built-in cards; the same shelf for all three roles.
+    @ViewBuilder private var moreSection: some View {
+        if !moreCards.isEmpty || studio.checking > 0 || studio.hidden > 0 || unsized > 0 || studio.searching {
+            HStack {
+                Text("More from Hugging Face").font(.headline)
+                if studio.searching { ProgressView().controlSize(.small); Text("searching…").font(.caption).foregroundStyle(.secondary) }
+                else if studio.checking > 0 { ProgressView().controlSize(.small); Text("checking \(studio.checking) more…").font(.caption).foregroundStyle(.secondary) }
+            }
+            if !moreCards.isEmpty { cardGrid(moreCards) }
+            if studio.role == "answer", studio.hidden > 0 {
+                Text("\(studio.hidden) of the \(studio.found.count) found cannot run in this build and are not shown.").font(.caption).foregroundStyle(.secondary)
+            }
+            if fitsOnly, unsized > 0 {
+                Text("\(unsized) more with no size on Hugging Face; untick “Only what fits this Mac” to see them.").font(.caption).foregroundStyle(.secondary)
+            }
+        } else if !studio.searching, studio.searchProblem == nil, !studio.query.trimmingCharacters(in: .whitespaces).isEmpty {
+            Text("Hugging Face lists nothing else for “\(studio.query.trimmingCharacters(in: .whitespaces))”.").font(.caption).foregroundStyle(.secondary)
         }
     }
 
@@ -305,19 +345,30 @@ struct LLMStudioView: View {
         .filter { !fitsOnly || fits($0.bytes) != .tooBig }
     }
 
+    /// The ids the built-in cards already show for the current role.
+    private var builtInIds: Set<String> {
+        switch studio.role {
+        case "image": Set(AnswerModels.imageIds)
+        case "embedding": Set([AnswerModels.embeddingId])
+        default: Set(AnswerModels.picks.map(\.id))
+        }
+    }
+
     /// Search results, with the size the per-model check found when the listing lacked one; with "only what fits" on, a
     /// model whose size is still unknown is not shown (it cannot be judged) and is counted under the grid.
     private var moreCards: [BrowseCard] {
-        runnable.filter { f in !AnswerModels.picks.contains { $0.id == f.id } }
+        let role = studio.role
+        return listed.filter { !builtInIds.contains($0.id) }
             .map { f in
                 let c = studio.compat[f.id]
                 let bytes = f.bytes ?? c?.bytes
-                return BrowseCard(id: f.id, name: AnswerModels.shortName(f.id), about: c.map { "Loads as \($0.modelType)." } ?? "", bytes: bytes,
-                                  roles: ["answer"], gated: f.gated || (c?.gated ?? false), downloads: f.downloads > 0 ? Optional(f.downloads) : c?.downloads)
+                let about = role == "answer" ? (c.map { "Loads as \($0.modelType)." } ?? "") : ""
+                return BrowseCard(id: f.id, name: AnswerModels.shortName(f.id), about: about, bytes: bytes,
+                                  roles: [role], gated: f.gated || (c?.gated ?? false), downloads: f.downloads > 0 ? Optional(f.downloads) : c?.downloads, role: role)
             }
             .filter { !fitsOnly || ($0.bytes != nil && fits($0.bytes) != .tooBig) }
     }
-    private var unsized: Int { runnable.filter { ($0.bytes ?? studio.compat[$0.id]?.bytes) == nil }.count }
+    private var unsized: Int { listed.filter { ($0.bytes ?? studio.compat[$0.id]?.bytes) == nil }.count }
 
     private func fits(_ bytes: Int64?) -> AnswerModels.Fit? { bytes.map { AnswerModels.fit(bytes: $0, budget: studio.budget) } }
 
@@ -334,15 +385,16 @@ struct LLMStudioView: View {
     }
 
     private func modelCard(_ c: BrowseCard) -> some View {
+        let builtIn = c.role == "answer" || !c.tag.isEmpty
         let have = c.role == "answer" ? studio.downloaded.contains { $0.id == c.id } : c.downloadedHere
-        let chosen = c.role == "answer" ? c.id == studio.chosenId : c.role == "image" ? imageModel == c.tag : true
+        let chosen = builtIn && (c.role == "answer" ? c.id == studio.chosenId : c.role == "image" ? imageModel == c.tag : true)
         let fit = fits(c.bytes)
         let open = expanded.contains(c.id)
         return VStack(alignment: .leading, spacing: 6) {
             HStack(alignment: .firstTextBaseline) {
                 Text(c.name).font(.headline).lineLimit(open ? nil : 1)
                 Spacer()
-                if let fit { fitBadge(fit) } else if c.role == "answer" { Text(studio.compat[c.id] == nil ? "checking…" : "size unknown").font(.caption2).foregroundStyle(.secondary) }
+                if let fit { fitBadge(fit) } else if !builtIn || c.role == "answer" { Text(studio.compat[c.id] == nil ? "checking…" : "size unknown").font(.caption2).foregroundStyle(.secondary) }
             }
             Text(makerLine(c.id)).font(.caption).foregroundStyle(.secondary)
             if !c.about.isEmpty { Text(c.about).font(.callout).foregroundStyle(.secondary).lineLimit(open ? nil : 3).fixedSize(horizontal: false, vertical: true) }
@@ -358,6 +410,8 @@ struct LLMStudioView: View {
                 Spacer()
                 if chosen {
                     Label(c.role == "answer" ? "Answering" : c.role == "image" ? (have ? "In use" : "Chosen · downloading when ready") : (have ? "In use" : "Loading"), systemImage: "checkmark.circle.fill").foregroundStyle(.green).font(.callout)
+                } else if !builtIn {
+                    Text("not loadable in this build").font(.caption).foregroundStyle(.secondary)
                 } else if c.role == "image" {
                     if have { Label("Downloaded", systemImage: "checkmark.circle").foregroundStyle(.secondary).font(.callout) }
                     Button("Use") { imageModel = c.tag; model.applyImageModel() }
@@ -379,7 +433,7 @@ struct LLMStudioView: View {
         .contentShape(Rectangle())
         .onTapGesture {
             withAnimation(.easeInOut(duration: 0.15)) { if open { expanded.remove(c.id) } else { expanded.insert(c.id) } }
-            if !open, c.role == "answer", studio.compat[c.id] == nil { Task { await studio.check(c.id) } }
+            if !open, studio.compat[c.id] == nil { Task { await studio.check(c.id) } }
         }
     }
 
@@ -400,6 +454,15 @@ struct LLMStudioView: View {
                 if let fit { detailRow("On this Mac", fitLabel(fit) + " · \(gb(studio.budget.workingSetGB)) available to models") } else { detailRow("On this Mac", "size unknown, so not judged") }
                 if c.gated { detailRow("Access", "gated: accept its licence on Hugging Face first") }
                 if comp == nil { detailRow("Checking", "asking Hugging Face what it is…") }
+            } else if c.tag.isEmpty {
+                if let comp, !comp.modelType.isEmpty { detailRow("Kind", comp.modelType) }
+                if let n = comp?.parameters { detailRow("Parameters", n.formatted(.number.notation(.compactName))) }
+                if let l = comp?.license { detailRow("Licence", l) }
+                if let u = comp?.updated { detailRow("Updated", u.formatted(date: .abbreviated, time: .omitted)) }
+                if let k = comp?.likes { detailRow("Likes", k.formatted(.number.notation(.compactName))) }
+                if let fit { detailRow("Size", fitLabel(fit)) } else { detailRow("Size", "unknown on Hugging Face") }
+                detailRow("On this Mac", "won't run here: " + (comp?.problem ?? AnswerModels.roleProblem(id: c.id, role: c.role) ?? ""))
+                if comp == nil { detailRow("Checking", "asking Hugging Face what it is…") }
             } else if c.role == "image" {
                 detailRow("Runs as", c.tag == "klein" ? "FLUX.2 pipeline, MLX; text encoder Qwen3-4B 4-bit, transformer 8-bit" : "FLUX.1 pipeline, MLX; T5 and CLIP encoders")
                 detailRow("On this Mac", c.downloadedHere ? "weights downloaded" : "weights download after the answer model is ready")
@@ -411,7 +474,7 @@ struct LLMStudioView: View {
             }
         }
         .font(.caption)
-        if c.role == "answer", let url = URL(string: "https://huggingface.co/\(c.id)") { Link("Open on Hugging Face", destination: url).font(.caption) }
+        if let url = URL(string: "https://huggingface.co/\(c.id)") { Link("Open on Hugging Face", destination: url).font(.caption) }
     }
 
     private func detailRow(_ key: String, _ value: String) -> some View {
@@ -431,8 +494,9 @@ struct LLMStudioView: View {
             .background(Capsule().fill(Color.secondary.opacity(0.12)))
     }
 
-    /// Only models this build can load are listed (Patrick, 2026-12-03); the rest are counted, not shown.
-    private var runnable: [AnswerModels.Found] { studio.found.filter { studio.compat[$0.id]?.runs == true } }
+    /// Answer models: only what this build can load is listed (Patrick, 2026-12-03); the rest are counted, not shown.
+    /// Image and embedding models: everything the Hub lists, since the shelf says which of them run here.
+    private var listed: [AnswerModels.Found] { studio.role == "answer" ? studio.found.filter { studio.compat[$0.id]?.runs == true } : studio.found }
 
     // MARK: Evaluator
 
