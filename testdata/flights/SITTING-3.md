@@ -8,7 +8,7 @@ MIGRATION-SITTING.md, for a second machine. The settings cleanup (PR 11) is on d
 **Round 3 (2026-12-11):** everything passed except 12, rebuilt below. Only step 12 needs a retest. The settings check (MIGRATION-SITTING
 section D, steps 19–24) can be run now on this Mac if wanted; it stays optional.
 
-**Before:** `git pull origin dev && git log --oneline -1` (expect the latest dev commit, at or after ea14395, CI green), rebuild in
+**Before:** `git pull origin dev && git log --oneline -1` (expect the latest dev commit, at or after b35a94e, CI green), rebuild in
 Xcode. Old app quit. One Terminal: `cd testdata/flights && python3 -m http.server 8765`. Harbor Insights must exist (five files from
 `testdata/flights/insights-notebook/`). **Send back, in one message:** the step numbers that did not pass with one line each, plus the
 lines marked **send back**. Everything else is taken as passed.
