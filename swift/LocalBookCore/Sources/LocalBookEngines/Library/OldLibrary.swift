@@ -3,8 +3,9 @@ import LocalBookCore
 import SQLite3
 
 /// The library of the LocalBook that came before this app (the Python one), found on this Mac without that app
-/// running. Read-only: the folder is looked at, never changed. The sandbox lets this app read the old app's folder
-/// through a read-only exception in the entitlements; when that is missing the Mac app asks for the folder once.
+/// running. Read-only: the folder is looked at, never changed. Sandboxed, this app cannot read another app's folder in
+/// Library by itself, so the Mac app asks for the folder once (an open panel, kept as a bookmark); `find()` still
+/// works for a build without the sandbox.
 public enum OldLibrary {
     /// What the folder holds, as far as it can be read while the old app is closed.
     public struct Found: Sendable, Equatable {

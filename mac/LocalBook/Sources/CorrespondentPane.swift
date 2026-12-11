@@ -4,7 +4,8 @@ import LocalBookEngines
 import SwiftUI
 
 /// The user's Mail folder, granted once through the open panel and kept as a security-scoped bookmark. Reading
-/// `~/Library/Mail` also needs Full Disk Access for this app in System Settings; the pane links there.
+/// `~/Library/Mail` also needs Full Disk Access for this app in System Settings; the pane links there. Mail itself is
+/// only asked to send (its compose scripting group); filing, marking and deleting go to the account's IMAP server.
 enum MailFolderAccess {
     static let bookmarkKey = "LocalBook.mailFolderBookmark"
 
@@ -166,7 +167,7 @@ struct CorrespondentPane: View {
                 }
                 .pickerStyle(.segmented).labelsHidden().frame(maxWidth: 360)
                 Text(engine.state.mailPath == .mailApp
-                     ? "Inboxes you add are read from Mail's own store on this Mac (your Mail folder, Full Disk Access once), and Mail does the moving, marking and sending."
+                     ? "Inboxes you add are read from Mail's own store on this Mac (your Mail folder, Full Disk Access once). Mail sends the replies and the journal; filing and marking run on the account's own server with an app password, and Mail shows the change as it syncs."
                      : "Inboxes you add are IMAP accounts LocalBook signs into itself with an app password; confirmations and the journal go out over SMTP.")
                     .font(.caption).foregroundStyle(.secondary)
                 HStack {
@@ -404,9 +405,20 @@ struct AccountSheet: View {
                 if inboxes.isEmpty { Text("No inboxes in Mail's index.").font(.caption).foregroundStyle(.secondary) }
             }
             TextField("Your address (for the journal and replies)", text: $account.email)
-            Text("LocalBook reads Mail's store in place and asks Mail to move, mark or send. macOS asks once to allow that.").font(.caption).foregroundStyle(.secondary)
+            Text("LocalBook reads Mail's store in place and asks Mail to send. macOS asks once to allow that.").font(.caption).foregroundStyle(.secondary)
+        }
+        Section("Filing and marking") {
+            TextField("Server", text: $account.imapHost, prompt: Text(serverHint))
+            HStack { TextField("Port", value: $account.imapPort, format: .number.grouping(.never)).frame(width: 90); Toggle("TLS", isOn: $account.useSSL) }
+            TextField("User name (if not the address)", text: $account.imapUser, prompt: Text(userHint))
+            SecureField(isNew ? "App password" : "App password (leave empty to keep)", text: $password, prompt: Text("provider-issued app password"))
+            Text("Mail cannot be asked to file, mark or delete from a sandboxed app, so LocalBook does those on your mail server itself, with an app password from your provider. Mail picks the change up as it syncs. Leave the password empty to read only.").font(.caption).foregroundStyle(.secondary)
         }
     }
+
+    /// The server and user Mail already knows for the chosen inbox, offered as prompts.
+    private var serverHint: String { URL(string: account.mailboxURL)?.host() ?? "imap.example.com" }
+    private var userHint: String { URL(string: account.mailboxURL)?.user(percentEncoded: false) ?? "" }
 
     @ViewBuilder private var imapFields: some View {
         Section("IMAP account") {

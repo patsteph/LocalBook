@@ -4,9 +4,8 @@ All notable changes to LocalBook will be documented in this file.
 
 ## v3.0.0 — LocalBook for Mac, native (tester build)
 
-**One Swift app for the Mac, no backend, no browser window.** Distributed to testers as a Developer ID,
-notarized build attached to the GitHub release (`mac/LocalBook/TESTERS.md` has the install notes;
-`mac/LocalBook/RELEASE.md` explains how a build is cut).
+**One Swift app for the Mac, no backend, no browser window.** Testers get it through TestFlight, as with the
+iPhone app (`mac/LocalBook/TESTERS.md` has the notes for testers; `mac/LocalBook/RELEASE.md` the upload steps).
 
 ### Added
 - **Native Mac app** (`mac/LocalBook`) built on the engine the iPhone runs (`swift/LocalBookCore`): Ask with
@@ -22,6 +21,8 @@ notarized build attached to the GitHub release (`mac/LocalBook/TESTERS.md` has t
 - Settings is six tabs (General, Sync, Models, Library, Agents, Security); the Diagnostics tab and the model lab
   appear only while General › Developer tools is on.
 - Needed models download by themselves after launch; nothing is optional.
+- For the App Store's rules: the migration asks once for the old app's library folder instead of reading it by
+  itself, and the Correspondent asks Mail only to send; filing, marking and deleting run on the account's IMAP server.
 
 ### Requirements
 - Apple silicon, macOS 26 or later, 16 GB of memory recommended, roughly 10 to 15 GB of disk for models.

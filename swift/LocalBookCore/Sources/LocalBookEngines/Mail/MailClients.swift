@@ -136,6 +136,15 @@ actor IMAPClient {
         return IMAPWire.searchResults(r).filter { $0 > lastUID }
     }
 
+    /// The UID of the message with this Message-ID in the selected mailbox, or nil when the server has no such message.
+    func uid(messageId: String) async throws -> Int? {
+        let id = messageId.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !id.isEmpty else { return nil }
+        let r = try await run("UID SEARCH HEADER Message-ID \(IMAPWire.quoted(id))")
+        guard r.status == .ok else { throw MailConnection.Problem.refused("Search failed: \(r.text)") }
+        return IMAPWire.searchResults(r).max()
+    }
+
     /// The whole message, without marking it read.
     func fetch(uid: Int) async throws -> Data? {
         let r = try await run("UID FETCH \(uid) (UID BODY.PEEK[])")
@@ -271,8 +280,10 @@ enum MailSecrets {
 }
 
 #if os(macOS)
-/// Mail.app does the moving, marking, deleting and sending for the Mail path, through Apple events (the app has the
-/// automation entitlement; macOS asks the user once). Messages are found by their Message-ID.
+/// Mail.app sends for the Mail path, through Apple events in Mail's `com.apple.mail.compose` scripting group (the
+/// `scripting-targets` entitlement; macOS asks the user once). That group covers composing and sending only, which is
+/// why filing, marking and deleting go over IMAP (`IMAPActions`): the broader Apple-events exception is not allowed
+/// in the App Store.
 enum MailAppBridge {
     enum Problem: LocalizedError {
         case script(String)
@@ -288,27 +299,6 @@ enum MailAppBridge {
 
     static func esc(_ s: String) -> String { s.replacingOccurrences(of: "\\", with: "\\\\").replacingOccurrences(of: "\"", with: "\\\"") }
 
-    private static func find(_ messageId: String) -> String {
-        "set theMessages to (every message of inbox whose message id is \"\(esc(messageId))\")\n"
-    }
-
-    static func markRead(messageId: String) throws {
-        try run("tell application \"Mail\"\n\(find(messageId))repeat with m in theMessages\nset read status of m to true\nend repeat\nend tell")
-    }
-
-    static func move(messageId: String, toMailbox name: String, account: String?) throws {
-        let path = name.split(separator: "/").map { "\"\(esc(String($0)))\"" }
-        // Nested mailbox: mailbox "Personal" of mailbox "LocalBook" [of account "X"].
-        var target = "mailbox \(path.last ?? "\"LocalBook\"")"
-        for p in path.dropLast().reversed() { target += " of mailbox \(p)" }
-        if let account, !account.isEmpty { target += " of account \"\(esc(account))\"" }
-        try run("tell application \"Mail\"\ntry\nmake new mailbox with properties {name:\"\(esc(name))\"}\nend try\n\(find(messageId))repeat with m in theMessages\nmove m to \(target)\nend repeat\nend tell")
-    }
-
-    static func delete(messageId: String) throws {
-        try run("tell application \"Mail\"\n\(find(messageId))repeat with m in theMessages\ndelete m\nend repeat\nend tell")
-    }
-
     static func send(from: String, to: String, subject: String, body: String) throws {
         try run("""
         tell application "Mail"
@@ -323,3 +313,45 @@ enum MailAppBridge {
     }
 }
 #endif
+
+/// The actions of the Mail path (mark read, file, delete), done on the account's IMAP server with an app password
+/// the user gives once; Mail.app picks the change up as it syncs. Messages are found by Message-ID, since Mail's
+/// row ids mean nothing to the server. One connection per poll, opened on the first action.
+actor IMAPActions {
+    let host: String
+    let port: Int
+    let tls: Bool
+    let user: String
+    let password: String
+    private var client: IMAPClient?
+
+    init(host: String, port: Int, tls: Bool, user: String, password: String) {
+        self.host = host; self.port = port; self.tls = tls; self.user = user; self.password = password
+    }
+
+    private func open() async throws -> IMAPClient {
+        if let client { return client }
+        let c = IMAPClient(host: host, port: port, tls: tls)
+        try await c.connect(user: user, password: password)
+        try await c.select()
+        client = c
+        return c
+    }
+
+    private func locate(_ messageId: String) async throws -> (IMAPClient, Int) {
+        let c = try await open()
+        guard let uid = try await c.uid(messageId: messageId) else {
+            throw MailConnection.Problem.refused("The server has no message \(messageId) in INBOX any more")
+        }
+        return (c, uid)
+    }
+
+    func markRead(messageId: String) async throws { let (c, uid) = try await locate(messageId); try await c.markSeen(uid: uid) }
+    func move(messageId: String, to folder: String) async throws {
+        let (c, uid) = try await locate(messageId)
+        try await c.ensureMailbox(folder)
+        try await c.move(uid: uid, to: folder)
+    }
+    func delete(messageId: String) async throws { let (c, uid) = try await locate(messageId); try await c.delete(uid: uid) }
+    func close() async { if let client { await client.logout(); self.client = nil } }
+}

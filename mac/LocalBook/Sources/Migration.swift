@@ -6,8 +6,10 @@ import SwiftUI
 
 /// One-click migration from the LocalBook that came before (the Python app) to this one.
 ///
-/// At the first launch the app looks for the old app's folder on this Mac (read-only, through the entitlement). When
-/// a library is there and this app has none, the sheet offers **Migrate**. Saying yes wakes the old app if it is not
+/// At the first launch the app looks for the old app on this Mac: its folder when the sandbox lets it be read (a
+/// development build), otherwise the installed app itself (Launch Services), in which case the user points at the
+/// library folder once and the grant is kept as a bookmark. When a library is there and this app has none, the sheet
+/// offers **Migrate**. Saying yes wakes the old app if it is not
 /// running (its loopback API hands everything over: notebooks, passages with vectors, the text of every source, Canvas
 /// notes, Studio items, topics; the agent keys are copied from its folder), draws a calm picture while it moves, then
 /// shows What's New. The old app's folder is never changed; it keeps its own copy.
@@ -36,10 +38,14 @@ final class MigrationController {
     private(set) var fraction = 0.0
     private(set) var line = ""
     private(set) var report: LibraryImport.Report?
-    /// The folder the user chose when the entitlement could not read the usual one; kept in scope while the sheet lives.
+    /// The folder the user chose when the sandbox would not let the usual one be read; kept in scope while the app runs.
     private var chosenFolder: URL?
+    /// Whether the old app is installed on this Mac (Launch Services knows, sandbox or not).
+    private(set) var oldAppInstalled = false
 
     static let declinedKey = "migration.offerDeclined"
+    /// The chosen folder's security-scoped bookmark, so the chooser is a once-only step.
+    static let folderBookmarkKey = "migration.oldFolderBookmark"
     static let oldAppBundleId = "com.localbook.desktop"
     /// How long we wait for the old app to start answering after launching it.
     static let wakeLimit = 180
@@ -50,21 +56,38 @@ final class MigrationController {
         guard !model.paired, model.library.notebooks.isEmpty else { return false }
         guard !UserDefaults.standard.bool(forKey: declinedKey) else { return false }
         if let store = model.library.store, await store.meta("imported_from") != nil { return false }
-        return OldLibrary.find() != nil
+        return OldLibrary.find() != nil || isOldAppInstalled
+    }
+
+    static var isOldAppInstalled: Bool {
+        NSWorkspace.shared.urlForApplication(withBundleIdentifier: oldAppBundleId) != nil
     }
 
     /// The sheet opened: look again, so the counts are current.
     func look() {
         phase = .looking
+        oldAppInstalled = Self.isOldAppInstalled
+        if chosenFolder == nil { chosenFolder = Self.restoreFolder() }
         if let chosenFolder {
-            found = OldLibrary.peek(folder: chosenFolder)     // access began in chooseFolder and lasts the session
+            found = OldLibrary.peek(folder: chosenFolder)     // access began in chooseFolder/restoreFolder and lasts the session
         } else {
             found = OldLibrary.find()
         }
         phase = found == nil ? .nothingFound : .offer
     }
 
-    /// The user points at the old folder (only needed when the sandbox would not let the usual one be read).
+    /// The folder chosen on an earlier visit, its access started again from the bookmark.
+    private static func restoreFolder() -> URL? {
+        guard let data = UserDefaults.standard.data(forKey: folderBookmarkKey) else { return nil }
+        var stale = false
+        guard let url = try? URL(resolvingBookmarkData: data, options: .withSecurityScope, bookmarkDataIsStale: &stale), !stale else {
+            UserDefaults.standard.removeObject(forKey: folderBookmarkKey); return nil
+        }
+        return url.startAccessingSecurityScopedResource() ? url : nil
+    }
+
+    /// The user points at the old folder: the one step the sandbox needs, since another app's folder in Library is
+    /// not readable without the user's say-so. The grant is kept as a bookmark so it is asked once.
     func chooseFolder() {
         let panel = NSOpenPanel()
         panel.canChooseDirectories = true
@@ -76,6 +99,7 @@ final class MigrationController {
         guard panel.runModal() == .OK, let url = panel.url else { return }
         chosenFolder = url
         _ = url.startAccessingSecurityScopedResource()
+        if let data = try? url.bookmarkData(options: .withSecurityScope) { UserDefaults.standard.set(data, forKey: Self.folderBookmarkKey) }
         look()
     }
 

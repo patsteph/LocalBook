@@ -41,13 +41,17 @@ struct MigrationSheet: View {
         VStack(spacing: 12) { ProgressView(); Text("Looking for your LocalBook library…").foregroundStyle(.secondary) }
     }
 
+    /// Nothing readable yet. When the old app is installed, this is the one step the sandbox needs: point at its folder.
     private var nothingFound: some View {
         VStack(spacing: 14) {
-            Image(systemName: "books.vertical").font(.system(size: 40)).foregroundStyle(.secondary)
-            Text("No earlier LocalBook library found").font(.title2.weight(.semibold))
-            Text("The LocalBook you had keeps its library in Library › Application Support › LocalBook in your home folder. If it is there and this app could not read it, point to the folder once.")
+            Image(systemName: migration.oldAppInstalled ? "folder.badge.questionmark" : "books.vertical").font(.system(size: 40)).foregroundStyle(.secondary)
+            Text(migration.oldAppInstalled ? "The LocalBook you had is on this Mac" : "No earlier LocalBook library found").font(.title2.weight(.semibold))
+            Text(migration.oldAppInstalled
+                 ? "To bring its library over, point this app at that library once: it opens at Library › Application Support › LocalBook in your home folder; just click Use This Folder. Nothing in it is changed."
+                 : "The LocalBook you had keeps its library in Library › Application Support › LocalBook in your home folder. If it is there and this app could not read it, point to the folder once.")
                 .font(.callout).foregroundStyle(.secondary).multilineTextAlignment(.center).frame(maxWidth: 440)
-            Button("Choose the folder…") { migration.chooseFolder() }
+            Button(migration.oldAppInstalled ? "Show me the folder…" : "Choose the folder…") { migration.chooseFolder() }
+                .buttonStyle(.borderedProminent)
         }
         .padding(24)
     }

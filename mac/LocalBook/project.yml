@@ -54,6 +54,8 @@ targets:
     sources:
       - path: Sources
       - path: Resources/Assets.xcassets
+      # The privacy manifest App Store Connect reads (no tracking, no collected data; the reasons for the APIs used).
+      - path: Resources/PrivacyInfo.xcprivacy
       # The reranker, shared with the iPhone app: a Core ML conversion of the Python Mac's own model
       # (ios/LocalBookLab/tools/convert_reranker.py writes it). Not committed (64 MB); the app builds without it and
       # then skips reranking, as the phone does. CI strips these entries before generating the project.
@@ -99,15 +101,16 @@ targets:
         com.apple.security.device.camera: true
         # Letting the user grant a folder once (the folder watcher) and keep it across launches.
         com.apple.security.files.bookmarks.app-scope: true
-        # The migration reads the old LocalBook's folder (its database for the offer, its token to talk to it, its
-        # agent keys) without a folder chooser. Read-only; nothing in it is ever written.
-        com.apple.security.temporary-exception.files.home-relative-path.read-only:
-          - /Library/Application Support/LocalBook/
-          - /Library/Application Support/LocalBook-dev/
-        # The Correspondent asks Mail to move, mark, delete and send messages (the Mail-on-this-Mac path).
+        # The migration reads the old LocalBook's folder (its database, its token, its agent keys) through a folder the
+        # user picks once, kept as a bookmark: App Review accepts no temporary-exception path, and this is the one step
+        # the sandbox needs. Nothing in that folder is ever written.
+        # The Correspondent asks Mail to send replies and the journal (the Mail-on-this-Mac path). Mail's one scripting
+        # access group covers composing and sending only, which is all we ask of it: filing, marking and deleting run
+        # on the account's IMAP server. The broader temporary-exception.apple-events key is refused by App Review.
         com.apple.security.automation.apple-events: true
-        com.apple.security.temporary-exception.apple-events:
-          - com.apple.mail
+        com.apple.security.scripting-targets:
+          com.apple.mail:
+            - com.apple.mail.compose
         # The pairing key lives in the Secure Enclave, in the data-protection Keychain. macOS opens that only to an
         # app whose App ID entitlement is authorised by a provisioning profile; a Team alone is not enough, since
         # Xcode embeds a profile in a Mac app only for a capability that needs one. Keychain Sharing, with just our
@@ -133,7 +136,7 @@ targets:
         NSMicrophoneUsageDescription: LocalBook listens when you dictate a note or record a meeting.
         NSSpeechRecognitionUsageDescription: LocalBook turns your dictation into text, on this Mac.
         NSCameraUsageDescription: LocalBook photographs pages and whiteboards so the text can be added to a notebook.
-        NSAppleEventsUsageDescription: LocalBook asks Mail to file, mark and send messages for the Correspondent.
+        NSAppleEventsUsageDescription: LocalBook asks Mail to send the Correspondent's replies and your weekly journal.
         # "Open with LocalBook" in the Finder and drops on the Dock icon: the kinds a notebook drop takes. Alternate
         # rank, so LocalBook never becomes a file's default app.
         CFBundleDocumentTypes:

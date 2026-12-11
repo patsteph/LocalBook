@@ -1,61 +1,67 @@
-# Shipping LocalBook for Mac to testers
+# Shipping LocalBook for Mac: TestFlight, then the Mac App Store
 
-Testers get a **Developer ID, notarized** build from a GitHub release, not a Mac TestFlight build. Why:
+The Mac app ships the way the iPhone app does: archive in Xcode, upload to App Store Connect, TestFlight for testers,
+the App Store later. TestFlight installs updates by itself, so every new build reaches testers without a download link.
 
-- The app reads the old LocalBook's folder and drives Mail.app through **temporary-exception entitlements**
-  (`project.yml`). App Review (Beta App Review included) rejects those, and the one-click migration depends on them.
-  Notarization does not care about entitlements; it only checks the signature, the hardened runtime and malware.
-- App Store Connect refuses or stalls uploads from **beta Xcode** for days at a time; notarization accepts them.
-- Nothing expires (TestFlight builds die after 90 days), and every tester already has access to the GitHub repo.
-- Gatekeeper on macOS 15 and 26 no longer has the Control-click "Open anyway" shortcut, so an un-notarized app is a
-  trip to System Settings for every tester. A notarized app just opens.
+## What App Review needs, and where the app stands
 
-Trade-off: no automatic updates. A new build is a new GitHub release; testers replace the app in /Applications.
-Their library lives in the app's container and survives.
+Beta App Review (the first build of each version) applies App Review's rules to the entitlements. Since 2026-12-11 the
+app carries nothing a reviewer refuses:
 
-## Once
+- **Sandbox**, hardened runtime, Keychain Sharing (one group, our own; this is what embeds the provisioning profile
+  the Secure Enclave key needs): as the store wants them.
+- **The migration** reads the old LocalBook's folder through a folder the user picks once (kept as a security-scoped
+  bookmark), not a `temporary-exception` path. The sheet knows the old app is installed (Launch Services) and opens
+  the chooser at the right folder.
+- **The Correspondent** asks Mail only to *send* (`scripting-targets` → `com.apple.mail.compose`, the one scripting
+  group Mail offers); filing, marking and deleting run on the account's IMAP server with an app password.
+- Privacy manifest (`Resources/PrivacyInfo.xcprivacy`: no tracking, no collected data), usage strings for microphone,
+  speech, camera, local network and Apple events, `ITSAppUsesNonExemptEncryption` false, category Productivity.
 
-1. **Developer ID certificate.** Xcode › Settings › Accounts › your team › Manage Certificates › + › *Developer ID
-   Application*. Only the Account Holder of the team can create it.
-2. **Team id** where the script finds it: `echo TEAMID > ~/.localbook-team` (or export `LOCALBOOK_TEAM_ID`). It is never
-   committed; `project.yml` keeps `DEVELOPMENT_TEAM: ""`.
-3. **Notary credentials** in the keychain, with an app-specific password from appleid.apple.com › Sign-In and Security:
-   ```bash
-   xcrun notarytool store-credentials LocalBook --apple-id YOU@EXAMPLE.COM --team-id TEAMID
-   ```
-   (paste the app-specific password when asked.)
+Keep it that way: no `temporary-exception` key of any kind, and nothing that reaches outside the sandbox without the
+user choosing it.
+
+## Once: App Store Connect
+
+1. developer.apple.com › Identifiers: `com.patsteph.localbook.mac` exists (Xcode registers it on the first archive).
+   The Mac app has its own record, since its bundle id differs from the iPhone app's; one shared record would mean
+   renaming the Mac bundle id, which would orphan every paired device and library.
+2. appstoreconnect.apple.com › Apps › **+** › New App › macOS, name LocalBook, that bundle id, SKU `localbook-mac`.
+3. App Information: category Productivity; privacy policy https://www.patrickjstephens.com/projects/localbook/privacy.
+4. TestFlight › Test Information: feedback email stephensuc@gmail.com, the privacy URL, and the Beta App Review notes
+   below. Beta App Review usually answers within a day; later builds of the same version skip it.
+5. Testers: TestFlight › External Testing › a group (say "Mac testers") › add by email. Testers install the TestFlight
+   app from the Mac App Store (macOS 13 or later) and accept the invitation there.
+
+### Beta App Review notes (paste into Test Information)
+
+> LocalBook keeps notebooks of the user's own documents, notes and recordings and answers questions from them with
+> models that run on the Mac. No account, no sign-in, no server of ours: on first launch the app downloads its models
+> from Hugging Face (several GB; the window shows progress) and then works offline. The microphone and speech
+> recognition are for dictation and meeting recording the user starts; the camera scans pages; the local network
+> finds the user's own iPhone and other Macs for sync; Apple events to Mail send the replies the user's mail assistant
+> writes. "Migrate" appears only when the earlier LocalBook (a separate app) is installed on the Mac, and asks the user
+> to choose its library folder; a screen recording of that flow is attached because a reviewer will not have the old
+> app.
+
+Record the migration once (about a minute) with Screen Recording and attach it.
 
 ## Each build
 
-```bash
-git checkout master && git pull origin master
-git log --oneline -1                       # the commit you are shipping
-scripts/mac/tester-build.sh                     # about 10 min: archive, export, notarize, staple, zip
-```
+1. `git checkout master && git pull origin master && git log --oneline -1`: the commit you are shipping.
+2. Raise `CURRENT_PROJECT_VERSION` in `project.yml` (the build number; App Store Connect refuses a repeat) and, for a
+   new version, `MARKETING_VERSION`. Commit and push, so the tag matches the build.
+3. `xcodegen generate`, open the project, scheme **LocalBook**, destination **Any Mac (Apple Silicon, Intel)**,
+   Product › **Archive**, Distribute App › **TestFlight & App Store** › Upload (automatic signing).
+4. App Store Connect › TestFlight: when processing ends, the build joins the tester group (the first build of a version
+   waits for Beta App Review). Add "What to Test": the version's section of `CHANGELOG.md`.
+5. Tag the release on GitHub by hand (`mac-v<version>-<build>`), as for the iPhone builds.
 
-The script writes `dist/mac/LocalBook-<version>-<build>.zip` and its `.sha256`. The build number is the commit count
-of HEAD, so it rises by itself; the version is `MARKETING_VERSION` in `project.yml`. The reranker model
-(`ios/LocalBookLab/tools/cache/RerankerL12.mlpackage`, not committed) is included when it is on your disk, so build
-from the Mac that has it.
+The reranker model (`ios/LocalBookLab/tools/cache/RerankerL12.mlpackage`, not committed) is included when it is on
+your disk, so archive from the Mac that has it. Known pitfall: the Mac job on CI builds unsigned
+(`CODE_SIGNING_ALLOWED=NO`); only the archive on your Mac exercises signing and the provisioning profile.
 
-Then on GitHub: Releases › Draft a new release › tag `mac-v<version>-<build>` on `master` › paste the version's
-section of `CHANGELOG.md` › attach the zip and the `.sha256` › Publish. Send testers the link and `TESTERS.md`.
+## Later: the Mac App Store
 
-Checks before publishing (the script prints the first two):
-
-- `spctl -a -vv -t exec LocalBook.app` says `accepted` and `source=Notarized Developer ID`.
-- `codesign -d --entitlements - LocalBook.app` lists the sandbox, the keychain group and the two temporary exceptions.
-- Open the exported app once yourself on a Mac that has never seen it (or `xattr -w com.apple.quarantine ...` is not
-  needed: Safari sets the quarantine flag when a tester downloads it, which is exactly what you want to have tried).
-
-## If you would rather click
-
-Xcode › Product › Archive › Distribute App › **Direct Distribution** › Automatic signing › Upload. Xcode notarizes,
-then **Export Notarized App** appears on the archive. Zip the app with `ditto -c -k --keepParent LocalBook.app
-LocalBook.zip`. Same result; the script just does it without the clicks and sets the build number.
-
-## When the time comes for the Mac App Store
-
-Drop the two temporary exceptions (migration then needs a folder chooser; Mail needs the user to grant automation
-another way), archive with a release Xcode, and `Distribute App › TestFlight & App Store`. Everything else
-(sandbox, hardened runtime, Keychain Sharing, provisioning) is already as the store wants it.
+Same record, same archive: App Store › a version › pick the build › screenshots (at least one 1280×800 or larger) ›
+Submit for Review. Nothing in the entitlements has to change.
