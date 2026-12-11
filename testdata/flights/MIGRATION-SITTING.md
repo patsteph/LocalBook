@@ -11,9 +11,11 @@ plus the lines marked **send back**.
 If the Swift app on that Mac already holds a library, first put it back to a first launch (Settings › Sync › Remove this Mac).
 
 13. **39** Quit the old app. Settings › **Sync** › **Remove this Mac** › **Remove and delete library**. Quit and relaunch the Swift app.
-    **Pass:** a sheet comes up by itself: "Your LocalBook library is on this Mac", the notebook and source counts, the first notebook
-    names, the old version number, two buttons. If it says "No earlier LocalBook library found", click **Choose the folder…**, pick
-    Library › Application Support › LocalBook, and **send back** that the entitlement did not take.
+    **Pass:** a sheet comes up by itself (the old app is installed, so the Swift app knows to ask): "The LocalBook you had is on
+    this Mac" with one button, **Show me the folder…**. It opens a chooser already inside Library › Application Support › LocalBook;
+    click **Use This Folder**. The sheet then reads "Your LocalBook library is on this Mac" with the notebook and source counts, the
+    first notebook names, the old version number, two buttons. (The App Store build may not read another app's folder on its own;
+    this one grant is remembered, so the chooser never comes back, not even after **Not now** in step 40.)
 14. **40** **Not now**, quit, relaunch: no sheet. Sidebar › **Move my library here…** › **Migrate**. **Pass:** "Waking the LocalBook you
     had"; the old app's icon appears in the Dock with no window in front; within about a minute the sheet moves to "Moving your
     library": pages drift from one book into the other, the bar grows, the line names each notebook, "n of N notebooks here" counts
@@ -67,6 +69,12 @@ exist; fine).
     Compute, Logs) and Models gains **Lab**, opening with **Speed test** above Model lab; earlier lab runs still under Runs on this Mac.
 24. Developer tools off: Diagnostics and Lab gone at once, six tabs. Studio › make one Visual in Harbor Insights: the status passes
     "Looking it over…" (the critic is always on now); the picture arrives as before.
+
+24a. Correspondent › Inboxes, **Mail on this Mac**, add or edit an inbox. **Pass:** below the inbox picker a **Filing and marking**
+    section with Server, Port, TLS, User name and App password, the server and user name shown greyed from the chosen inbox. With an
+    app password entered, **Test** ends with "accepts the sign-in for filing"; with none, with "messages will not be filed or
+    marked". Forward one message to that inbox and **Check mail now**: the forward lands and is marked read or filed in Mail within
+    a sync (Mail is only asked to *send*, and macOS asks once to allow it; nothing asks to control Mail otherwise).
 
 ## Optional: Mac-to-Mac sync (10 minutes, a second Mac with the Swift app from the same commit)
 

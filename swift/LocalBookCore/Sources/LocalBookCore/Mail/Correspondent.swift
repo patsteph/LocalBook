@@ -49,6 +49,16 @@ public struct MailAccount: Codable, Sendable, Hashable, Identifiable {
 
     /// Whether this account can send at all: Mail does it for the Mail path; IMAP needs an SMTP host.
     public var canSend: Bool { path == .mailApp || !smtpHost.isEmpty }
+    /// Whether the three actions (mark read, file, delete) can reach the server: always for IMAP, for a Mail.app inbox
+    /// once its IMAP host is known (filled from the mailbox URL) and an app password was saved.
+    public var canFile: Bool { !imapHost.isEmpty }
+    /// A Mail.app inbox's server and user, read off its mailbox URL ("imap://user@host/INBOX") when not given.
+    public mutating func fillIMAPFromMailboxURL() {
+        guard path == .mailApp, let u = URL(string: mailboxURL) else { return }
+        if imapHost.isEmpty, let host = u.host(), !host.isEmpty { imapHost = host }
+        if imapUser.isEmpty, let user = u.user(percentEncoded: false), !user.isEmpty { imapUser = user }
+        if email.isEmpty, let user = u.user(percentEncoded: false), user.contains("@") { email = user }
+    }
     public var isConfigured: Bool { path == .mailApp ? !mailboxURL.isEmpty : (!imapHost.isEmpty && !(imapUser.isEmpty && email.isEmpty)) }
 }
 

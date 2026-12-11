@@ -26,6 +26,7 @@ public final class CorrespondentEngine {
 
     public func add(_ account: MailAccount, password: String?) {
         var a = account
+        if a.path == .mailApp { a.fillIMAPFromMailboxURL() }
         if a.path == .imap, a.smtpHost.isEmpty, !a.imapHost.isEmpty {
             // Most providers pair imap.x with smtp.x.
             a.smtpHost = a.imapHost.replacingOccurrences(of: "imap.", with: "smtp.").replacingOccurrences(of: "imap-mail.", with: "smtp-mail.")
@@ -104,8 +105,19 @@ public final class CorrespondentEngine {
         case .mailApp:
             guard let folder = mailFolder else { return "Choose your Mail folder first" }
             guard let index = MailAppStore.indexURL(in: folder) else { return "No Envelope Index under \(folder.lastPathComponent): pick ~/Library/Mail" }
-            do { let n = try MailAppStore.latestRowId(index: index, mailboxURL: account.mailboxURL); return "Mail's index opens; the inbox is at message \(n)" }
+            let read: String
+            do { let n = try MailAppStore.latestRowId(index: index, mailboxURL: account.mailboxURL); read = "Mail's index opens; the inbox is at message \(n)" }
             catch { return error.localizedDescription }
+            var a = account; a.fillIMAPFromMailboxURL()
+            guard a.canFile else { return read + ". No app password, so messages will not be filed or marked." }
+            guard let pw = password ?? MailSecrets.password(for: account.id) else { return read + ". No app password saved" }
+            let client = IMAPClient(host: a.imapHost, port: a.imapPort, tls: a.useSSL)
+            do {
+                try await client.connect(user: a.imapUser.isEmpty ? a.email : a.imapUser, password: pw)
+                try await client.select()
+                await client.logout()
+                return read + "; the server at \(a.imapHost) accepts the sign-in for filing"
+            } catch { return read + "; filing will fail: \(error.localizedDescription)" }
         case .imap:
             guard let pw = password ?? MailSecrets.password(for: account.id) else { return "No password saved" }
             let client = IMAPClient(host: account.imapHost, port: account.imapPort, tls: account.useSSL)
@@ -432,8 +444,15 @@ public final class CorrespondentEngine {
         case .mailApp:
             guard let folder = mailFolder else { throw MailConnection.Problem.refused("Choose your Mail folder in the Correspondent's Accounts tab") }
             guard let index = MailAppStore.indexURL(in: folder) else { throw MailConnection.Problem.refused("No Envelope Index under \(folder.path); pick ~/Library/Mail and allow Full Disk Access") }
-            return MailAppMailbox(folder: folder, index: index, mailboxURL: account.mailboxURL, cache: emlxCache[account.id] ?? [:]) { [weak self] c in self?.emlxCache[account.id] = c }
+            return MailAppMailbox(folder: folder, index: index, mailboxURL: account.mailboxURL, actions: Self.actions(for: account),
+                                  cache: emlxCache[account.id] ?? [:]) { [weak self] c in self?.emlxCache[account.id] = c }
         }
+    }
+
+    /// The IMAP side of a Mail.app inbox (filing, marking, deleting), when the user gave its host and app password.
+    static func actions(for account: MailAccount) -> IMAPActions? {
+        guard account.path == .mailApp, account.canFile, let pw = MailSecrets.password(for: account.id) else { return nil }
+        return IMAPActions(host: account.imapHost, port: account.imapPort, tls: account.useSSL, user: account.imapUser.isEmpty ? account.email : account.imapUser, password: pw)
     }
 }
 
@@ -461,15 +480,21 @@ struct IMAPMailbox: Mailbox {
     func close() async { await client.logout() }
 }
 
-/// Mail.app's store: rows from the index, bytes from the emlx files, actions through Mail itself.
+/// Mail.app's store: rows from the index, bytes from the emlx files, actions on the account's IMAP server.
 final class MailAppMailbox: Mailbox, @unchecked Sendable {
     let folder: URL
     let index: URL
     let mailboxURL: String
+    /// Nil when the inbox has no app password yet: reading works, the three actions say what is missing.
+    let actions: IMAPActions?
     private var cache: [Int: URL]
     private let saveCache: @MainActor ([Int: URL]) -> Void
-    init(folder: URL, index: URL, mailboxURL: String, cache: [Int: URL], saveCache: @escaping @MainActor ([Int: URL]) -> Void) {
-        self.folder = folder; self.index = index; self.mailboxURL = mailboxURL; self.cache = cache; self.saveCache = saveCache
+    init(folder: URL, index: URL, mailboxURL: String, actions: IMAPActions?, cache: [Int: URL], saveCache: @escaping @MainActor ([Int: URL]) -> Void) {
+        self.folder = folder; self.index = index; self.mailboxURL = mailboxURL; self.actions = actions; self.cache = cache; self.saveCache = saveCache
+    }
+    private func imap() throws -> IMAPActions {
+        guard let actions else { throw MailConnection.Problem.refused("Filing needs the inbox's app password: edit the inbox under Correspondent › Inboxes") }
+        return actions
     }
     func newMessages(after uid: Int, limit: Int) async throws -> [(uid: Int, raw: Data)] {
         let rows = try MailAppStore.newMessages(index: index, mailboxURL: mailboxURL, afterRowId: uid, limit: limit)
@@ -480,20 +505,8 @@ final class MailAppMailbox: Mailbox, @unchecked Sendable {
         }
         return out
     }
-    func markRead(uid: Int, messageId: String) async throws {
-        #if os(macOS)
-        try MailAppBridge.markRead(messageId: messageId)
-        #endif
-    }
-    func moveToPersonal(uid: Int, messageId: String, folder: String) async throws {
-        #if os(macOS)
-        try MailAppBridge.move(messageId: messageId, toMailbox: folder, account: nil)
-        #endif
-    }
-    func delete(uid: Int, messageId: String) async throws {
-        #if os(macOS)
-        try MailAppBridge.delete(messageId: messageId)
-        #endif
-    }
-    func close() async { let c = cache; await saveCache(c) }
+    func markRead(uid: Int, messageId: String) async throws { try await imap().markRead(messageId: messageId) }
+    func moveToPersonal(uid: Int, messageId: String, folder: String) async throws { try await imap().move(messageId: messageId, to: folder) }
+    func delete(uid: Int, messageId: String) async throws { try await imap().delete(messageId: messageId) }
+    func close() async { await actions?.close(); let c = cache; await saveCache(c) }
 }
