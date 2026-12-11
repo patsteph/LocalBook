@@ -31,6 +31,8 @@ settings:
     # universal archive ("Any Mac (Apple Silicon, Intel)") fails to compile the package. The archive destination is
     # then "Any Mac (Apple Silicon)"; the store lists the app for Macs with Apple silicon.
     ARCHS: arm64
+    EXCLUDED_ARCHS: x86_64
+    ONLY_ACTIVE_ARCH: NO
     SWIFT_VERSION: "6.0"
     SWIFT_STRICT_CONCURRENCY: complete
     # Set your team here or in Xcode › Signing & Capabilities. Never commit a team id.
@@ -85,6 +87,9 @@ targets:
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.patsteph.localbook.mac
+        # Repeated on the target so no Xcode default can put x86_64 back (see the project settings).
+        ARCHS: arm64
+        EXCLUDED_ARCHS: x86_64
         PRODUCT_NAME: LocalBook
         MARKETING_VERSION: "3.0.0"
         CURRENT_PROJECT_VERSION: "2"
