@@ -51,8 +51,17 @@ Record the migration once (about a minute) with Screen Recording and attach it.
 1. `git checkout master && git pull origin master && git log --oneline -1`: the commit you are shipping.
 2. Raise `CURRENT_PROJECT_VERSION` in `project.yml` (the build number; App Store Connect refuses a repeat) and, for a
    new version, `MARKETING_VERSION`. Commit and push, so the tag matches the build.
-3. `xcodegen generate`, open the project, scheme **LocalBook**, destination **Any Mac (Apple Silicon)** (the project builds arm64 only: Float16 has no Intel type),
-   Product › **Archive**, Distribute App › **TestFlight & App Store** › Upload (automatic signing).
+3. `xcodegen generate`, then archive from Terminal so the architecture cannot drift (the package uses `Float16`,
+   which Swift has no type for on Intel, so a universal archive fails in LocalBookCore):
+   ```bash
+   cd mac/LocalBook && xcodegen generate
+   xcodebuild archive -project LocalBook.xcodeproj -scheme LocalBook -configuration Release \
+     -destination 'generic/platform=macOS,arch=arm64' -archivePath ~/Desktop/LocalBook.xcarchive \
+     ARCHS=arm64 EXCLUDED_ARCHS=x86_64 -allowProvisioningUpdates
+   open ~/Desktop/LocalBook.xcarchive
+   ```
+   The archive opens in Xcode's Organizer: Distribute App › **TestFlight & App Store** › Upload (automatic
+   signing). (Product › Archive in Xcode does the same when its destination reads "Any Mac (Apple Silicon)".)
 4. App Store Connect › TestFlight: when processing ends, the build joins the tester group (the first build of a version
    waits for Beta App Review). Add "What to Test": the version's section of `CHANGELOG.md`.
 5. Tag the release on GitHub by hand (`mac-v<version>-<build>`), as for the iPhone builds.
