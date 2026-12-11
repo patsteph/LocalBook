@@ -2,10 +2,13 @@
 
 SITTING-2 is done except the items below. Everything there not named here passed. About 15 minutes at the Mac plus two unattended
 runs (the bench, the model lab). The migration, the settings check and Mac-to-Mac sync (C, D, Optional) are deferred to
-MIGRATION-SITTING.md, for a second machine. Once the settings cleanup (PR 11) is on dev, "Settings › Diagnostics" means: Settings › General › **Developer tools** on, then the
-Diagnostics tab; the Lab is under Models while it is on.
+MIGRATION-SITTING.md, for a second machine. The settings cleanup (PR 11) is on dev: "Settings › Diagnostics" means Settings › General ›
+**Developer tools** on, then the Diagnostics tab; the Lab is under Models while it is on.
 
-**Before:** `git pull origin dev && git log --oneline -1` (expect the latest dev commit, at or after 9eff54d, CI green), rebuild in
+**Round 3 (2026-12-11):** everything passed except 12, rebuilt below. Only step 12 needs a retest. The settings check (MIGRATION-SITTING
+section D, steps 19–24) can be run now on this Mac if wanted; it stays optional.
+
+**Before:** `git pull origin dev && git log --oneline -1` (expect the latest dev commit, at or after ea14395, CI green), rebuild in
 Xcode. Old app quit. One Terminal: `cd testdata/flights && python3 -m http.server 8765`. Harbor Insights must exist (five files from
 `testdata/flights/insights-notebook/`). **Send back, in one message:** the step numbers that did not pass with one line each, plus the
 lines marked **send back**. Everything else is taken as passed.
@@ -37,7 +40,7 @@ lines marked **send back**. Everything else is taken as passed.
 
 ## B. The model lab (3 minutes at the Mac, then unattended)
 
-8. **33** Developer tools on (Settings › Diagnostics today; Settings › General after PR 11). Settings › Models gains a **Lab** segment.
+8. **33** Developer tools on (Settings › General, at the bottom). Settings › Models gains a **Lab** segment.
 9. **34–35** Lab: "Model under test" lists the models on this Mac (`name · family (maker)`, the current one "answering now"). "Ask the
    notebook questions too" on, Notebook = Harbor Insights, **Run the course**. A progress bar walks Speed test → Probe → Answer → Done
    while Ask in Harbor Lights still answers. At the end: a result card with the overall percent and a letter, six category rows, a
@@ -51,9 +54,15 @@ lines marked **send back**. Everything else is taken as passed.
 11. **37a** Still with Apple Foundation Model under test, **Run the course** (a few minutes): a result card with no **Use this model**
     button, orange lines on dropped passages and projected M2 seconds. **Compare two runs** (A = Gemma's, B = Apple's). **Send back:**
     the Notebook answers and Notebook boundary deltas, the speed line, the dropped-passages line.
-12. **35a** Settings › Models › **Browse** (an orange line now says what Hugging Face answered, not just "can't be reached"; if it shows, **send back** its text): a shelf of cards with the Picks (Gemma 4 E4B first, "Answering"), each with maker · country,
-    chips, size and a fit badge; **Only what fits this Mac** hides the red cards; with the internet, **More from Hugging Face** fills in
-    below. **Send back:** the first card's badge and chips. Then **38**: Developer tools off; the Lab segment is gone, the runs are kept.
+12. **35a** Settings › Models › **Browse**: one row holds the **Answer · Embedding · Image** switch, one search field shaped like the
+    Ask bar (magnifier, text, the arrow inside it; Return or the arrow searches; no Search button) and **Only what fits this Mac**.
+    **Answer:** Picks (Gemma 4 E4B first, "Answering") then **More from Hugging Face**, every card with a fit badge or "size unknown".
+    **Embedding:** **Runs here** = EmbeddingGemma 2, then **More from Hugging Face** fills in from the Hub (type `nomic` and press
+    Return: Nomic embedders appear, each with size, a fit badge once checked, and "not loadable in this build" where the Use button
+    would be; click one: the details say why). **Image:** **Runs here** = FLUX.1 schnell and FLUX.2 Klein 4B with their Use buttons, then
+    the Hub's text-to-image models the same way (type `sdxl`, Return). Switching the filter clears the shelf and lists afresh. If an
+    orange line shows what Hugging Face answered, **send back** its text. **Send back:** one Embedding card's name and badge after a
+    search. Then **38**: Developer tools off; the Lab segment is gone, the runs are kept.
 
 ## C. Migration from the old app: deferred
 
