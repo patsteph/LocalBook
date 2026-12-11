@@ -219,7 +219,6 @@ struct LLMStudioView: View {
                         .onChange(of: browseRole) { Task { await studio.show(role: browseRole) } }
                     searchField
                     Spacer()
-                    Toggle("Only what fits this Mac", isOn: $fitsOnly).toggleStyle(.checkbox)
                 }
                 switch browseRole {
                 case "image": browseImages
@@ -263,7 +262,7 @@ struct LLMStudioView: View {
         ].filter { !fitsOnly || fits($0.bytes) != .tooBig }
         return VStack(alignment: .leading, spacing: 14) {
             problems
-            Text("Runs here").font(.headline)
+            shelfHeading("Runs here")
             if cards.isEmpty { Text("Neither image model fits this Mac.").font(.callout).foregroundStyle(.secondary) } else { cardGrid(cards) }
             if imageModel != "none" { Button("Use no image model") { imageModel = "none"; model.applyImageModel() } }
             if let chosen = model.imagery {
@@ -303,7 +302,7 @@ struct LLMStudioView: View {
         ]
         return VStack(alignment: .leading, spacing: 14) {
             problems
-            Text("Runs here").font(.headline)
+            shelfHeading("Runs here")
             cardGrid(cards)
             moreSection
             Text("Status: \(searchLine). Every notebook's index is built with this model's vectors on every device, so the search model is not swappable here; the rest of Hugging Face is listed for the record, not for download.")
@@ -314,11 +313,20 @@ struct LLMStudioView: View {
     private var browseAnswers: some View {
         VStack(alignment: .leading, spacing: 14) {
             problems
-            Text("Picks").font(.headline)
+            shelfHeading("Picks")
             cardGrid(pickCards)
             moreSection
             Text("Sizes are the weights alone; “fits” allows for the context and the search model. Only models this build can load are offered. Click a card for its details.")
                 .font(.footnote).foregroundStyle(.secondary)
+        }
+    }
+
+    /// A shelf heading with the small "Only what fits this Mac" box at its right end (Patrick, 2026-12-11: off the search row).
+    private func shelfHeading(_ title: String) -> some View {
+        HStack {
+            Text(title).font(.headline)
+            Spacer()
+            Toggle("Only what fits this Mac", isOn: $fitsOnly).toggleStyle(.checkbox).controlSize(.small).font(.caption)
         }
     }
 
