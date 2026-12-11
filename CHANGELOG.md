@@ -2,6 +2,31 @@
 
 All notable changes to LocalBook will be documented in this file.
 
+## v3.0.0 — LocalBook for Mac, native (tester build)
+
+**One Swift app for the Mac, no backend, no browser window.** Testers get it through TestFlight, as with the
+iPhone app (`mac/LocalBook/TESTERS.md` has the notes for testers; `mac/LocalBook/RELEASE.md` the upload steps).
+
+### Added
+- **Native Mac app** (`mac/LocalBook`) built on the engine the iPhone runs (`swift/LocalBookCore`): Ask with
+  per-notebook chats, Sources, Notes, Studio (Briefing, Quiz, Flashcards, Audio overview, Visuals with 17
+  layouts and 6 themes, painted backdrops where memory allows), Insights, Constellation, Canvas, meeting
+  recorder, the Curator, Collector, Correspondent (Mail.app or IMAP) and People agents, menu bar item,
+  Touch ID lock, backups in the old format, local API and MCP server for outside agents.
+- **One-click migration** from the earlier LocalBook with a What's New screen; everything comes over.
+- **Mac-to-Mac and iPhone sync** from Settings › Sync; only what changed moves, in both directions.
+- **Models › Browse** searches Hugging Face for answer, embedding and image models and says what fits this Mac.
+
+### Changed
+- Settings is six tabs (General, Sync, Models, Library, Agents, Security); the Diagnostics tab and the model lab
+  appear only while General › Developer tools is on.
+- Needed models download by themselves after launch; nothing is optional.
+- For the App Store's rules: the migration asks once for the old app's library folder instead of reading it by
+  itself, and the Correspondent asks Mail only to send; filing, marking and deleting run on the account's IMAP server.
+
+### Requirements
+- Apple silicon, macOS 26 or later, 16 GB of memory recommended, roughly 10 to 15 GB of disk for models.
+
 ## Unreleased
 
 ### Added

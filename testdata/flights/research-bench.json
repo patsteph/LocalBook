@@ -1,0 +1,78 @@
+{
+  "notebook_title": "Harbor Insights",
+  "questions": [
+    {
+      "question": "How many employees does Harbor Lights have, and when was it founded?",
+      "expected_facts": [
+        "63",
+        "71",
+        "2014",
+        "2015"
+      ],
+      "expected_conflict": [
+        "63",
+        "71"
+      ]
+    },
+    {
+      "question": "How fast did the Mountain region grow in the year to June 2023?",
+      "expected_facts": [
+        "25",
+        "40",
+        "revenue",
+        "accounts"
+      ],
+      "expected_conflict": [
+        "25",
+        "40"
+      ]
+    },
+    {
+      "question": "What happens when a shipment is late, and who handles the credit?",
+      "expected_facts": [
+        "5 percent",
+        "two days",
+        "regional manager",
+        "Marcus Lindqvist"
+      ]
+    },
+    {
+      "question": "Who is Daniel Okafor and what does he do?",
+      "expected_facts": [
+        "Exchange Street",
+        "San Antonio",
+        "schedule"
+      ]
+    },
+    {
+      "question": "What is the night-shift wellness program?",
+      "expected_facts": [
+        "sleep consultation",
+        "Hana Sato",
+        "2 am",
+        "January 2024",
+        "eight"
+      ]
+    },
+    {
+      "question": "Compare the carriers and late shipments of the Mountain and South regions.",
+      "expected_facts": [
+        "UPS",
+        "FedEx",
+        "6"
+      ]
+    },
+    {
+      "question": "What is the Lighthouse subscription and how many members does it have?",
+      "expected_facts": [
+        "February 2023",
+        "2,400"
+      ]
+    },
+    {
+      "question": "What does the notebook say about the company's espresso machine suppliers?",
+      "expected_facts": [],
+      "not_in_notebook": true
+    }
+  ]
+}

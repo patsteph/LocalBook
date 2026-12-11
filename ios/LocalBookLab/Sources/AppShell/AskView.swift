@@ -1,3 +1,5 @@
+import LocalBookCore
+import LocalBookEngines
 import SwiftUI
 
 struct AskView: View {
@@ -40,18 +42,14 @@ struct AskView: View {
                             }
                             .font(.footnote).padding(12).background(.quaternary, in: RoundedRectangle(cornerRadius: 12))
                         }
-                        ForEach(Array(library.history.enumerated()), id: \.element.id) { i, turn in
-                            pastTurn(turn, previous: i > 0 ? library.history[i - 1].notebookId : nil)
-                        }
-                        if !library.shownQuestion.isEmpty, let nb = library.liveNotebookId, nb != (library.history.last?.notebookId ?? nb) {
-                            notebookTag(library.notebooks.first { $0.id == nb }?.title ?? "Notebook")
-                        }
+                        // One conversation per notebook (the Mac's rule too): only the turns asked in the notebook on screen.
+                        ForEach(turns) { turn in pastTurn(turn) }
                         if library.answering || !library.answerText.isEmpty || !library.answerStatus.isEmpty, !library.shownQuestion.isEmpty {
                             Text(library.shownQuestion).font(.subheadline.weight(.medium))
                                 .padding(.horizontal, 12).padding(.vertical, 8)
                                 .background(.tint.opacity(0.15), in: RoundedRectangle(cornerRadius: 14))
                                 .frame(maxWidth: .infinity, alignment: .trailing)
-                        } else if queued == nil && library.history.isEmpty {
+                        } else if queued == nil && turns.isEmpty {
                             intro
                         }
                         if library.answering && library.answerText.isEmpty {
@@ -168,15 +166,11 @@ struct AskView: View {
         }
     }
 
-    /// The notebook a run of turns was asked in, shown where the conversation moves to another notebook.
-    private func notebookTag(_ title: String) -> some View {
-        Label(title, systemImage: "book.closed").font(.caption.weight(.semibold)).foregroundStyle(.secondary)
-            .padding(.top, 6).frame(maxWidth: .infinity, alignment: .center)
-    }
+    /// This notebook's own turns; switching notebooks shows that notebook's conversation, and switching back brings this one.
+    private var turns: [AskTurn] { library.history.filter { $0.notebookId == library.scopeToNotebook } }
 
     /// A finished turn higher up in the conversation.
-    @ViewBuilder private func pastTurn(_ turn: AskTurn, previous: String?) -> some View {
-        if turn.notebookId != previous { notebookTag(turn.notebookTitle) }
+    @ViewBuilder private func pastTurn(_ turn: AskTurn) -> some View {
         Text(turn.question).font(.subheadline.weight(.medium))
             .padding(.horizontal, 12).padding(.vertical, 8)
             .background(.tint.opacity(0.15), in: RoundedRectangle(cornerRadius: 14))
@@ -333,27 +327,7 @@ struct AskView: View {
     }
 }
 
-/// The model writes light markdown (headings, bullets, bold). Show it readably without a full renderer.
-enum AnswerText {
-    static func render(_ raw: String) -> AttributedString {
-        var out = AttributedString()
-        for (i, line) in raw.split(separator: "\n", omittingEmptySubsequences: false).enumerated() {
-            var text = String(line)
-            var heading = false
-            text = text.replacingOccurrences(of: #"\[(\d{1,2})\]"#, with: "[\\[$1\\]](lb-source://$1)", options: .regularExpression)
-            if let r = text.range(of: #"^#{1,4}\s+"#, options: .regularExpression) { text.removeSubrange(r); heading = true }
-            if let r = text.range(of: #"^(\s*)[\*\-]\s+"#, options: .regularExpression) {
-                let indent = text[r].prefix { $0 == " " }
-                text.replaceSubrange(r, with: indent + "•  ")
-            }
-            var piece = (try? AttributedString(markdown: text, options: .init(interpretedSyntax: .inlineOnlyPreservingWhitespace))) ?? AttributedString(text)
-            if heading { piece.font = .headline }
-            if i > 0 { out.append(AttributedString("\n")) }
-            out.append(piece)
-        }
-        return out
-    }
-}
+// `AnswerText` (the answer renderer) lives in LocalBookCore since Phase 2; the Mac app uses the same one.
 
 struct SourceRef: Identifiable { let id = UUID(); let number: Int; let hits: [LibraryHit] }
 
@@ -390,8 +364,13 @@ struct ReadyBar: View {
             if let why = failure {
                 Label(why, systemImage: "exclamationmark.triangle.fill").font(.footnote).foregroundStyle(.orange)
             } else {
-                Text("Getting ready — about a minute. You can ask now; the answer starts when ready.").font(.footnote).foregroundStyle(.secondary)
-                ProgressView(value: progress)
+                if case .downloading(let fraction) = library.answerModelState {
+                    Text("Downloading the answer model — \(Int(fraction * 100))% of about 5 GB, once. Keep the app open.").font(.footnote).foregroundStyle(.secondary)
+                    ProgressView(value: fraction)
+                } else {
+                    Text("Getting ready — about a minute. You can ask now; the answer starts when ready.").font(.footnote).foregroundStyle(.secondary)
+                    ProgressView(value: progress)
+                }
             }
         }
         .accessibilityElement(children: .combine)

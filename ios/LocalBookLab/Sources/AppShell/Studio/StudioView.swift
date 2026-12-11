@@ -1,7 +1,8 @@
+import LocalBookCore
+import LocalBookEngines
 import SwiftUI
 
-extension StudioItem.Kind: Identifiable {
-    var id: String { rawValue }
+extension StudioItem.Kind {
     var blurb: String {
         switch self {
         case .doc: "A written summary"
@@ -191,7 +192,8 @@ private struct MakeSheet: View {
     @State private var videoStyle: VideoStyle = .clean
     @State private var accent: AudioAccent = .british
     @State private var notebookOnly = true
-    @State private var layout: VisualSpec.Layout = .mindmap
+    @State private var layout: VisualSpec.Layout? = nil           // nil: the engine chooses the form
+    @AppStorage("studio.visualTheme") private var theme = VisualTheme.clean.id
     @State private var detail: VisualSpec.Detail = .standard
     @FocusState private var typing: Bool
 
@@ -215,9 +217,14 @@ private struct MakeSheet: View {
                             TextField("Subject (optional)", text: $topic).focused($typing).submitLabel(.done).onSubmit { typing = false }
                         } footer: { Text("Leave empty to cover the whole notebook, or name what to focus on.") }
                         if kind == .visual {
-                            Section("Layout") {
-                                Picker("Layout", selection: $layout) { ForEach(VisualSpec.Layout.allCases) { Label($0.label, systemImage: $0.symbol).tag($0) } }.pickerStyle(.menu)
+                            Section {
+                                VisualFormPicker(layout: $layout).pickerStyle(.menu)
+                            } header: { Text("Form") } footer: {
+                                Text(layout?.hint ?? "The engine picks the form that fits the ask and the notes.")
                             }
+                            Section {
+                                VisualThemePicker(theme: $theme).pickerStyle(.menu)
+                            } header: { Text("Theme") } footer: { Text(VisualTheme.named(theme).tagline + ".") }
                             Section {
                                 Picker("Detail", selection: $detail) { ForEach(VisualSpec.Detail.allCases) { Text($0.label).tag($0) } }.pickerStyle(.segmented)
                             } header: { Text("Detail") } footer: {
@@ -269,7 +276,7 @@ private struct MakeSheet: View {
     }
 
     private func make() async {
-        if let made = await engine.make(kind, in: notebook, topic: topic, count: count, notebookOnly: notebookOnly, style: style, videoStyle: videoStyle, accent: accent, layout: layout, detail: detail, library: library) {
+        if let made = await engine.make(kind, in: notebook, topic: topic, count: count, notebookOnly: notebookOnly, style: style, videoStyle: videoStyle, accent: accent, layout: layout, detail: detail, theme: kind == .visual ? theme : nil, library: library) {
             onMade(made); dismiss()
         }
     }
@@ -279,11 +286,25 @@ private struct MakeSheet: View {
 struct MarkdownText: View {
     let text: String
     private struct Block: Identifiable { let id: Int; let kind: Kind; let text: String
-        enum Kind { case h1, h2, h3, bullet, numbered(String), paragraph } }
+        enum Kind { case h1, h2, h3, bullet, numbered(String), paragraph, visual(VisualSpec) } }
 
+    /// The prose blocks, with each fenced visual (```visual … ```) as a block of its own, drawn in place.
     private var blocks: [Block] {
         var out: [Block] = []
-        for (i, raw) in text.components(separatedBy: "\n").enumerated() {
+        var n = 0
+        for piece in VisualInline.pieces(in: text) {
+            switch piece {
+            case .visual(let spec): out.append(.init(id: n, kind: .visual(spec), text: spec.title)); n += 1
+            case .text(let t): out.append(contentsOf: lines(t, from: n)); n = (out.last?.id ?? n) + 1
+            }
+        }
+        return out
+    }
+
+    private func lines(_ text: String, from start: Int) -> [Block] {
+        var out: [Block] = []
+        for (k, raw) in text.components(separatedBy: "\n").enumerated() {
+            let i = start + k
             let line = raw.trimmingCharacters(in: .whitespaces)
             if line.isEmpty { continue }
             if line.hasPrefix("### ") { out.append(.init(id: i, kind: .h3, text: String(line.dropFirst(4)))) }
@@ -312,6 +333,7 @@ struct MarkdownText: View {
                 case .bullet: HStack(alignment: .firstTextBaseline, spacing: 8) { Text("•").foregroundStyle(.tint); styled(b.text) }
                 case .numbered(let n): HStack(alignment: .firstTextBaseline, spacing: 8) { Text(n + ".").foregroundStyle(.tint).monospacedDigit(); styled(b.text) }
                 case .paragraph: styled(b.text)
+                case .visual(let spec): VisualInlineView(spec: spec).padding(.vertical, 6)
                 }
             }
         }
@@ -334,7 +356,7 @@ struct StudioItemView: View {
                 case .video: if let info = try? JSONDecoder().decode(VideoInfo.self, from: Data(item.body.utf8)) { MediaGate(item: item) { VideoItemView(info: info) } } else { Text("This video can't be opened.") }
                 case .visual:
                     if item.body.contains("<svg") { SVGItemView(svg: item.body) }
-                    else if let spec = try? JSONDecoder().decode(VisualSpec.self, from: Data(item.body.utf8)) { VisualItemView(spec: spec, title: item.title) } else { Text("This visual can't be opened.") }
+                    else if let spec = try? JSONDecoder().decode(VisualSpec.self, from: Data(item.body.utf8)) { VisualItemView(spec: spec, title: item.title, item: item) } else { Text("This visual can't be opened.") }
                 case .cards: CardRun(cards: (try? JSONDecoder().decode([StudioCard].self, from: Data(item.body.utf8))) ?? [])
                 }
             }

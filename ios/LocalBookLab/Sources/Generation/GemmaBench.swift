@@ -1,7 +1,8 @@
+import LocalBookCore
+import LocalBookEngines
 import Foundation
 import HuggingFace
 import MLX
-import MLXHuggingFace
 import MLXLLM
 import MLXLMCommon
 import Observation
@@ -82,21 +83,6 @@ struct GemmaReport: Codable, Sendable {
     }
 }
 
-/// Memory the OS charges this process (what jetsam looks at), in MB.
-enum MemoryProbe {
-    static func footprintMB() -> Double {
-        var info = task_vm_info_data_t()
-        var count = mach_msg_type_number_t(MemoryLayout<task_vm_info_data_t>.size / MemoryLayout<natural_t>.size)
-        let kr = withUnsafeMutablePointer(to: &info) {
-            $0.withMemoryRebound(to: integer_t.self, capacity: Int(count)) {
-                task_info(mach_task_self_, task_flavor_t(TASK_VM_INFO), $0, &count)
-            }
-        }
-        return kr == KERN_SUCCESS ? Double(info.phys_footprint) / 1_048_576 : .nan
-    }
-    static func availableMB() -> Double { Double(os_proc_available_memory()) / 1_048_576 }
-}
-
 @MainActor
 @Observable
 final class GemmaBenchModel {
@@ -126,12 +112,14 @@ final class GemmaBenchModel {
         do {
             // Keep MLX's buffer cache small: on a phone it is memory the app cannot spare.
             Memory.cacheLimit = 64 * 1024 * 1024
-            let c = try await #huggingFaceLoadModelContainer(configuration: Self.configuration) { [weak self] progress in
-                let fraction = progress.fractionCompleted
-                Task { @MainActor in
-                    if case .downloading = self?.state { self?.state = .downloading(fraction) }
-                }
-            }
+            let c = try await LLMModelFactory.shared.loadContainer(
+                from: HubDownloads.Downloader(), using: HubDownloads.TokenizerLoader(), configuration: Self.configuration,
+                progress: .download { [weak self] progress in
+                    let fraction = progress.fractionCompleted
+                    Task { @MainActor in
+                        if case .downloading = self?.state { self?.state = .downloading(fraction) }
+                    }
+                })
             state = .loading
             // Touch the weights once so the load cost is paid here, not in the first measured run.
             let warm = ChatSession(c, generateParameters: GenerateParameters(maxTokens: 4))
