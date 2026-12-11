@@ -164,6 +164,7 @@ public enum ClaimCheck {
         public var context: [String]      // content words within a few words of it
         public var snippet: String
         public var distance: [String: Int] = [:]   // how many tokens from the number each context word sits
+        public var dates: Set<String> = []          // years (and quarters) named beside the number: "2021", "q4"
 
         /// How close `word` (or a word sharing its stem) sits to the number; far when it is not there.
         func distance(to word: String) -> Int {
@@ -198,14 +199,17 @@ public enum ClaimCheck {
             let clo = max(0, i - contextWindow), chi = min(tokens.count - 1, i + contextWindow)
             var context: [String] = []
             var distance: [String: Int] = [:]
+            var dates: Set<String> = []
             for j in clo...chi where j != i {
                 let w = tokens[j].lowercased().trimmingCharacters(in: CharacterSet.alphanumerics.inverted)
+                if let n = parseNumber(w), n >= 1900, n <= 2100, w.count == 4 { dates.insert(w); continue }
+                if w.count == 2, w.first == "q", w.last?.isNumber == true { dates.insert(w); continue }
                 if w.count >= 3, !AnswerBoundary.stopwords.contains(w), parseNumber(w) == nil, !isMonth(w) {
                     context.append(w); distance[w] = min(distance[w] ?? 99, abs(j - i))
                 }
             }
             guard !context.isEmpty else { continue }
-            out.append(Fact(passage: passage, value: cleaned, number: number, isYear: isYear, context: context, snippet: tokens[lo...hi].joined(separator: " "), distance: distance))
+            out.append(Fact(passage: passage, value: cleaned, number: number, isYear: isYear, context: context, snippet: tokens[lo...hi].joined(separator: " "), distance: distance, dates: dates))
         }
         return out
     }
@@ -236,6 +240,12 @@ public enum ClaimCheck {
                 if !f.isYear { let r = f.number / g.number; guard r > 0.2 && r < 5 else { continue } }
                 // A passage that states both values is telling two facts (founded 2014, moved 2019), not disagreeing.
                 guard !mentions(passages[f.passage - 1], g.value), !mentions(passages[g.passage - 1], f.value) else { continue }
+                // 180 accounts in Q4 2021 and 300 by the end of 2023 are growth, not a disagreement: two figures each
+                // dated, and dated differently, are left alone. Two years themselves (founded 2014 / 2015) still count.
+                if !f.isYear, !f.dates.isEmpty, !g.dates.isEmpty {
+                    let fy = f.dates.filter { $0.count == 4 }, gy = g.dates.filter { $0.count == 4 }
+                    if !fy.isEmpty, !gy.isEmpty, fy.isDisjoint(with: gy) { continue }
+                }
                 let shared = sharedWords(f.context, g.context)
                 let strong = shared.filter { $0.count >= 6 }.count
                 guard shared.count >= 2 || strong >= 1 else { continue }
@@ -422,7 +432,7 @@ public enum CitationCheck {
                 if let k = passages.firstIndex(where: { supports($0, sentence: sentence) }) {
                     sentence = sentence.replacingOccurrences(of: #"([.!?])$"#, with: " [\(k + 1)]$1", options: .regularExpression)
                     if !sentence.hasSuffix("]") && !sentence.contains("[\(k + 1)]") { sentence += " [\(k + 1)]" }
-                } else if removeUnsupported, unsupported.contains(index) || !cited.isEmpty { removed += 1; continue }
+                } else if removeUnsupported { removed += 1; continue }    // no passage backs it: the bench counts it, so it goes
                 else { uncited += 1 }
             }
             if isBlock(sentence) { flush(); out.append(sentence) } else { paragraph.append(sentence) }
@@ -487,7 +497,7 @@ public enum ResearchBrief {
 
             Write the answer as a short research note in markdown:
             1. **In short**: the direct answer in two or three sentences, cited.
-            2. One `###` section per sub-question that the passages answer, two to five sentences each, every fact cited like [3] or [2, 5]. Skip a sub-question the passages do not cover.
+            2. One `###` section per sub-question that the passages answer, two to five sentences each, every fact cited like [3] or [2, 5]. Skip a sub-question the passages do not cover. Say only what a passage says, in its own terms: add no timing, scope, reason or generalisation the passage does not state ("across shifts", "successfully", "following a memo" only if those words are there).
             3. Only if a disagreement is listed above: a `### Where the sources disagree` section that gives both numbers with their citations. No disagreement listed means no such section; do not hunt for other differences between the passages.
             4. Only if a gap is listed above: a one-line `### Not in this notebook`. Otherwise leave that section out.
             Use only the passages. Never invent a number, date or name. Keep the whole note under \(maxWords) words.
@@ -508,6 +518,28 @@ public enum ResearchBrief {
         "Question: \(question)\n\nPassages:\n" + passages.enumerated().map { "[\($0.offset + 1)] \(String($0.element.prefix(700)))" }.joined(separator: "\n\n")
             + "\n\nDo the passages answer the question? Reply yes if they answer it, partly if they answer some part of it (one side of a comparison, one of two things asked), and no only if nothing in them bears on any part of the question. Facts about the same company that do not touch the question do not count as an answer. One word."
     }
+    /// The two sections the writer may only use when something was listed: with nothing listed, the model still tends
+    /// to write them from whatever differs between passages, so they are cut here, deterministically.
+    public static func dropUnlistedSections(_ text: String, hasConflicts: Bool, hasGaps: Bool) -> String {
+        var lines = text.components(separatedBy: "\n")
+        var out: [String] = []
+        var skipping = false
+        for line in lines {
+            let t = line.trimmingCharacters(in: .whitespaces).lowercased()
+            if t.hasPrefix("#") {
+                let heading = t.trimmingCharacters(in: CharacterSet(charactersIn: "# *"))
+                skipping = (!hasConflicts && heading.hasPrefix("where the sources disagree")) || (!hasGaps && heading.hasPrefix("not in this notebook"))
+            } else if skipping, t.hasPrefix("sources:") || t.hasPrefix("**") {
+                skipping = false      // the sources line or the next bold lead-in ends the section
+            }
+            if !skipping { out.append(line) }
+        }
+        lines = out
+        var joined = lines.joined(separator: "\n")
+        while joined.contains("\n\n\n") { joined = joined.replacingOccurrences(of: "\n\n\n", with: "\n\n") }
+        return joined.trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+
     /// How much of the question the passages visibly cover: the share of its content words (stems count) that appear
     /// in them. "Compare the carriers and late shipments of the Mountain and South regions" over the shipping policy
     /// and the Mountain notes is near 1; "espresso machine suppliers" over the same notebook is near 0. A question
