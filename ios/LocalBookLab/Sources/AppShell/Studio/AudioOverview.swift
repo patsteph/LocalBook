@@ -25,11 +25,15 @@ final class AudioOverviewPlayer {
         self.script = script; self.title = title
         let url = StudioStore.audioURL(script.file)
         Task {
-            let p = await Task.detached { try? AVAudioPlayer(contentsOf: url) }.value
-            guard let p, self.script == script else { return }
+            // The player is made off the main thread (it reads the file's header); the box carries it back, since
+            // AVAudioPlayer itself is not Sendable to the compiler.
+            let box = await Task.detached { PlayerBox(player: try? AVAudioPlayer(contentsOf: url)) }.value
+            guard let p = box.player, self.script == script else { return }
             player = p; duration = p.duration; time = 0; current = 0
         }
     }
+
+    private struct PlayerBox: @unchecked Sendable { let player: AVAudioPlayer? }
 
     /// Category and activation happen off the main thread (Apple flags them there as a hang risk).
     @concurrent static func prepareSession() async {
