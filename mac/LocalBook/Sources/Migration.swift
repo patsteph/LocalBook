@@ -118,6 +118,12 @@ final class MigrationController {
     }
 
     private func run(_ found: OldLibrary.Found, model: AppModel) async {
+        // The old app's backend binds the phone-link port (47603) and port 8000 at startup and exits when either is
+        // taken; this app holds both from its first second. Let go of them while the old app wakes and hands over,
+        // and take them back when the move ends either way (Patrick's work laptop, 2026-12-14).
+        await model.phoneHost.stop()
+        model.localAPI.stop()
+        defer { Task { await model.phoneHost.start(); await model.localAPI.start() } }
         let app: LibraryImport.OldApp
         do { app = try await wake(found.folder) }
         catch { phase = .failed(error.localizedDescription); return }
