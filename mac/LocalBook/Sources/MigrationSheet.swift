@@ -96,7 +96,12 @@ struct MigrationSheet: View {
             Text(seconds < 20 ? "It is opening in the background; its first start can take a minute while its engine loads."
                               : "Still starting (\(seconds) s). Large libraries take a little longer.")
                 .font(.callout).foregroundStyle(.secondary).multilineTextAlignment(.center).frame(maxWidth: 440)
+            if seconds >= 20, !migration.waitProblem.isEmpty {
+                Text("Last reply: \(migration.waitProblem)")
+                    .font(.footnote).foregroundStyle(.orange).multilineTextAlignment(.center).frame(maxWidth: 480).textSelection(.enabled)
+            }
             ProgressView().controlSize(.small)
+            Button("Stop waiting") { migration.stopWaitingForOldApp() }.controlSize(.small)
         }
         .padding(24)
     }
