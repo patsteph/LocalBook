@@ -10,6 +10,13 @@ plus the lines marked **send back**.
 
 If the Swift app on that Mac already holds a library, first put it back to a first launch (Settings › Sync › Remove this Mac).
 
+**Work laptop (2026-12-14):** install from TestFlight (the TestFlight app from the Mac App Store, then the invitation). Let the
+first launch finish its downloads before step 39. Settings › Models › Locker must say **FLUX.1 schnell** as the image model (the
+default on a Mac that never had Klein; Klein's Qwen encoder is not allowed on that machine). The old app there is a dev build: if
+the chooser in step 39 finds no `LocalBook` folder, pick `LocalBook-dev` next to it. The move of a library with thousands of
+items takes a while; leave the window open. Step 24a needs an IMAP account; skip it where work mail offers none. The optional
+Mac-to-Mac part needs the second Mac and waits.
+
 13. **39** Quit the old app. Settings › **Sync** › **Remove this Mac** › **Remove and delete library**. Quit and relaunch the Swift app.
     **Pass:** a sheet comes up by itself (the old app is installed, so the Swift app knows to ask): "The LocalBook you had is on
     this Mac" with one button, **Show me the folder…**. It opens a chooser already inside Library › Application Support › LocalBook;
