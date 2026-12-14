@@ -14,7 +14,9 @@ If the Swift app on that Mac already holds a library, first put it back to a fir
 first launch finish its downloads before step 39. Settings › Models › Locker must say **FLUX.1 schnell** as the image model (the
 default on a Mac that never had Klein; Klein's Qwen encoder is not allowed on that machine). The old app there is a dev build: if
 the chooser in step 39 finds no `LocalBook` folder, pick `LocalBook-dev` next to it. The move of a library with thousands of
-items takes a while; leave the window open. Step 24a needs an IMAP account; skip it where work mail offers none. The optional
+items takes a while; leave the window open. Open the new app first and the old app second on purpose: the move must
+still work (the new app lets go of ports 8000 and 47603 while the old app wakes, and takes them back after; Settings ›
+Sync and Agents show them listening again at the end). Step 24a needs an IMAP account; skip it where work mail offers none. The optional
 Mac-to-Mac part needs the second Mac and waits.
 
 13. **39** Quit the old app. Settings › **Sync** › **Remove this Mac** › **Remove and delete library**. Quit and relaunch the Swift app.

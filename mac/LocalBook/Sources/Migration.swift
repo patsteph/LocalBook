@@ -42,6 +42,9 @@ final class MigrationController {
     private var chosenFolder: URL?
     /// Whether the old app is installed on this Mac (Launch Services knows, sandbox or not).
     private(set) var oldAppInstalled = false
+    /// The last reason the old app did not answer while we wait for it (shown after a while, and in the timeout).
+    private(set) var waitProblem = ""
+    private var stopWaiting = false
 
     static let declinedKey = "migration.offerDeclined"
     /// The chosen folder's security-scoped bookmark, so the chooser is a once-only step.
@@ -115,6 +118,12 @@ final class MigrationController {
     }
 
     private func run(_ found: OldLibrary.Found, model: AppModel) async {
+        // The old app's backend binds the phone-link port (47603) and port 8000 at startup and exits when either is
+        // taken; this app holds both from its first second. Let go of them while the old app wakes and hands over,
+        // and take them back when the move ends either way (Patrick's work laptop, 2026-12-14).
+        await model.phoneHost.stop()
+        model.localAPI.stop()
+        defer { Task { await model.phoneHost.start(); await model.localAPI.start() } }
         let app: LibraryImport.OldApp
         do { app = try await wake(found.folder) }
         catch { phase = .failed(error.localizedDescription); return }
@@ -149,7 +158,10 @@ final class MigrationController {
     /// The old app answering on loopback, launched (hidden) when it was not. Its token changes on every launch, so the
     /// folder is read again on each try.
     private func wake(_ folder: URL) async throws -> LibraryImport.OldApp {
-        if let app = try? await LibraryImport.find(folder: folder) { return app }
+        waitProblem = ""; stopWaiting = false
+        do { return try await LibraryImport.find(folder: folder) }
+        catch { waitProblem = error.localizedDescription; SoakTrace.log("migration: old app not answering yet: \(waitProblem)") }
+        if waitProblem.contains("HTTP 404") || waitProblem.contains("refused the token") { stopWaiting = false; _ = try await retryOnce(folder) }
         phase = .waking(seconds: 0)
         guard let url = NSWorkspace.shared.urlForApplication(withBundleIdentifier: Self.oldAppBundleId) else {
             throw LabError.model("The LocalBook you had is not installed any more, so there is nothing to wake. Open it once if it is somewhere unusual, then try again.")
@@ -165,11 +177,38 @@ final class MigrationController {
         let started = Date()
         while Date().timeIntervalSince(started) < Double(Self.wakeLimit) {
             try? await Task.sleep(for: .seconds(2))
+            if stopWaiting { throw LabError.model("Stopped waiting. \(waitProblem)") }
             let waited = Int(Date().timeIntervalSince(started))
             phase = .waking(seconds: waited)
-            if let app = try? await LibraryImport.find(folder: folder) { return app }
+            do { return try await LibraryImport.find(folder: folder) }
+            catch {
+                waitProblem = error.localizedDescription
+                // The old app is up but cannot do this: waiting longer changes nothing.
+                if waitProblem.contains("HTTP 404") {
+                    throw LabError.model("The LocalBook you had is running but has no migration routes (HTTP 404): it is a build from before 16 November 2026. Update it (git pull origin dev, ./build.sh --rebuild), open it, and try again.")
+                }
+                if waitProblem.contains("refused the token") {
+                    throw LabError.model("The LocalBook you had is running but the token in the chosen folder is not its own (HTTP 401). It is using the other folder (LocalBook or LocalBook-dev): choose that one and try again.")
+                }
+            }
         }
-        throw LabError.model("The LocalBook you had did not finish starting in \(Self.wakeLimit / 60) minutes. Open it, wait until its window answers, and try again.")
+        SoakTrace.log("migration: gave up waiting for the old app: \(waitProblem)")
+        throw LabError.model("The LocalBook you had did not answer in \(Self.wakeLimit / 60) minutes. Last reply: \(waitProblem) If the new app's Local API holds port 8000 (Settings › Agents), stop it and try again; a 404 means the old app is a build from before the migration and needs rebuilding.")
+    }
+
+    /// The Stop button while waking: the next check ends the wait with the last reason.
+    func stopWaitingForOldApp() { stopWaiting = true }
+
+    /// One more try that turns a 404 or 401 into its own message at once (the loop above does the same later).
+    private func retryOnce(_ folder: URL) async throws -> LibraryImport.OldApp {
+        do { return try await LibraryImport.find(folder: folder) }
+        catch {
+            let why = error.localizedDescription
+            if why.contains("HTTP 404") {
+                throw LabError.model("The LocalBook you had is running but has no migration routes (HTTP 404): it is a build from before 16 November 2026. Update it (git pull origin dev, ./build.sh --rebuild), open it, and try again.")
+            }
+            throw LabError.model("The LocalBook you had is running but the token in the chosen folder is not its own (HTTP 401). It is using the other folder (LocalBook or LocalBook-dev): choose that one and try again.")
+        }
     }
 
     func showWhatsNew() { phase = .whatsNew }

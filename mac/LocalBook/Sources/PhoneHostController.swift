@@ -38,9 +38,13 @@ final class PhoneHostController {
         await refresh()
     }
 
+    /// Closes the ports and forgets the host, so `start()` can open them again (the migration lets the old app have
+    /// them for a while).
     func stop() async {
         await host?.stop()
         await refresh()
+        host = nil
+        status = .off
     }
 
     func openPairing() async {
