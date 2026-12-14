@@ -210,8 +210,7 @@ struct MyStudioFilesView: View {
                     Image(systemName: i.kind.symbol).foregroundStyle(.secondary).frame(width: 28)
                     VStack(alignment: .leading, spacing: 2) {
                         Text(i.title)
-                        Text(i.kind.short + " · " + (library.notebooks.first { $0.id == i.notebookId }?.title ?? "") + " · " + i.created.formatted(date: .abbreviated, time: .omitted))
-                            .font(.caption).foregroundStyle(.secondary)
+                        Text(subtitle(i)).font(.caption).foregroundStyle(.secondary)
                     }
                 }
                 .swipeActions { Button("Delete", role: .destructive) { StudioStore.delete(i); items = StudioStore.all(notebook: nil) } }
@@ -219,5 +218,12 @@ struct MyStudioFilesView: View {
         }
         .navigationTitle("My Studio files")
         .onAppear { items = StudioStore.all(notebook: nil) }
+    }
+
+    /// Kind, notebook and date, built in steps (one long concatenation stalls the type checker).
+    private func subtitle(_ i: StudioItem) -> String {
+        let notebook = library.notebooks.first { $0.id == i.notebookId }?.title ?? ""
+        let date = i.created.formatted(date: .abbreviated, time: .omitted)
+        return i.kind.short + " · " + notebook + " · " + date
     }
 }

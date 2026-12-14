@@ -12,7 +12,8 @@ Once the runner has Xcode 27 the build simply succeeds and this script is never 
 import re, sys
 
 KNOWN_FILES = ("ios/LocalBookLab/Sources/AppShell/MeetingRecorder.swift",
-               "ios/LocalBookLab/Sources/AppShell/ReadAloud.swift")
+               "ios/LocalBookLab/Sources/AppShell/ReadAloud.swift",
+               "ios/LocalBookLab/Sources/AppShell/Studio/AudioOverview.swift")
 KNOWN_MESSAGES = (
     "'activate(options:)' is unavailable in iOS",
     "has no member 'didBecomeInactiveNotification'",
