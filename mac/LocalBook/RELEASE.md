@@ -26,7 +26,11 @@ user choosing it.
 1. developer.apple.com › Identifiers: `com.patsteph.localbook.mac` exists (Xcode registers it on the first archive).
    The Mac app has its own record, since its bundle id differs from the iPhone app's; one shared record would mean
    renaming the Mac bundle id, which would orphan every paired device and library.
-2. appstoreconnect.apple.com › Apps › **+** › New App › macOS, name LocalBook, that bundle id, SKU `localbook-mac`.
+2. appstoreconnect.apple.com › Apps › **+** › New App › macOS, that bundle id, SKU `localbook-mac`. The **name** must be
+   unique in the store, so plain "LocalBook" (the iPhone record) is taken; use **LocalBook Desktop**. Never put
+   "Mac", "macOS" or another Apple name in the app name, subtitle or icon: Beta App Review rejects it under
+   guideline 5.2.5 (build 3, 2026-12-15, was named "LocalBook for Mac"). The bundle shows "LocalBook" on the Mac
+   itself (`CFBundleDisplayName`); the store name is separate and can change any time.
 3. App Information: category Productivity; privacy policy https://www.patrickjstephens.com/projects/localbook/privacy.
 4. TestFlight › Test Information: feedback email stephensuc@gmail.com, the privacy URL, and the Beta App Review notes
    below. Beta App Review usually answers within a day; later builds of the same version skip it.
