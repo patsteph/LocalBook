@@ -51,7 +51,7 @@ final class MigrationController {
     static let folderBookmarkKey = "migration.oldFolderBookmark"
     static let oldAppBundleId = "com.localbook.desktop"
     /// How long we wait for the old app to start answering after launching it.
-    static let wakeLimit = 180
+    static let wakeLimit = 90
 
     /// At launch: when this app has no notebooks and no pairing, and the old app's library is on this Mac, the sheet
     /// comes up by itself once. "Not now" keeps it away; Settings and the sidebar still offer it.
@@ -63,8 +63,12 @@ final class MigrationController {
     }
 
     /// Both apps are a file called LocalBook.app, so installing this one over the old one (TestFlight does that) replaces it.
-    /// The library folder is untouched, but the move needs the old app running to hand its index over.
-    static let oldAppMissingMessage = "The LocalBook you had is not installed any more, so there is nothing to wake. Both apps are a file called LocalBook.app, so installing this one into Applications replaced it; its library folder is untouched. Put the old app back under another name (for example LocalBook Classic.app, from Time Machine or a fresh build), open it once, and try again."
+    /// The library folder is untouched; the move then reads the folder instead of asking the old app.
+    static let oldAppMissingMessage = "The LocalBook you had is not installed any more (installing this app over it replaced the file), so its folder is read directly."
+    /// True while the move reads the folder itself (the old app could not hand its index over).
+    private(set) var viaFolder = false
+    /// Why the old app's own hand-over was not used, for the log and the sheet.
+    private(set) var fallbackReason = ""
 
     static var isOldAppInstalled: Bool {
         NSWorkspace.shared.urlForApplication(withBundleIdentifier: oldAppBundleId) != nil
@@ -128,35 +132,48 @@ final class MigrationController {
         await model.phoneHost.stop()
         model.localAPI.stop()
         defer { Task { await model.phoneHost.start(); await model.localAPI.start() } }
-        let app: LibraryImport.OldApp
-        do { app = try await wake(found.folder) }
-        catch { phase = .failed(error.localizedDescription); return }
-        phase = .running
-        line = "Starting…"
-        do {
-            let r = try await model.library.importOldApp(app, fraction: { f in
-                Task { @MainActor in MigrationController.shared.fraction = max(MigrationController.shared.fraction, f) }
-            }, progress: { text in
-                Task { @MainActor in MigrationController.shared.line = text }
-            })
-            report = r
-            fraction = 1
-            model.importDone()
-            Agents.correspondent.reload()                    // the blocklist, weekly bundles and rules were written to its file
-            if let primary = r.agents.primaryNotebook { model.selection = .notebook(primary) }
-            // A pairing with the old app on this same Mac (how the library was first copied over) would keep saying
-            // "Mac not reachable" once the old app is gone; the moved library stands on its own now.
-            if let mac = MacLink.paired, !app.deviceId.isEmpty, mac.deviceId == app.deviceId {
-                model.forgetPairingKeepingLibrary()
-                SoakTrace.log("migration: dropped the pairing with the old app on this Mac")
+        viaFolder = false; fallbackReason = ""
+        let fraction: @Sendable (Double) -> Void = { f in Task { @MainActor in MigrationController.shared.fraction = max(MigrationController.shared.fraction, f) } }
+        let progress: @Sendable (String) -> Void = { text in Task { @MainActor in MigrationController.shared.line = text } }
+        var result: LibraryImport.Report?
+        // First choice: the old app hands its index over (exact passages and vectors, fast). Anything that keeps
+        // that from working, including the old app being gone, falls through to reading its folder.
+        if Self.isOldAppInstalled {
+            do {
+                let app = try await wake(found.folder)
+                phase = .running
+                line = "Starting…"
+                result = try await model.library.importOldApp(app, fraction: fraction, progress: progress)
+                if let mac = MacLink.paired, !app.deviceId.isEmpty, mac.deviceId == app.deviceId { model.forgetPairingKeepingLibrary() }
+            } catch {
+                fallbackReason = error.localizedDescription
+                SoakTrace.log("migration: the old app's hand-over did not work (\(fallbackReason)); reading the folder instead")
             }
-            // The old Mac's phones are pinned here already; the pairing window opens so the phone's half is one step.
-            if r.agents.phones > 0 || !model.phoneHost.phones.isEmpty { await model.phoneHost.openPairing() }
-            SoakTrace.log("migration: done, \(r.notebooks) notebooks, \(r.agents.collectors) collectors, \(r.agents.phones) phones, \(r.problems.count) problems")
-            phase = .done
-        } catch {
-            phase = .failed(error.localizedDescription)
+        } else {
+            fallbackReason = Self.oldAppMissingMessage
+            SoakTrace.log("migration: old app not installed; reading the folder")
         }
+        if result == nil {
+            viaFolder = true
+            phase = .running
+            self.fraction = 0
+            line = "Reading the folder…"
+            do { result = try await model.library.importOldFolder(found.folder, fraction: fraction, progress: progress) }
+            catch {
+                let why = fallbackReason.isEmpty ? "" : " The LocalBook you had could not hand it over either: \(fallbackReason)"
+                phase = .failed("Reading the folder did not finish: \(error.localizedDescription)\(why)")
+                return
+            }
+        }
+        guard let r = result else { return }
+        report = r
+        fraction(1)
+        model.importDone()
+        Agents.correspondent.reload()                    // the blocklist, weekly bundles and rules were written to its file
+        if let primary = r.agents.primaryNotebook { model.selection = .notebook(primary) }
+        if r.agents.phones > 0 || !model.phoneHost.phones.isEmpty { await model.phoneHost.openPairing() }
+        SoakTrace.log("migration: done, \(r.notebooks) notebooks, \(r.agents.collectors) collectors, \(r.agents.phones) phones, \(r.problems.count) problems, via folder: \(r.viaFolder)")
+        phase = .done
     }
 
     /// The old app answering on loopback, launched (hidden) when it was not. Its token changes on every launch, so the
@@ -168,7 +185,7 @@ final class MigrationController {
         if waitProblem.contains("HTTP 404") || waitProblem.contains("refused the token") { stopWaiting = false; _ = try await retryOnce(folder) }
         phase = .waking(seconds: 0)
         guard let url = NSWorkspace.shared.urlForApplication(withBundleIdentifier: Self.oldAppBundleId) else {
-            throw LabError.model(Self.oldAppMissingMessage)
+            throw LabError.model("The LocalBook you had is not installed any more.")
         }
         let running = NSRunningApplication.runningApplications(withBundleIdentifier: Self.oldAppBundleId).first
         if running == nil {
@@ -181,7 +198,7 @@ final class MigrationController {
         let started = Date()
         while Date().timeIntervalSince(started) < Double(Self.wakeLimit) {
             try? await Task.sleep(for: .seconds(2))
-            if stopWaiting { throw LabError.model("Stopped waiting. \(waitProblem)") }
+            if stopWaiting { throw LabError.model("You chose not to wait for it. \(waitProblem)") }
             let waited = Int(Date().timeIntervalSince(started))
             phase = .waking(seconds: waited)
             do { return try await LibraryImport.find(folder: folder) }
@@ -197,10 +214,10 @@ final class MigrationController {
             }
         }
         SoakTrace.log("migration: gave up waiting for the old app: \(waitProblem)")
-        throw LabError.model("The LocalBook you had did not answer in \(Self.wakeLimit / 60) minutes. Last reply: \(waitProblem) If the new app's Local API holds port 8000 (Settings › Agents), stop it and try again; a 404 means the old app is a build from before the migration and needs rebuilding.")
+        throw LabError.model("The LocalBook you had did not answer in \(Self.wakeLimit) seconds. Last reply: \(waitProblem)")
     }
 
-    /// The Stop button while waking: the next check ends the wait with the last reason.
+    /// The "Read the folder instead" button while waking: the next check ends the wait and the folder path takes over.
     func stopWaitingForOldApp() { stopWaiting = true }
 
     /// One more try that turns a 404 or 401 into its own message at once (the loop above does the same later).

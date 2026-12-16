@@ -55,6 +55,10 @@ Record the migration once (about a minute) with Screen Recording and attach it.
 1. `git checkout master && git pull origin master && git log --oneline -1`: the commit you are shipping.
 2. Raise `CURRENT_PROJECT_VERSION` in `project.yml` (the build number; App Store Connect refuses a repeat) and, for a
    new version, `MARKETING_VERSION`. Commit and push, so the tag matches the build.
+   Then `scripts/mac/preflight.sh <build>` from the repo root: it refuses to go on unless the checkout IS `origin/master`,
+   the build number is the one you expect and higher than the last `mac-v*` tag, the entitlements carry no temporary
+   exception, the archive is arm64-only and the migration's folder fallback is in the tree. Build 4 (2026-12-16) shipped
+   from a stale checkout without the migration fix; this check exists so that cannot happen again.
 3. `xcodegen generate`, then archive from Terminal so the architecture cannot drift (the package uses `Float16`,
    which Swift has no type for on Intel, so a universal archive fails in LocalBookCore):
    ```bash

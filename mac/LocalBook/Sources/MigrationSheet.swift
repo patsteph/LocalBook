@@ -70,8 +70,8 @@ struct MigrationSheet: View {
             Text("Migrate brings every notebook over with its sources, passages, notes, Studio items and agent keys. The LocalBook you had keeps its own copy and is not changed; if it is closed, it is opened quietly in the background to hand things over.")
                 .font(.footnote).foregroundStyle(.secondary).multilineTextAlignment(.center).frame(maxWidth: 500)
             if !migration.oldAppInstalled {
-                Text("The LocalBook you had is not installed any more (installing this app over it replaced the file). Its library is still here, but the move needs it running: put it back under another name, such as LocalBook Classic.app, open it once, then Migrate.")
-                    .font(.footnote).foregroundStyle(.orange).multilineTextAlignment(.center).frame(maxWidth: 500)
+                Text("The LocalBook you had is not installed any more (installing this app over it replaced the file), so Migrate reads its folder directly and indexes the passages again here. That takes longer than a hand-over; a large library can take a while.")
+                    .font(.footnote).foregroundStyle(.secondary).multilineTextAlignment(.center).frame(maxWidth: 500)
             }
         }
         .padding(24)
@@ -105,7 +105,8 @@ struct MigrationSheet: View {
                     .font(.footnote).foregroundStyle(.orange).multilineTextAlignment(.center).frame(maxWidth: 480).textSelection(.enabled)
             }
             ProgressView().controlSize(.small)
-            Button("Stop waiting") { migration.stopWaitingForOldApp() }.controlSize(.small)
+            Button("Don't wait, read the folder instead") { migration.stopWaitingForOldApp() }.controlSize(.small)
+            Text("If it does not answer in \(MigrationController.wakeLimit) seconds, the folder is read instead.").font(.caption).foregroundStyle(.tertiary)
         }
         .padding(24)
     }
@@ -116,6 +117,10 @@ struct MigrationSheet: View {
             Text("Moving your library").font(.title2.weight(.semibold))
             ProgressView(value: migration.fraction).frame(maxWidth: 360)
             Text(migration.line.isEmpty ? "Starting…" : migration.line).font(.callout).foregroundStyle(.secondary).lineLimit(2).multilineTextAlignment(.center).frame(maxWidth: 480)
+            if migration.viaFolder {
+                Text("Reading the folder of the LocalBook you had and indexing its passages again here. Keep the Mac awake; a large library can take a while.")
+                    .font(.footnote).foregroundStyle(.secondary).multilineTextAlignment(.center).frame(maxWidth: 480)
+            }
             if let total = migration.found?.notebooks, total > 0 {
                 Text("\(min(total, model.library.notebooks.count)) of \(total) notebooks here").font(.footnote).foregroundStyle(.tertiary)
             }
@@ -138,6 +143,10 @@ struct MigrationSheet: View {
                         GridRow { stat(r.visuals, "visuals"); stat(r.more.skills, "briefing styles of yours"); Text(r.more.voiceProfile ? "Voice profile" : "No voice profile to bring").font(.callout).foregroundStyle(.secondary) }
                         GridRow { stat(r.more.blockedSenders, "blocked senders"); stat(r.more.weeklySenders, "weekly bundles"); stat(r.more.routingRules, "routing rules") }
                     }
+                    if r.viaFolder {
+                        Text("Read from the folder: \(r.reindexed.formatted()) sources were indexed again here, as the LocalBook you had could not hand its index over.")
+                            .font(.footnote).foregroundStyle(.secondary).multilineTextAlignment(.center).frame(maxWidth: 480)
+                    }
                     if !r.more.watchedFolders.isEmpty { watchedFolders(r.more.watchedFolders) }
                     if !r.problems.isEmpty {
                         Text("\(r.problems.count) item\(r.problems.count == 1 ? "" : "s") could not be copied: \(r.problems.prefix(2).joined(separator: "; "))")
@@ -145,7 +154,9 @@ struct MigrationSheet: View {
                     }
                     if r.agents.phones > 0 || !model.phoneHost.phones.isEmpty { phoneHandoff(r.agents.phones) }
                 }
-                Text("The LocalBook you had still holds its copy. Quit it when you are done with it; both apps use the same door for agents, so only one at a time can answer them.")
+                Text(migration.oldAppInstalled
+                     ? "The LocalBook you had still holds its copy. Quit it when you are done with it; both apps use the same door for agents, so only one at a time can answer them."
+                     : "The folder of the LocalBook you had is unchanged; it can be deleted once you are happy with everything here.")
                     .font(.footnote).foregroundStyle(.secondary).multilineTextAlignment(.center).frame(maxWidth: 480)
             }
             .padding(24)

@@ -23,13 +23,15 @@ them with models that run **on your Mac**. Nothing leaves the machine except mod
 
 ## If you used the earlier LocalBook (the one with the browser window)
 
-**Before you install from TestFlight:** rename the old app first. Both apps are a file called `LocalBook.app`, so the
-TestFlight install replaces the old one in Applications (it does not go to the Trash). In Finder, rename it to
-`LocalBook Classic.app` (any name works; the new app finds it by its identity, not its name). If it was already replaced,
-put it back from Time Machine under that name, or rebuild it; its library folder is never touched.
+**Before you install from TestFlight,** rename the old app in Finder to `LocalBook Classic.app` (any name works). Both
+apps are a file called `LocalBook.app`, so the TestFlight install otherwise replaces the old one in Applications (it does
+not go to the Trash). Its library folder is never touched either way: if the old app is gone, Migrate reads the folder
+directly and indexes the passages again on this Mac, which works but takes longer (minutes for a few hundred sources,
+longer for thousands; keep the Mac awake). With the old app still there, it hands its index over in a minute or two.
 
 LocalBook notices it on first launch and asks you to point at its library folder once (the chooser opens in the right
-place; click **Use This Folder**), then offers **Migrate**. Say yes: notebooks, sources, notes, Studio items, agents,
+place; click **Use This Folder**), then offers **Migrate**. If no offer appears, the sidebar's **Move my library here…**
+opens the same sheet. Say yes: notebooks, sources, notes, Studio items, agents,
 keys and settings all come over, and "What's New" shows what changed. Leave the old app installed
 until you are happy; the new one never writes to its files. Quit the old app before you let Claude or another
 agent connect, since both answer on the same local port.
