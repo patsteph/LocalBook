@@ -190,3 +190,6 @@ swift/LocalBookCore/.build/
 swift/LocalBookCore/.derived/
 swift/LocalBookCore/.swiftpm/
 ios/LocalBookLab/.derived/
+# xcodegen writes these from mac/LocalBook/project.yml on every generate
+mac/LocalBook/Resources/Info.plist
+mac/LocalBook/Resources/LocalBook.entitlements
