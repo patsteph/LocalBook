@@ -23,6 +23,11 @@ them with models that run **on your Mac**. Nothing leaves the machine except mod
 
 ## If you used the earlier LocalBook (the one with the browser window)
 
+**Before you install from TestFlight:** rename the old app first. Both apps are a file called `LocalBook.app`, so the
+TestFlight install replaces the old one in Applications (it does not go to the Trash). In Finder, rename it to
+`LocalBook Classic.app` (any name works; the new app finds it by its identity, not its name). If it was already replaced,
+put it back from Time Machine under that name, or rebuild it; its library folder is never touched.
+
 LocalBook notices it on first launch and asks you to point at its library folder once (the chooser opens in the right
 place; click **Use This Folder**), then offers **Migrate**. Say yes: notebooks, sources, notes, Studio items, agents,
 keys and settings all come over, and "What's New" shows what changed. Leave the old app installed

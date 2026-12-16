@@ -62,6 +62,10 @@ final class MigrationController {
         return OldLibrary.find() != nil || isOldAppInstalled
     }
 
+    /// Both apps are a file called LocalBook.app, so installing this one over the old one (TestFlight does that) replaces it.
+    /// The library folder is untouched, but the move needs the old app running to hand its index over.
+    static let oldAppMissingMessage = "The LocalBook you had is not installed any more, so there is nothing to wake. Both apps are a file called LocalBook.app, so installing this one into Applications replaced it; its library folder is untouched. Put the old app back under another name (for example LocalBook Classic.app, from Time Machine or a fresh build), open it once, and try again."
+
     static var isOldAppInstalled: Bool {
         NSWorkspace.shared.urlForApplication(withBundleIdentifier: oldAppBundleId) != nil
     }
@@ -164,7 +168,7 @@ final class MigrationController {
         if waitProblem.contains("HTTP 404") || waitProblem.contains("refused the token") { stopWaiting = false; _ = try await retryOnce(folder) }
         phase = .waking(seconds: 0)
         guard let url = NSWorkspace.shared.urlForApplication(withBundleIdentifier: Self.oldAppBundleId) else {
-            throw LabError.model("The LocalBook you had is not installed any more, so there is nothing to wake. Open it once if it is somewhere unusual, then try again.")
+            throw LabError.model(Self.oldAppMissingMessage)
         }
         let running = NSRunningApplication.runningApplications(withBundleIdentifier: Self.oldAppBundleId).first
         if running == nil {

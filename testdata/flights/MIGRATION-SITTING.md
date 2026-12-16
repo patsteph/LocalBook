@@ -10,7 +10,7 @@ plus the lines marked **send back**.
 
 If the Swift app on that Mac already holds a library, first put it back to a first launch (Settings › Sync › Remove this Mac).
 
-**Work laptop (2026-12-14):** install from TestFlight (the TestFlight app from the Mac App Store, then the invitation). Let the
+**Work laptop (2026-12-14):** FIRST rename the old app in Applications to `LocalBook Classic.app` (both apps are a file called `LocalBook.app`, so the TestFlight install replaces the old one in place, no Trash; found out 2026-12-16; if it already happened, restore it from Time Machine or `./build.sh --rebuild` and move the result to `/Applications/LocalBook Classic.app`). Then install from TestFlight (the TestFlight app from the Mac App Store, then the invitation). Let the
 first launch finish its downloads before step 39. Settings › Models › Locker must say **FLUX.1 schnell** as the image model (the
 default on a Mac that never had Klein; Klein's Qwen encoder is not allowed on that machine). The old app there is a dev build: if
 the chooser in step 39 finds no `LocalBook` folder, pick `LocalBook-dev` next to it. The move of a library with thousands of

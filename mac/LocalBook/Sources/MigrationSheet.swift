@@ -69,6 +69,10 @@ struct MigrationSheet: View {
             }
             Text("Migrate brings every notebook over with its sources, passages, notes, Studio items and agent keys. The LocalBook you had keeps its own copy and is not changed; if it is closed, it is opened quietly in the background to hand things over.")
                 .font(.footnote).foregroundStyle(.secondary).multilineTextAlignment(.center).frame(maxWidth: 500)
+            if !migration.oldAppInstalled {
+                Text("The LocalBook you had is not installed any more (installing this app over it replaced the file). Its library is still here, but the move needs it running: put it back under another name, such as LocalBook Classic.app, open it once, then Migrate.")
+                    .font(.footnote).foregroundStyle(.orange).multilineTextAlignment(.center).frame(maxWidth: 500)
+            }
         }
         .padding(24)
     }
