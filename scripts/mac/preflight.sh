@@ -19,8 +19,13 @@ remote="$(git rev-parse origin/master 2>/dev/null || echo none)"
 branch="$(git rev-parse --abbrev-ref HEAD)"
 say "  commit $short on $branch"
 if [ "$head" = "$remote" ]; then ok "HEAD is origin/master"; else bad "HEAD is not origin/master ($(git rev-parse --short "$remote" 2>/dev/null || echo '?')): git checkout master && git pull origin master"; fi
-dirty="$(git status --porcelain | grep -v " $yml$" || true)"
-if [ -z "$dirty" ]; then ok "working tree clean (project.yml's local team id excepted)"; else bad "uncommitted changes:"; printf '%s\n' "$dirty" | sed 's/^/      /'; fi
+# Only what the archive is built from counts: the Mac app and the Swift package. project.yml's local team id and
+# xcodegen's outputs (the .xcodeproj, Info.plist, the entitlements file) are expected to differ; files elsewhere
+# (iOS project, Python app, scratch) cannot reach the archive.
+dirty="$(git status --porcelain -- mac swift | grep -v " $yml$" | grep -v "LocalBook.xcodeproj\|mac/LocalBook/Resources/Info.plist\|mac/LocalBook/Resources/LocalBook.entitlements" || true)"
+if [ -z "$dirty" ]; then ok "mac/ and swift/ match the commit (project.yml's team id and xcodegen outputs excepted)"; else bad "uncommitted changes in what the archive builds from:"; printf '%s\n' "$dirty" | sed 's/^/      /'; fi
+elsewhere="$(git status --porcelain | grep -v "^.. mac/\|^.. swift/" | wc -l | tr -d ' ')"
+[ "$elsewhere" != "0" ] && say "  ($elsewhere changed or untracked file(s) outside mac/ and swift/ ignored: they do not reach the archive)"
 
 build="$(grep -E '^\s*CURRENT_PROJECT_VERSION:' "$yml" | head -1 | sed -E 's/.*"([0-9]+)".*/\1/')"
 version="$(grep -E '^\s*MARKETING_VERSION:' "$yml" | head -1 | sed -E 's/.*"([^"]+)".*/\1/')"
