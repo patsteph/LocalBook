@@ -26,7 +26,11 @@ user choosing it.
 1. developer.apple.com › Identifiers: `com.patsteph.localbook.mac` exists (Xcode registers it on the first archive).
    The Mac app has its own record, since its bundle id differs from the iPhone app's; one shared record would mean
    renaming the Mac bundle id, which would orphan every paired device and library.
-2. appstoreconnect.apple.com › Apps › **+** › New App › macOS, name LocalBook, that bundle id, SKU `localbook-mac`.
+2. appstoreconnect.apple.com › Apps › **+** › New App › macOS, that bundle id, SKU `localbook-mac`. The **name** must be
+   unique in the store, so plain "LocalBook" (the iPhone record) is taken; use **LocalBook Desktop**. Never put
+   "Mac", "macOS" or another Apple name in the app name, subtitle or icon: Beta App Review rejects it under
+   guideline 5.2.5 (build 3, 2026-12-15, was named "LocalBook for Mac"). The bundle shows "LocalBook" on the Mac
+   itself (`CFBundleDisplayName`); the store name is separate and can change any time.
 3. App Information: category Productivity; privacy policy https://www.patrickjstephens.com/projects/localbook/privacy.
 4. TestFlight › Test Information: feedback email stephensuc@gmail.com, the privacy URL, and the Beta App Review notes
    below. Beta App Review usually answers within a day; later builds of the same version skip it.
@@ -51,6 +55,10 @@ Record the migration once (about a minute) with Screen Recording and attach it.
 1. `git checkout master && git pull origin master && git log --oneline -1`: the commit you are shipping.
 2. Raise `CURRENT_PROJECT_VERSION` in `project.yml` (the build number; App Store Connect refuses a repeat) and, for a
    new version, `MARKETING_VERSION`. Commit and push, so the tag matches the build.
+   Then `scripts/mac/preflight.sh <build>` from the repo root: it refuses to go on unless the checkout IS `origin/master`,
+   the build number is the one you expect and higher than the last `mac-v*` tag, the entitlements carry no temporary
+   exception, the archive is arm64-only and the migration's folder fallback is in the tree. Build 4 (2026-12-16) shipped
+   from a stale checkout without the migration fix; this check exists so that cannot happen again.
 3. `xcodegen generate`, then archive from Terminal so the architecture cannot drift (the package uses `Float16`,
    which Swift has no type for on Intel, so a universal archive fails in LocalBookCore):
    ```bash

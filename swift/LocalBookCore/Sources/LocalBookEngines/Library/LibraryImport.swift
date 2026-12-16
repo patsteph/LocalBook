@@ -29,6 +29,10 @@ public enum LibraryImport {
         public var more = OldLibrary.MoreImport()
         public var seconds = 0.0
         public var problems: [String] = []
+        /// True when the old app could not hand its index over and the folder was read instead: the passages were
+        /// cut and embedded again here (`reindexed` sources), so the move took longer.
+        public var viaFolder = false
+        public var reindexed = 0
     }
 
     /// Where the old app keeps its data. The real home folder, not this app's sandbox container.
@@ -151,21 +155,134 @@ public enum LibraryImport {
         progress("Topics…")
         let topicProblems = await TopicsPull.pull(call: call, root: "/migrate", store: store, notebooks: await store.notebooks().map(\.id))
         if !topicProblems.isEmpty { report.problems.append("Topics: \(topicProblems.count) notebook(s) had none readable (\(topicProblems.values.first ?? ""))") }
-        progress("Journey and canvases…")
-        let brought = OldCanvasImport.bring(from: app.folder.appending(path: "localbook.db"), notebooks: Set(await store.notebooks().map(\.id)))
-        report.journey = brought.turns; report.canvases = brought.canvases
-        progress("Agent keys and set-ups…")
-        report.agentKeys = OldLibrary.importAgentKeys(from: app.folder)
-        report.agents = OldLibrary.importAgents(from: app.folder, notebooks: Set(await store.notebooks().map(\.id)))
-        report.problems.append(contentsOf: report.agents.problems)
-        progress("Memory, findings, videos, voice, styles and senders…")
-        report.more = await OldLibrary.importMore(from: app.folder, notebooks: Set(await store.notebooks().map(\.id)))
-        report.problems.append(contentsOf: report.more.problems)
-        try await store.setMeta("imported_from", app.folder.path)
-        try await store.setMeta("imported_at", ISO8601DateFormatter().string(from: Date()))
+        try await bringTheRest(folder: app.folder, store: store, report: &report, progress: progress)
         fraction(1)
         report.seconds = Date().timeIntervalSince(started)
         SoakTrace.log("import: \(report.notebooks) notebooks, \(report.chunks) chunks, \(report.texts) texts, \(report.notes) notes, \(report.studio) studio, \(report.journey) journey turns, \(report.canvases) canvases in \(Int(report.seconds)) s; \(report.problems.count) problems")
+        return report
+    }
+}
+
+extension LibraryImport {
+    /// What both paths read from the old folder itself: the learning journey and canvases, agent keys and set-ups,
+    /// memory, findings, videos, voice, styles and senders; then the marks that say the move happened.
+    static func bringTheRest(folder: URL, store: LibraryStore, report: inout Report, progress: @escaping @Sendable (String) -> Void) async throws {
+        progress("Journey and canvases…")
+        let notebooks = Set(await store.notebooks().map(\.id))
+        let brought = OldCanvasImport.bring(from: folder.appending(path: "localbook.db"), notebooks: notebooks)
+        report.journey = brought.turns; report.canvases = brought.canvases
+        progress("Agent keys and set-ups…")
+        report.agentKeys = OldLibrary.importAgentKeys(from: folder)
+        report.agents = OldLibrary.importAgents(from: folder, notebooks: notebooks)
+        report.problems.append(contentsOf: report.agents.problems)
+        progress("Memory, findings, videos, voice, styles and senders…")
+        report.more = await OldLibrary.importMore(from: folder, notebooks: notebooks)
+        report.problems.append(contentsOf: report.more.problems)
+        try await store.setMeta("imported_from", folder.path)
+        try await store.setMeta("imported_at", ISO8601DateFormatter().string(from: Date()))
+    }
+
+    /// Studio items read from the old database, with their audio and video files copied in. Items already here are kept.
+    static func bringStudio(folder: URL, notebooks: Set<String>, report: inout Report) {
+        let have = Set(StudioStore.all(notebook: nil).map(\.id))
+        for s in OldFolderRead.studio(db: folder.appending(path: "localbook.db"), folder: folder, notebooks: notebooks) where !have.contains(s.item.id) {
+            if let from = s.file, let media = s.item.mediaFile {
+                let to = StudioStore.audioURL(media)
+                do {
+                    try? FileManager.default.removeItem(at: to)
+                    try FileManager.default.copyItem(at: from, to: to)
+                } catch { report.problems.append("\(s.item.title): its file could not be copied (\(error.localizedDescription))"); continue }
+            }
+            StudioStore.save(s.item)
+            report.studio += 1
+            if s.item.kind == .visual { report.visuals += 1 }
+        }
+    }
+}
+
+extension LibraryModel {
+    /// The move without the old app: everything is read from its folder. Each source's text (as the old app extracted
+    /// it) is cut and embedded again with this app's search model, since the old index is in a format only the old app
+    /// reads; a source the old app kept no text for is named in the problems. Safe to run again, and after a partial
+    /// move over the other path: notebooks and sources already here are skipped.
+    public func importOldFolder(_ folder: URL, fraction: @escaping @Sendable (Double) -> Void = { _ in },
+                                progress: @escaping @Sendable (String) -> Void) async throws -> LibraryImport.Report {
+        guard let store else { throw LabError.model("The library is not open.") }
+        let db = folder.appending(path: "localbook.db")
+        guard FileManager.default.isReadableFile(atPath: db.path) else {
+            throw LabError.model("The folder has no localbook.db, so there is no library to read in it (usually ~/Library/Application Support/LocalBook).")
+        }
+        let started = Date()
+        var report = LibraryImport.Report()
+        report.viaFolder = true
+        syncState = .syncing("Moving your library…")
+        defer { syncState = .idle }
+        progress("Waiting for the search model…")
+        await waitForSearch()
+        guard engine != nil, tokenizer != nil else {
+            throw LabError.model("The search model is not ready yet (it downloads once after the first launch; Settings › Models shows it). Try again when it is in.")
+        }
+        let books = OldFolderRead.notebooks(db: db)
+        guard !books.isEmpty else { throw LabError.model("The old database lists no notebooks.") }
+        report.notebooks = books.count
+        let here = Set(await store.notebooks().map(\.id))
+        var allSources: [(OldFolderRead.Notebook, [OldFolderRead.Source])] = []
+        for nb in books { allSources.append((nb, OldFolderRead.sources(db: db, notebook: nb.id))) }
+        let total = max(1, allSources.reduce(0) { $0 + $1.1.count })
+        var done = 0
+        fraction(0.01)
+        for (nb, sources) in allSources {
+            try Task.checkCancellation()
+            if !here.contains(nb.id) {
+                try await store.apply(notebook: nb.id, title: nb.title, digest: "folder", removed: [], resent: [], chunks: [], hashes: [:])
+                if let color = nb.color { try? await store.setNotebookColor(nb.id, color: color) }
+                try await store.setMeta("imported:" + nb.id, "1")
+            }
+            let have = await store.sourceHashes(notebook: nb.id)
+            var dates: [String: String] = [:]
+            for s in sources {
+                done += 1
+                fraction(0.01 + 0.84 * Double(done) / Double(total))
+                if have[s.id] != nil { continue }
+                guard !s.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
+                    report.problems.append("\(s.name): the LocalBook you had kept no text for it; add the file again"); continue
+                }
+                progress("\(nb.title): indexing \(s.name) (\(done) of \(total))")
+                do {
+                    try await ingestText(s.text, title: s.name, format: s.format, notebook: nb.id, url: s.url, enrich: false, sourceId: s.id)
+                    report.sources += 1; report.reindexed += 1; report.texts += 1
+                    dates[s.id] = s.created
+                } catch { report.problems.append("\(s.name): \(error.localizedDescription)") }
+            }
+            if !dates.isEmpty { try? await store.setCreated(notebook: nb.id, dates: dates) }
+            let notes = OldFolderRead.notes(db: db, notebook: nb.id)
+            for n in notes {
+                do {
+                    try await store.addImportedNote(.init(id: n.id, notebookId: n.notebookId, title: n.title, text: n.text, kind: n.kind, created: n.created))
+                    report.notes += 1
+                } catch { report.problems.append("\(nb.title) notes: \(error.localizedDescription)"); break }
+            }
+            let cloud = OldFolderRead.topics(sources: sources)
+            try? await store.setTopics(notebook: nb.id, cloud.topics)
+            try? await store.setMeta("untagged:\(nb.id)", "\(cloud.untagged)")
+            try await store.setLayout(books.enumerated().map { (id: $1.id, position: $0, section: $1.section, color: $1.color, collapsed: $1.collapsed) })
+            await refresh()
+            progress("\(nb.title): done")
+        }
+        report.chunks = await store.counts().chunks
+        fraction(0.9)
+        progress("Studio items…")
+        LibraryImport.bringStudio(folder: folder, notebooks: Set(books.map(\.id)), report: &report)
+        fraction(0.96)
+        try await LibraryImport.bringTheRest(folder: folder, store: store, report: &report, progress: progress)
+        await refresh()
+        fraction(1)
+        if report.problems.count > 40 {
+            let rest = report.problems.count - 40
+            report.problems = Array(report.problems.prefix(40)) + ["and \(rest) more (Developer tools › Diagnostics › Logs has the list)"]
+        }
+        report.seconds = Date().timeIntervalSince(started)
+        SoakTrace.log("import from folder: \(report.notebooks) notebooks, \(report.reindexed) sources re-indexed, \(report.notes) notes, \(report.studio) studio in \(Int(report.seconds)) s; \(report.problems.count) problems")
         return report
     }
 }
