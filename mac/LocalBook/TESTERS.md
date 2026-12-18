@@ -23,11 +23,13 @@ them with models that run **on your Mac**. Nothing leaves the machine except mod
 
 ## If you used the earlier LocalBook (the one with the browser window)
 
-**Before you install from TestFlight,** rename the old app in Finder to `LocalBook Classic.app` (any name works). Both
-apps are a file called `LocalBook.app`, so the TestFlight install otherwise replaces the old one in Applications (it does
-not go to the Trash). Its library folder is never touched either way: if the old app is gone, Migrate reads the folder
-directly and indexes the passages again on this Mac, which works but takes longer (minutes for a few hundred sources,
-longer for thousands; keep the Mac awake). With the old app still there, it hands its index over in a minute or two.
+The two apps live side by side: this one installs as `LocalBook Desktop.app` (it shows as LocalBook everywhere), so the
+earlier `LocalBook.app` stays where it is. Keep it installed until the move is done: when you say Migrate, LocalBook
+opens it quietly in the background and it hands its library over in a minute or two, including a library it kept
+encrypted (it unlocks it the way it always does). If the earlier app is gone, Migrate reads its folder directly and
+indexes the passages again on this Mac, which works but takes longer (minutes for a few hundred sources, longer for
+thousands; keep the Mac awake). (Builds before 6 installed as `LocalBook.app` and replaced the earlier app in place;
+if that happened to you, `./build.sh --rebuild` in the old checkout brings it back.)
 
 LocalBook notices it on first launch and asks you to point at its library folder once (the chooser opens in the right
 place, Library › Application Support; click **Use This Folder** there), then offers **Migrate**. If the old app kept your
