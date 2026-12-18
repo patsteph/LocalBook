@@ -488,3 +488,49 @@ extension OldLibrary {
         return out
     }
 }
+
+// MARK: - Looking at the folder the person chose
+
+extension OldLibrary {
+    /// What a chosen folder turned out to be.
+    public enum Look: Sendable, Equatable {
+        /// A readable library (the folder itself, or `LocalBook` / `LocalBook-dev` inside it).
+        case library(Found)
+        /// The library is locked inside its encrypted image, beside an empty folder.
+        case locked(OldLibraryLock.Locked)
+        /// The chosen folder is named like an old data folder but holds nothing readable. Its image, if the old app
+        /// encrypted the library, sits beside it where this app may not look: the person chooses the parent instead.
+        case emptyDataFolder(URL)
+        case nothing
+    }
+
+    /// The old app's data folder names, the one a bundled app uses first.
+    public static let folderNames = ["LocalBook", "LocalBook-dev"]
+    /// `~/Library/Application Support` in the real home folder: the folder that holds the old app's data folder, its
+    /// image, flag and keys. Choosing it once lets this app see all of them.
+    public static var supportFolder: URL { candidateFolders[0].deletingLastPathComponent() }
+
+    /// Looks at the folder the person chose (inside its security scope): the folder itself as a library, then each old
+    /// data folder inside it, production first, as a library or as a locked image. The production folder wins over the
+    /// dev one even when locked: it is the one a bundled old app used, and the image beside it holds its library.
+    public static func inspect(chosen: URL) -> Look {
+        if let f = peek(folder: chosen), f.notebooks > 0 || f.hasToken { return .library(f) }
+        let name = chosen.lastPathComponent
+        let parent = folderNames.contains(name) ? chosen.deletingLastPathComponent() : chosen
+        let names = folderNames.contains(name) ? [name] : folderNames
+        for n in names {
+            let folder = parent.appending(path: n, directoryHint: .isDirectory)
+            if let f = peek(folder: folder), f.notebooks > 0 || f.hasToken { return .library(f) }
+            if let l = OldLibraryLock.locked(folder: folder) { return .locked(l) }
+        }
+        if let f = peek(folder: chosen) { return .library(f) }          // a database with no notebooks yet: still theirs
+        return folderNames.contains(name) ? .emptyDataFolder(chosen) : .nothing
+    }
+
+    /// A cheap sign that the old app's data is on this Mac, for the first-launch offer: the folder or its image exists.
+    /// The sandbox may hide both (then this is false and the sidebar's "Move my library here…" remains).
+    public static var dataSeemsPresent: Bool {
+        let fm = FileManager.default
+        return candidateFolders.contains { fm.fileExists(atPath: $0.path) || fm.fileExists(atPath: OldLibraryLock.image(for: $0).path) }
+    }
+}

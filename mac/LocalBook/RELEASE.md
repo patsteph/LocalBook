@@ -3,6 +3,11 @@
 The Mac app ships the way the iPhone app does: archive in Xcode, upload to App Store Connect, TestFlight for testers,
 the App Store later. TestFlight installs updates by itself, so every new build reaches testers without a download link.
 
+> **Build 6 and later:** the product is `LocalBook Desktop.app` (PRODUCT_NAME), shown as "LocalBook" (CFBundleDisplayName and
+> CFBundleName). The file name keeps a TestFlight install from replacing the earlier `LocalBook.app`, which the migration
+> wakes to unlock and hand over the old library. The scheme, target and bundle id are unchanged; `scripts/mac/preflight.sh`
+> checks the names before an archive.
+
 ## What App Review needs, and where the app stands
 
 Beta App Review (the first build of each version) applies App Review's rules to the entitlements. Since 2026-12-11 the
