@@ -181,10 +181,21 @@ final class MigrationController {
     func migrate(model: AppModel) {
         guard let found else { return }
         fraction = 0; line = ""; report = nil
-        Task { await run(found, model: model) }
+        Task { await run(folder: found.folder, model: model) }
     }
 
-    private func run(_ found: OldLibrary.Found, model: AppModel) async {
+    /// Migrate while the library is still locked and the old app is installed: that app opens its own volume when it
+    /// starts (its launcher attaches the image with the key from its Keychain), so the usual path, wake it and let it
+    /// hand over, is also the unlock. The ports are let go first, as always, so its backend can come up. Patrick,
+    /// 2026-12-18: both apps open is fine; only the timing of ports and the locked volume matters.
+    func migrateLocked(_ locked: OldLibraryLock.Locked, model: AppModel) {
+        unlockWatch?.cancel(); unlockWatch = nil
+        fraction = 0; line = ""; report = nil
+        SoakTrace.log("migration: library locked, old app installed: waking it to open the volume and hand over")
+        Task { await run(folder: locked.folder, model: model) }
+    }
+
+    private func run(folder: URL, model: AppModel) async {
         // The old app's backend binds the phone-link port (47603) and port 8000 at startup and exits when either is
         // taken; this app holds both from its first second. Let go of them while the old app wakes and hands over,
         // and take them back when the move ends either way (Patrick's work laptop, 2026-12-14).
@@ -199,7 +210,7 @@ final class MigrationController {
         // that from working, including the old app being gone, falls through to reading its folder.
         if Self.isOldAppInstalled {
             do {
-                let app = try await wake(found.folder)
+                let app = try await wake(folder)
                 phase = .running
                 line = "Starting…"
                 result = try await model.library.importOldApp(app, fraction: fraction, progress: progress)
@@ -217,7 +228,7 @@ final class MigrationController {
             phase = .running
             self.fraction = 0
             line = "Reading the folder…"
-            do { result = try await model.library.importOldFolder(found.folder, fraction: fraction, progress: progress) }
+            do { result = try await model.library.importOldFolder(folder, fraction: fraction, progress: progress) }
             catch {
                 let why = fallbackReason.isEmpty ? "" : " The LocalBook you had could not hand it over either: \(fallbackReason)"
                 phase = .failed("Reading the folder did not finish: \(error.localizedDescription)\(why)")

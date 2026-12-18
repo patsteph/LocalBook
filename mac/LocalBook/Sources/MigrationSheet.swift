@@ -69,20 +69,39 @@ struct MigrationSheet: View {
         .padding(24)
     }
 
-    /// The library is inside the old app's encrypted image and nothing mounts it any more. The app cannot (sandbox);
-    /// the person runs the old app's own attach command once, and the sheet moves on by itself when the volume is up.
+    /// The library is inside the old app's encrypted image and nothing has mounted it. With the old app still installed,
+    /// Migrate wakes it and it opens its own volume (the usual hand-over path); without it, the person runs the old
+    /// app's own attach command once, and the sheet moves on by itself when the volume is up.
     private func locked(_ l: OldLibraryLock.Locked) -> some View {
-        VStack(spacing: 14) {
-            Image(systemName: "lock.doc").font(.system(size: 36)).foregroundStyle(.secondary)
-            Text("Your library is locked").font(.title2.weight(.semibold))
-            Text("The LocalBook you had kept its library encrypted, inside \(l.image.lastPathComponent)\(l.bytes > 0 ? " (\(OldLibraryLock.sizeLine(l.bytes)))" : "") next to its folder, and opened it with a key in this Mac's Keychain each time it started. Nothing opens it now, so the folder looks empty. This app is not allowed to open it itself; one command in Terminal does, the same one that app ran:")
-                .font(.callout).foregroundStyle(.secondary).multilineTextAlignment(.center).frame(maxWidth: 520)
+        ScrollView {
+            VStack(spacing: 14) {
+                Image(systemName: "lock.doc").font(.system(size: 36)).foregroundStyle(.secondary)
+                Text("Your library is locked").font(.title2.weight(.semibold))
+                Text("The LocalBook you had kept its library encrypted, inside \(l.image.lastPathComponent)\(l.bytes > 0 ? " (\(OldLibraryLock.sizeLine(l.bytes)))" : "") next to its folder, and opened it with a key in this Mac's Keychain each time it started. Nothing has opened it yet, so the folder looks empty."
+                     + (migration.oldAppInstalled
+                        ? " Migrate opens that app quietly in the background: it unlocks the library the way it always does, then hands everything over. Both apps stay open; quit the old one when you are done with it."
+                        : " This app is not allowed to open it itself; one command in Terminal does, the same one that app ran:"))
+                    .font(.callout).foregroundStyle(.secondary).multilineTextAlignment(.center).frame(maxWidth: 520)
+                if migration.oldAppInstalled {
+                    DisclosureGroup("Or unlock it yourself in Terminal") { commandBox(l) }
+                        .font(.callout).frame(maxWidth: 520)
+                } else {
+                    commandBox(l)
+                }
+            }
+            .padding(24)
+            .frame(maxWidth: .infinity)
+        }
+    }
+
+    private func commandBox(_ l: OldLibraryLock.Locked) -> some View {
+        VStack(spacing: 12) {
             Text(l.unlockCommand)
                 .font(.caption.monospaced()).textSelection(.enabled).multilineTextAlignment(.leading)
                 .padding(10).frame(maxWidth: 520, alignment: .leading)
                 .background(RoundedRectangle(cornerRadius: 8).fill(Color.secondary.opacity(0.10)))
             HStack(spacing: 10) {
-                Button(migration.copiedCommand ? "Copied" : "Copy the command") { migration.copyUnlockCommand(l) }.buttonStyle(.borderedProminent)
+                Button(migration.copiedCommand ? "Copied" : "Copy the command") { migration.copyUnlockCommand(l) }.buttonStyle(migration.oldAppInstalled ? .bordered : .borderedProminent)
                 Button("Open Terminal") { migration.openTerminal() }
             }
             Text("Paste it into Terminal and press Return. If macOS asks whether Terminal may use the key, click Allow. The moment the volume is open, this window goes on by itself; it stays open until the Mac restarts, and the LocalBook you had, if you open it again, finds it the way it always did.")
@@ -90,7 +109,6 @@ struct MigrationSheet: View {
             Text("If Terminal says the item could not be found, the key is not in this Mac's Keychain: the LocalBook you had can put it back with your 24-word recovery phrase (its Settings › Security).")
                 .font(.caption).foregroundStyle(.tertiary).multilineTextAlignment(.center).frame(maxWidth: 520)
         }
-        .padding(24)
     }
 
     private var offer: some View {
@@ -268,11 +286,14 @@ struct MigrationSheet: View {
             case .nothingFound, .looking:
                 Button("Close") { dismiss() }.keyboardShortcut(.cancelAction)
                 Spacer()
-            case .locked:
+            case .locked(let l):
                 Button("Close") { dismiss() }.keyboardShortcut(.cancelAction)
                 Spacer()
                 Text("Waiting for the volume to open…").font(.footnote).foregroundStyle(.secondary)
                 Button("Look again") { migration.look() }
+                if migration.oldAppInstalled {
+                    Button("Migrate") { migration.migrateLocked(l, model: model) }.keyboardShortcut(.defaultAction).buttonStyle(.borderedProminent)
+                }
             case .waking, .running:
                 Text("Keep this window open.").font(.footnote).foregroundStyle(.secondary)
                 Spacer()

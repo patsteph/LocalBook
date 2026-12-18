@@ -43,11 +43,16 @@ Mac-to-Mac part needs the second Mac and waits.
     `LocalBook.sparsebundle` beside the folder and the folder itself is EMPTY once the old app is gone (the work laptop: 8.4 GB
     image, 2026-12-18). Before the chooser the sheet may already say "Your earlier LocalBook library is on this Mac" (it can see the image exists but
     not read it) with **Show me the folder…**; the chooser ALWAYS comes first, since without the grant the app cannot read the
-    volume once it is open. After the chooser (step 39) the sheet reads **"Your library is locked"**: names the image and its size, shows one
-    Terminal command in a box, **Copy the command**, **Open Terminal**, and the footer says "Waiting for the volume to open…" with
-    **Look again**. Copy, Open Terminal, paste, Return (click Allow if macOS asks about the key). **Pass:** within a few seconds the
-    sheet moves ON ITS OWN to "Your LocalBook library is on this Mac" with the real counts (thousands of sources on the work laptop,
-    not the October dev folder's handful), and **Migrate** then runs step 40a. If a bookmark from build 5 pointed at the empty
+    volume once it is open. After the chooser (step 39) the sheet reads **"Your library is locked"** naming the image and its size.
+    WITH the old app installed (renamed `LocalBook Classic.app` or not): the text says Migrate opens that app to unlock it, a
+    **Migrate** button sits in the footer and the Terminal command is folded under "Or unlock it yourself in Terminal". **Migrate**:
+    "Waking the LocalBook you had", the old app's icon appears, it mounts the volume itself, then "Moving your library" by hand-over
+    (step 40). **Pass:** no password dialog, no port error, "Everything is here" with the real counts.
+    WITHOUT the old app: one Terminal command in a box, **Copy the command**, **Open Terminal**, footer "Waiting for the volume to
+    open…" with **Look again**. Copy, Open Terminal, paste, Return (click Allow if macOS asks about the key). **Pass:** within a few
+    seconds the sheet moves ON ITS OWN to "Your LocalBook library is on this Mac" with the real counts (thousands of sources on the
+    work laptop, not the October dev folder's handful; PASSED on Patrick's MBP 2026-12-18: 22 notebooks, 1,112 sources), and
+    **Migrate** then runs step 40a. If a bookmark from build 5 pointed at the empty
     `LocalBook` folder, the sheet first says **"That folder is empty"** with **Choose Application Support…**: choose it, same result.
     **Send back:** the exact text if Terminal prints anything but a `/dev/disk…` line, and whether the sheet moved on by itself.
 15. **41** At the end: "Everything is here" with counts for notebooks, sources, passages, texts, notes, Studio items, agent keys and
