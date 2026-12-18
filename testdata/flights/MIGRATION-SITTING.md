@@ -41,7 +41,9 @@ Mac-to-Mac part needs the second Mac and waits.
     and the source count.
 14b. **40b (encrypted old library, build 6+)** When the old app had **Encryption at rest** on, its library is inside
     `LocalBook.sparsebundle` beside the folder and the folder itself is EMPTY once the old app is gone (the work laptop: 8.4 GB
-    image, 2026-12-18). After the chooser (step 39) the sheet reads **"Your library is locked"**: names the image and its size, shows one
+    image, 2026-12-18). Before the chooser the sheet may already say "Your earlier LocalBook library is on this Mac" (it can see the image exists but
+    not read it) with **Show me the folder…**; the chooser ALWAYS comes first, since without the grant the app cannot read the
+    volume once it is open. After the chooser (step 39) the sheet reads **"Your library is locked"**: names the image and its size, shows one
     Terminal command in a box, **Copy the command**, **Open Terminal**, and the footer says "Waiting for the volume to open…" with
     **Look again**. Copy, Open Terminal, paste, Return (click Allow if macOS asks about the key). **Pass:** within a few seconds the
     sheet moves ON ITS OWN to "Your LocalBook library is on this Mac" with the real counts (thousands of sources on the work laptop,

@@ -49,6 +49,10 @@ final class MigrationController {
     private var stopWaiting = false
     /// The empty data folder the person chose (its image, if any, is beside it where this app may not look).
     private(set) var emptyPick: URL?
+    /// The image was seen before any folder was chosen: the sandbox says a path exists but will not let it be read,
+    /// so the chooser comes first and the unlock step after it (Patrick's Mac, 2026-12-18: the locked screen came up
+    /// without a grant, and the mounted volume stayed unreadable).
+    private(set) var lockedHint = false
     /// While the library is locked: looks every two seconds for the volume to appear, so the sheet moves on by itself.
     private var unlockWatch: Task<Void, Never>?
     /// Whether "Copy" was pressed (the button says so for a moment).
@@ -86,7 +90,7 @@ final class MigrationController {
     func look() {
         phase = .looking
         unlockWatch?.cancel(); unlockWatch = nil
-        emptyPick = nil
+        emptyPick = nil; lockedHint = false
         oldAppInstalled = Self.isOldAppInstalled
         if chosenFolder == nil { chosenFolder = Self.restoreFolder() }
         let look: OldLibrary.Look
@@ -95,13 +99,20 @@ final class MigrationController {
         } else if let f = OldLibrary.find() {
             look = .library(f)
         } else {
-            look = OldLibrary.inspect(chosen: OldLibrary.supportFolder)   // a build without the sandbox sees the image too
+            // Only a build outside the sandbox reads the folder without a grant. The sandbox still answers "exists"
+            // for an image it will not let us read, and would keep the mounted volume unreadable too: a locked
+            // verdict here means "ask for the folder first", never the unlock step itself.
+            switch OldLibrary.inspect(chosen: OldLibrary.supportFolder) {
+            case .library(let f): look = .library(f)
+            case .locked: lockedHint = true; look = .nothing
+            case .emptyDataFolder, .nothing: look = .nothing
+            }
         }
         switch look {
         case .library(let f): found = f; phase = .offer
         case .locked(let l):
             found = nil; phase = .locked(l)
-            SoakTrace.log("migration: the old library is locked in \(l.image.lastPathComponent) (\(OldLibraryLock.sizeLine(l.bytes)))")
+            SoakTrace.log("migration: the old library is locked in \(l.image.lastPathComponent) (\(l.bytes) bytes seen)")
             watchForUnlock(l)
         case .emptyDataFolder(let url): found = nil; emptyPick = url; phase = .nothingFound
         case .nothing: found = nil; phase = .nothingFound

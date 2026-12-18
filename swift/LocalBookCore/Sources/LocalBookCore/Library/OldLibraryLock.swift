@@ -85,18 +85,29 @@ public enum OldLibraryLock {
 
     static func shellQuote(_ s: String) -> String { "'" + s.replacingOccurrences(of: "'", with: "'\\''") + "'" }
 
-    /// Bytes on disk under a folder (a sparsebundle is a folder of band files).
+    /// Bytes on disk under a folder (a sparsebundle is a folder of band files). 0 when nothing could be read: the
+    /// sandbox may let the folder be seen without letting its contents be listed (Patrick's Mac, 2026-12-18).
     static func size(of folder: URL) -> Int64 {
         var total: Int64 = 0
-        guard let e = FileManager.default.enumerator(at: folder, includingPropertiesForKeys: [.fileSizeKey, .isRegularFileKey]) else { return 0 }
-        for case let url as URL in e {
-            if let v = try? url.resourceValues(forKeys: [.fileSizeKey, .isRegularFileKey]), v.isRegularFile == true { total += Int64(v.fileSize ?? 0) }
+        let fm = FileManager.default
+        if let e = fm.enumerator(at: folder, includingPropertiesForKeys: [.fileSizeKey, .isRegularFileKey], options: [], errorHandler: { _, _ in true }) {
+            for case let url as URL in e {
+                if let v = try? url.resourceValues(forKeys: [.fileSizeKey, .isRegularFileKey]), v.isRegularFile == true { total += Int64(v.fileSize ?? 0) }
+            }
+        }
+        if total == 0, let paths = try? fm.subpathsOfDirectory(atPath: folder.path) {
+            for p in paths {
+                if let a = try? fm.attributesOfItem(atPath: folder.appending(path: p).path), a[.type] as? FileAttributeType == .typeRegular {
+                    total += (a[.size] as? Int64) ?? Int64((a[.size] as? Int) ?? 0)
+                }
+            }
         }
         return total
     }
 
-    /// "8.4 GB" for the sheet.
+    /// "8.4 GB" for the sheet; empty when the size could not be read.
     public static func sizeLine(_ bytes: Int64) -> String {
+        guard bytes > 0 else { return "" }
         let f = ByteCountFormatter(); f.countStyle = .file; f.allowedUnits = [.useGB, .useMB]; f.includesActualByteCount = false
         return f.string(fromByteCount: bytes)
     }

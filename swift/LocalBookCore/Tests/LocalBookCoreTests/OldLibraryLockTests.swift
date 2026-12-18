@@ -90,5 +90,6 @@ import Testing
     @Test func shellQuotingAndSizeLine() {
         #expect(OldLibraryLock.shellQuote("it's here") == "'it'\\''s here'")
         #expect(OldLibraryLock.sizeLine(8_430_000_000).contains("GB"))
+        #expect(OldLibraryLock.sizeLine(0) == "")
     }
 }

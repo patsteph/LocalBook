@@ -51,6 +51,11 @@ struct MigrationSheet: View {
                 Text("\(empty.lastPathComponent) holds no library right now. If the LocalBook you had kept its library encrypted, it is locked inside \(empty.lastPathComponent).sparsebundle next to that folder, where this app may not look yet. Choose the folder that holds them both, Library › Application Support, and LocalBook will check.")
                     .font(.callout).foregroundStyle(.secondary).multilineTextAlignment(.center).frame(maxWidth: 460)
                 Button("Choose Application Support…") { migration.chooseFolder() }.buttonStyle(.borderedProminent)
+            } else if migration.lockedHint {
+                Text("Your earlier LocalBook library is on this Mac").font(.title2.weight(.semibold))
+                Text("The LocalBook you had kept its library encrypted, in a disk image next to its folder. Point this app at Library › Application Support once (the chooser opens there; click Use This Folder without opening anything), and the next step shows the one command that unlocks it.")
+                    .font(.callout).foregroundStyle(.secondary).multilineTextAlignment(.center).frame(maxWidth: 460)
+                Button("Show me the folder…") { migration.chooseFolder() }.buttonStyle(.borderedProminent)
             } else {
                 Text(migration.oldAppInstalled ? "The LocalBook you had is on this Mac" : "No earlier LocalBook library found").font(.title2.weight(.semibold))
                 Text(migration.oldAppInstalled
@@ -70,7 +75,7 @@ struct MigrationSheet: View {
         VStack(spacing: 14) {
             Image(systemName: "lock.doc").font(.system(size: 36)).foregroundStyle(.secondary)
             Text("Your library is locked").font(.title2.weight(.semibold))
-            Text("The LocalBook you had kept its library encrypted, inside \(l.image.lastPathComponent) (\(OldLibraryLock.sizeLine(l.bytes))) next to its folder, and opened it with a key in this Mac's Keychain each time it started. Nothing opens it now, so the folder looks empty. This app is not allowed to open it itself; one command in Terminal does, the same one that app ran:")
+            Text("The LocalBook you had kept its library encrypted, inside \(l.image.lastPathComponent)\(l.bytes > 0 ? " (\(OldLibraryLock.sizeLine(l.bytes)))" : "") next to its folder, and opened it with a key in this Mac's Keychain each time it started. Nothing opens it now, so the folder looks empty. This app is not allowed to open it itself; one command in Terminal does, the same one that app ran:")
                 .font(.callout).foregroundStyle(.secondary).multilineTextAlignment(.center).frame(maxWidth: 520)
             Text(l.unlockCommand)
                 .font(.caption.monospaced()).textSelection(.enabled).multilineTextAlignment(.leading)
