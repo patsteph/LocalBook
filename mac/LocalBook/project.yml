@@ -92,7 +92,7 @@ targets:
         EXCLUDED_ARCHS: x86_64
         PRODUCT_NAME: LocalBook
         MARKETING_VERSION: "3.0.0"
-        CURRENT_PROJECT_VERSION: "5"
+        CURRENT_PROJECT_VERSION: "6"
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
         COMBINE_HIDPI_IMAGES: YES
     entitlements:

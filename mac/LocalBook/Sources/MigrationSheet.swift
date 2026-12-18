@@ -17,6 +17,7 @@ struct MigrationSheet: View {
                 case .looking: looking
                 case .nothingFound: nothingFound
                 case .offer: offer
+                case .locked(let l): locked(l)
                 case .waking(let s): waking(s)
                 case .running: running
                 case .done: done
@@ -44,14 +45,45 @@ struct MigrationSheet: View {
     /// Nothing readable yet. When the old app is installed, this is the one step the sandbox needs: point at its folder.
     private var nothingFound: some View {
         VStack(spacing: 14) {
-            Image(systemName: migration.oldAppInstalled ? "folder.badge.questionmark" : "books.vertical").font(.system(size: 40)).foregroundStyle(.secondary)
-            Text(migration.oldAppInstalled ? "The LocalBook you had is on this Mac" : "No earlier LocalBook library found").font(.title2.weight(.semibold))
-            Text(migration.oldAppInstalled
-                 ? "To bring its library over, point this app at that library once: it opens at Library › Application Support › LocalBook in your home folder; just click Use This Folder. Nothing in it is changed."
-                 : "The LocalBook you had keeps its library in Library › Application Support › LocalBook in your home folder. If it is there and this app could not read it, point to the folder once.")
-                .font(.callout).foregroundStyle(.secondary).multilineTextAlignment(.center).frame(maxWidth: 440)
-            Button(migration.oldAppInstalled ? "Show me the folder…" : "Choose the folder…") { migration.chooseFolder() }
-                .buttonStyle(.borderedProminent)
+            Image(systemName: migration.emptyPick != nil || migration.oldAppInstalled ? "folder.badge.questionmark" : "books.vertical").font(.system(size: 40)).foregroundStyle(.secondary)
+            if let empty = migration.emptyPick {
+                Text("That folder is empty").font(.title2.weight(.semibold))
+                Text("\(empty.lastPathComponent) holds no library right now. If the LocalBook you had kept its library encrypted, it is locked inside \(empty.lastPathComponent).sparsebundle next to that folder, where this app may not look yet. Choose the folder that holds them both, Library › Application Support, and LocalBook will check.")
+                    .font(.callout).foregroundStyle(.secondary).multilineTextAlignment(.center).frame(maxWidth: 460)
+                Button("Choose Application Support…") { migration.chooseFolder() }.buttonStyle(.borderedProminent)
+            } else {
+                Text(migration.oldAppInstalled ? "The LocalBook you had is on this Mac" : "No earlier LocalBook library found").font(.title2.weight(.semibold))
+                Text(migration.oldAppInstalled
+                     ? "To bring its library over, point this app at it once: the chooser opens at Library › Application Support in your home folder, which holds it; just click Use This Folder. Nothing in it is changed."
+                     : "The LocalBook you had keeps its library in Library › Application Support in your home folder. If it is there and this app could not read it, point to that folder once.")
+                    .font(.callout).foregroundStyle(.secondary).multilineTextAlignment(.center).frame(maxWidth: 440)
+                Button(migration.oldAppInstalled ? "Show me the folder…" : "Choose the folder…") { migration.chooseFolder() }
+                    .buttonStyle(.borderedProminent)
+            }
+        }
+        .padding(24)
+    }
+
+    /// The library is inside the old app's encrypted image and nothing mounts it any more. The app cannot (sandbox);
+    /// the person runs the old app's own attach command once, and the sheet moves on by itself when the volume is up.
+    private func locked(_ l: OldLibraryLock.Locked) -> some View {
+        VStack(spacing: 14) {
+            Image(systemName: "lock.doc").font(.system(size: 36)).foregroundStyle(.secondary)
+            Text("Your library is locked").font(.title2.weight(.semibold))
+            Text("The LocalBook you had kept its library encrypted, inside \(l.image.lastPathComponent) (\(OldLibraryLock.sizeLine(l.bytes))) next to its folder, and opened it with a key in this Mac's Keychain each time it started. Nothing opens it now, so the folder looks empty. This app is not allowed to open it itself; one command in Terminal does, the same one that app ran:")
+                .font(.callout).foregroundStyle(.secondary).multilineTextAlignment(.center).frame(maxWidth: 520)
+            Text(l.unlockCommand)
+                .font(.caption.monospaced()).textSelection(.enabled).multilineTextAlignment(.leading)
+                .padding(10).frame(maxWidth: 520, alignment: .leading)
+                .background(RoundedRectangle(cornerRadius: 8).fill(Color.secondary.opacity(0.10)))
+            HStack(spacing: 10) {
+                Button(migration.copiedCommand ? "Copied" : "Copy the command") { migration.copyUnlockCommand(l) }.buttonStyle(.borderedProminent)
+                Button("Open Terminal") { migration.openTerminal() }
+            }
+            Text("Paste it into Terminal and press Return. If macOS asks whether Terminal may use the key, click Allow. The moment the volume is open, this window goes on by itself; it stays open until the Mac restarts, and the LocalBook you had, if you open it again, finds it the way it always did.")
+                .font(.footnote).foregroundStyle(.secondary).multilineTextAlignment(.center).frame(maxWidth: 520)
+            Text("If Terminal says the item could not be found, the key is not in this Mac's Keychain: the LocalBook you had can put it back with your 24-word recovery phrase (its Settings › Security).")
+                .font(.caption).foregroundStyle(.tertiary).multilineTextAlignment(.center).frame(maxWidth: 520)
         }
         .padding(24)
     }
@@ -231,6 +263,11 @@ struct MigrationSheet: View {
             case .nothingFound, .looking:
                 Button("Close") { dismiss() }.keyboardShortcut(.cancelAction)
                 Spacer()
+            case .locked:
+                Button("Close") { dismiss() }.keyboardShortcut(.cancelAction)
+                Spacer()
+                Text("Waiting for the volume to open…").font(.footnote).foregroundStyle(.secondary)
+                Button("Look again") { migration.look() }
             case .waking, .running:
                 Text("Keep this window open.").font(.footnote).foregroundStyle(.secondary)
                 Spacer()

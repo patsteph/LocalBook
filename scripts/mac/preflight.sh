@@ -47,6 +47,7 @@ if grep -v "^\s*#" "$yml" | grep -q "temporary-exception"; then bad "project.yml
 if grep -q "com.apple.mail.compose" "$yml"; then ok "Mail scripting target is the compose group"; else bad "Mail scripting target (com.apple.mail.compose) missing"; fi
 if [ "$(grep -c 'ARCHS: arm64' "$yml")" -ge 2 ] && grep -q "EXCLUDED_ARCHS: x86_64" "$yml"; then ok "arm64-only archive settings on project and target"; else bad "ARCHS arm64 / EXCLUDED_ARCHS x86_64 must be set on the project AND the target (Float16 has no Intel type)"; fi
 if grep -q "importOldFolder" mac/LocalBook/Sources/Migration.swift && grep -q "phoneHost.stop()" mac/LocalBook/Sources/Migration.swift; then ok "migration: port release and folder fallback are in the tree"; else bad "migration fixes missing from Migration.swift: this checkout is older than build 5"; fi
+if grep -q "case locked(OldLibraryLock.Locked)" mac/LocalBook/Sources/Migration.swift && [ -f swift/LocalBookCore/Sources/LocalBookCore/Library/OldLibraryLock.swift ]; then ok "migration: encrypted (locked) old library path is in the tree"; else bad "encrypted old-library path missing (OldLibraryLock): this checkout is older than build 6"; fi
 if [ -f mac/LocalBook/Resources/PrivacyInfo.xcprivacy ]; then ok "PrivacyInfo.xcprivacy present"; else bad "PrivacyInfo.xcprivacy missing"; fi
 xc="$(xcode-select -p 2>/dev/null || true)"
 case "$xc" in *beta*|*Beta*) bad "xcode-select points at a beta Xcode ($xc); TestFlight needs the release Xcode";; "") say "  (xcode-select not found; not a Mac?)";; *) ok "Xcode: $xc";; esac

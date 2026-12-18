@@ -21,8 +21,9 @@ Mac-to-Mac part needs the second Mac and waits.
 
 13. **39** Quit the old app. Settings › **Sync** › **Remove this Mac** › **Remove and delete library**. Quit and relaunch the Swift app.
     **Pass:** a sheet comes up by itself (the old app is installed, so the Swift app knows to ask): "The LocalBook you had is on
-    this Mac" with one button, **Show me the folder…**. It opens a chooser already inside Library › Application Support › LocalBook;
-    click **Use This Folder**. The sheet then reads "Your LocalBook library is on this Mac" with the notebook and source counts, the
+    this Mac" with one button, **Show me the folder…**. It opens a chooser already AT Library › Application Support (the folder that
+    holds `LocalBook`, its `.sparsebundle`, `.keys` and flags; build 6+, it was inside `LocalBook` before); click **Use This Folder**
+    there without opening anything. The sheet then reads "Your LocalBook library is on this Mac" with the notebook and source counts, the
     first notebook names, the old version number, two buttons. (The App Store build may not read another app's folder on its own;
     this one grant is remembered, so the chooser never comes back, not even after **Not now** in step 40.)
 14. **40** **Not now**, quit, relaunch: no sheet. Sidebar › **Move my library here…** › **Migrate**. **Pass:** "Waking the LocalBook you
@@ -38,6 +39,15 @@ Mac-to-Mac part needs the second Mac and waits.
     answers from the moved copy. Sources the old app kept no text for are listed under "could not be copied". If the old app IS
     installed but stalls, **Don't wait, read the folder instead** (or 90 seconds) leads to the same screen. **Send back:** how long it took
     and the source count.
+14b. **40b (encrypted old library, build 6+)** When the old app had **Encryption at rest** on, its library is inside
+    `LocalBook.sparsebundle` beside the folder and the folder itself is EMPTY once the old app is gone (the work laptop: 8.4 GB
+    image, 2026-12-18). After the chooser (step 39) the sheet reads **"Your library is locked"**: names the image and its size, shows one
+    Terminal command in a box, **Copy the command**, **Open Terminal**, and the footer says "Waiting for the volume to open…" with
+    **Look again**. Copy, Open Terminal, paste, Return (click Allow if macOS asks about the key). **Pass:** within a few seconds the
+    sheet moves ON ITS OWN to "Your LocalBook library is on this Mac" with the real counts (thousands of sources on the work laptop,
+    not the October dev folder's handful), and **Migrate** then runs step 40a. If a bookmark from build 5 pointed at the empty
+    `LocalBook` folder, the sheet first says **"That folder is empty"** with **Choose Application Support…**: choose it, same result.
+    **Send back:** the exact text if Terminal prints anything but a `/dev/disk…` line, and whether the sheet moved on by itself.
 15. **41** At the end: "Everything is here" with counts for notebooks, sources, passages, texts, notes, Studio items, agent keys and
     seconds; the agent-key count matches the old app's Settings › Companions › Agent keys. **See what's new**: three groups (new,
     changed, not here yet). **Done**. Help › **What's New in LocalBook** opens it again.

@@ -30,7 +30,10 @@ directly and indexes the passages again on this Mac, which works but takes longe
 longer for thousands; keep the Mac awake). With the old app still there, it hands its index over in a minute or two.
 
 LocalBook notices it on first launch and asks you to point at its library folder once (the chooser opens in the right
-place; click **Use This Folder**), then offers **Migrate**. If no offer appears, the sidebar's **Move my library here…**
+place, Library › Application Support; click **Use This Folder** there), then offers **Migrate**. If the old app kept your
+library encrypted (Settings › Security › Encryption at rest was on), the folder is empty until its disk image is opened, and the
+sheet says "Your library is locked": it shows the one Terminal command that opens it, with a Copy button; paste it into Terminal,
+press Return, and the sheet goes on by itself. If no offer appears, the sidebar's **Move my library here…**
 opens the same sheet. Say yes: notebooks, sources, notes, Studio items, agents,
 keys and settings all come over, and "What's New" shows what changed. Leave the old app installed
 until you are happy; the new one never writes to its files. Quit the old app before you let Claude or another
