@@ -90,9 +90,13 @@ targets:
         # Repeated on the target so no Xcode default can put x86_64 back (see the project settings).
         ARCHS: arm64
         EXCLUDED_ARCHS: x86_64
-        PRODUCT_NAME: LocalBook
+        # The FILE is "LocalBook Desktop.app" (Patrick, 2026-12-18): the earlier app is also a file called LocalBook.app,
+        # and a TestFlight install over it replaced it, taking away the app that unlocks and hands over the old library.
+        # Everything the person sees (Dock, Finder, menus, About) still says LocalBook: CFBundleDisplayName and
+        # CFBundleName below. The bundle id never changes.
+        PRODUCT_NAME: LocalBook Desktop
         MARKETING_VERSION: "3.0.0"
-        CURRENT_PROJECT_VERSION: "5"
+        CURRENT_PROJECT_VERSION: "6"
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
         COMBINE_HIDPI_IMAGES: YES
     entitlements:
@@ -130,6 +134,7 @@ targets:
       path: Resources/Info.plist
       properties:
         CFBundleDisplayName: LocalBook
+        CFBundleName: LocalBook
         CFBundleShortVersionString: $(MARKETING_VERSION)
         CFBundleVersion: $(CURRENT_PROJECT_VERSION)
         LSMinimumSystemVersion: $(MACOSX_DEPLOYMENT_TARGET)

@@ -23,14 +23,19 @@ them with models that run **on your Mac**. Nothing leaves the machine except mod
 
 ## If you used the earlier LocalBook (the one with the browser window)
 
-**Before you install from TestFlight,** rename the old app in Finder to `LocalBook Classic.app` (any name works). Both
-apps are a file called `LocalBook.app`, so the TestFlight install otherwise replaces the old one in Applications (it does
-not go to the Trash). Its library folder is never touched either way: if the old app is gone, Migrate reads the folder
-directly and indexes the passages again on this Mac, which works but takes longer (minutes for a few hundred sources,
-longer for thousands; keep the Mac awake). With the old app still there, it hands its index over in a minute or two.
+The two apps live side by side: this one installs as `LocalBook Desktop.app` (it shows as LocalBook everywhere), so the
+earlier `LocalBook.app` stays where it is. Keep it installed until the move is done: when you say Migrate, LocalBook
+opens it quietly in the background and it hands its library over in a minute or two, including a library it kept
+encrypted (it unlocks it the way it always does). If the earlier app is gone, Migrate reads its folder directly and
+indexes the passages again on this Mac, which works but takes longer (minutes for a few hundred sources, longer for
+thousands; keep the Mac awake). (Builds before 6 installed as `LocalBook.app` and replaced the earlier app in place;
+if that happened to you, `./build.sh --rebuild` in the old checkout brings it back.)
 
 LocalBook notices it on first launch and asks you to point at its library folder once (the chooser opens in the right
-place; click **Use This Folder**), then offers **Migrate**. If no offer appears, the sidebar's **Move my library here…**
+place, Library › Application Support; click **Use This Folder** there), then offers **Migrate**. If the old app kept your
+library encrypted (Settings › Security › Encryption at rest was on), the folder is empty until its disk image is opened, and the
+sheet says "Your library is locked": it shows the one Terminal command that opens it, with a Copy button; paste it into Terminal,
+press Return, and the sheet goes on by itself. If no offer appears, the sidebar's **Move my library here…**
 opens the same sheet. Say yes: notebooks, sources, notes, Studio items, agents,
 keys and settings all come over, and "What's New" shows what changed. Leave the old app installed
 until you are happy; the new one never writes to its files. Quit the old app before you let Claude or another

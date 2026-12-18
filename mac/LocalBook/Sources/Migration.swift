@@ -24,6 +24,8 @@ final class MigrationController {
         case nothingFound
         /// The old library is there; the sheet asks.
         case offer
+        /// The old library is locked inside its encrypted image: the sheet shows the one Terminal command that opens it.
+        case locked(OldLibraryLock.Locked)
         /// Waiting for the old app to answer (launched by us, or starting).
         case waking(seconds: Int)
         case running
@@ -45,6 +47,16 @@ final class MigrationController {
     /// The last reason the old app did not answer while we wait for it (shown after a while, and in the timeout).
     private(set) var waitProblem = ""
     private var stopWaiting = false
+    /// The empty data folder the person chose (its image, if any, is beside it where this app may not look).
+    private(set) var emptyPick: URL?
+    /// The image was seen before any folder was chosen: the sandbox says a path exists but will not let it be read,
+    /// so the chooser comes first and the unlock step after it (Patrick's Mac, 2026-12-18: the locked screen came up
+    /// without a grant, and the mounted volume stayed unreadable).
+    private(set) var lockedHint = false
+    /// While the library is locked: looks every two seconds for the volume to appear, so the sheet moves on by itself.
+    private var unlockWatch: Task<Void, Never>?
+    /// Whether "Copy" was pressed (the button says so for a moment).
+    private(set) var copiedCommand = false
 
     static let declinedKey = "migration.offerDeclined"
     /// The chosen folder's security-scoped bookmark, so the chooser is a once-only step.
@@ -59,7 +71,7 @@ final class MigrationController {
         guard !model.paired, model.library.notebooks.isEmpty else { return false }
         guard !UserDefaults.standard.bool(forKey: declinedKey) else { return false }
         if let store = model.library.store, await store.meta("imported_from") != nil { return false }
-        return OldLibrary.find() != nil || isOldAppInstalled
+        return OldLibrary.find() != nil || isOldAppInstalled || OldLibrary.dataSeemsPresent
     }
 
     /// Both apps are a file called LocalBook.app, so installing this one over the old one (TestFlight does that) replaces it.
@@ -77,14 +89,59 @@ final class MigrationController {
     /// The sheet opened: look again, so the counts are current.
     func look() {
         phase = .looking
+        unlockWatch?.cancel(); unlockWatch = nil
+        emptyPick = nil; lockedHint = false
         oldAppInstalled = Self.isOldAppInstalled
         if chosenFolder == nil { chosenFolder = Self.restoreFolder() }
+        let look: OldLibrary.Look
         if let chosenFolder {
-            found = OldLibrary.peek(folder: chosenFolder)     // access began in chooseFolder/restoreFolder and lasts the session
+            look = OldLibrary.inspect(chosen: chosenFolder)       // access began in chooseFolder/restoreFolder and lasts the session
+        } else if let f = OldLibrary.find() {
+            look = .library(f)
         } else {
-            found = OldLibrary.find()
+            // Only a build outside the sandbox reads the folder without a grant. The sandbox still answers "exists"
+            // for an image it will not let us read, and would keep the mounted volume unreadable too: a locked
+            // verdict here means "ask for the folder first", never the unlock step itself.
+            switch OldLibrary.inspect(chosen: OldLibrary.supportFolder) {
+            case .library(let f): look = .library(f)
+            case .locked: lockedHint = true; look = .nothing
+            case .emptyDataFolder, .nothing: look = .nothing
+            }
         }
-        phase = found == nil ? .nothingFound : .offer
+        switch look {
+        case .library(let f): found = f; phase = .offer
+        case .locked(let l):
+            found = nil; phase = .locked(l)
+            SoakTrace.log("migration: the old library is locked in \(l.image.lastPathComponent) (\(l.bytes) bytes seen)")
+            watchForUnlock(l)
+        case .emptyDataFolder(let url): found = nil; emptyPick = url; phase = .nothingFound
+        case .nothing: found = nil; phase = .nothingFound
+        }
+    }
+
+    /// The person runs the command in Terminal; the moment the volume is up, the sheet reads the library and offers.
+    private func watchForUnlock(_ locked: OldLibraryLock.Locked) {
+        unlockWatch = Task { [weak self] in
+            while !Task.isCancelled {
+                try? await Task.sleep(for: .seconds(2))
+                guard let self, case .locked = self.phase else { return }
+                if OldLibraryLock.locked(folder: locked.folder) == nil { self.look(); return }
+            }
+        }
+    }
+
+    /// The unlock command, on the clipboard.
+    func copyUnlockCommand(_ locked: OldLibraryLock.Locked) {
+        NSPasteboard.general.clearContents()
+        NSPasteboard.general.setString(locked.unlockCommand, forType: .string)
+        copiedCommand = true
+        Task { try? await Task.sleep(for: .seconds(2)); copiedCommand = false }
+    }
+
+    /// Terminal, in front, so the command can be pasted.
+    func openTerminal() {
+        guard let url = NSWorkspace.shared.urlForApplication(withBundleIdentifier: "com.apple.Terminal") else { return }
+        NSWorkspace.shared.openApplication(at: url, configuration: NSWorkspace.OpenConfiguration()) { _, _ in }
     }
 
     /// The folder chosen on an earlier visit, its access started again from the bookmark.
@@ -104,9 +161,11 @@ final class MigrationController {
         panel.canChooseDirectories = true
         panel.canChooseFiles = false
         panel.allowsMultipleSelection = false
-        panel.directoryURL = OldLibrary.candidateFolders.first
+        panel.directoryURL = OldLibrary.supportFolder
         panel.prompt = "Use This Folder"
-        panel.message = "Choose the folder of the LocalBook you had (Library › Application Support › LocalBook)."
+        // The parent of the old data folder, not the folder itself: beside it sit the encrypted image, the flag and the
+        // keys of a library the old app kept encrypted, and this app may only look where the person pointed.
+        panel.message = "This is Library › Application Support, which holds the LocalBook you had. Click Use This Folder here, without opening anything inside."
         guard panel.runModal() == .OK, let url = panel.url else { return }
         chosenFolder = url
         _ = url.startAccessingSecurityScopedResource()
@@ -122,10 +181,21 @@ final class MigrationController {
     func migrate(model: AppModel) {
         guard let found else { return }
         fraction = 0; line = ""; report = nil
-        Task { await run(found, model: model) }
+        Task { await run(folder: found.folder, model: model) }
     }
 
-    private func run(_ found: OldLibrary.Found, model: AppModel) async {
+    /// Migrate while the library is still locked and the old app is installed: that app opens its own volume when it
+    /// starts (its launcher attaches the image with the key from its Keychain), so the usual path, wake it and let it
+    /// hand over, is also the unlock. The ports are let go first, as always, so its backend can come up. Patrick,
+    /// 2026-12-18: both apps open is fine; only the timing of ports and the locked volume matters.
+    func migrateLocked(_ locked: OldLibraryLock.Locked, model: AppModel) {
+        unlockWatch?.cancel(); unlockWatch = nil
+        fraction = 0; line = ""; report = nil
+        SoakTrace.log("migration: library locked, old app installed: waking it to open the volume and hand over")
+        Task { await run(folder: locked.folder, model: model) }
+    }
+
+    private func run(folder: URL, model: AppModel) async {
         // The old app's backend binds the phone-link port (47603) and port 8000 at startup and exits when either is
         // taken; this app holds both from its first second. Let go of them while the old app wakes and hands over,
         // and take them back when the move ends either way (Patrick's work laptop, 2026-12-14).
@@ -140,7 +210,7 @@ final class MigrationController {
         // that from working, including the old app being gone, falls through to reading its folder.
         if Self.isOldAppInstalled {
             do {
-                let app = try await wake(found.folder)
+                let app = try await wake(folder)
                 phase = .running
                 line = "Starting…"
                 result = try await model.library.importOldApp(app, fraction: fraction, progress: progress)
@@ -158,7 +228,7 @@ final class MigrationController {
             phase = .running
             self.fraction = 0
             line = "Reading the folder…"
-            do { result = try await model.library.importOldFolder(found.folder, fraction: fraction, progress: progress) }
+            do { result = try await model.library.importOldFolder(folder, fraction: fraction, progress: progress) }
             catch {
                 let why = fallbackReason.isEmpty ? "" : " The LocalBook you had could not hand it over either: \(fallbackReason)"
                 phase = .failed("Reading the folder did not finish: \(error.localizedDescription)\(why)")
