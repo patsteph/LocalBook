@@ -101,7 +101,12 @@ struct MigrationSheet: View {
                 .padding(10).frame(maxWidth: 520, alignment: .leading)
                 .background(RoundedRectangle(cornerRadius: 8).fill(Color.secondary.opacity(0.10)))
             HStack(spacing: 10) {
-                Button(migration.copiedCommand ? "Copied" : "Copy the command") { migration.copyUnlockCommand(l) }.buttonStyle(migration.oldAppInstalled ? .bordered : .borderedProminent)
+                // Two branches: a ternary between two button styles does not type-check (different concrete types).
+                if migration.oldAppInstalled {
+                    Button(migration.copiedCommand ? "Copied" : "Copy the command") { migration.copyUnlockCommand(l) }.buttonStyle(.bordered)
+                } else {
+                    Button(migration.copiedCommand ? "Copied" : "Copy the command") { migration.copyUnlockCommand(l) }.buttonStyle(.borderedProminent)
+                }
                 Button("Open Terminal") { migration.openTerminal() }
             }
             Text("Paste it into Terminal and press Return. If macOS asks whether Terminal may use the key, click Allow. The moment the volume is open, this window goes on by itself; it stays open until the Mac restarts, and the LocalBook you had, if you open it again, finds it the way it always did.")
