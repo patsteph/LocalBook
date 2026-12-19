@@ -313,6 +313,7 @@ final class AppModel {
     var readiness: String {
         guard paired else { return "Not paired with a Mac" }
         if case .syncing(let line) = library.syncState { return line }
+        if let line = library.indexingLine { return line }
         if case .failed(let why) = library.syncState {
             // The library failing to open lands here too (LibraryModel.open); it is not the Mac being away.
             return why == LibraryModel.problemMacAway ? "Mac not reachable, showing local copy" : "Library problem: \(why)"
@@ -345,8 +346,10 @@ final class AppModel {
         Agents.people.startSchedule(library: library)   // due People profilers read while the app is open
         Agents.canvasIdle.startSchedule(library: library)   // the Canvas connects and looks one gap up while the Mac is quiet
         if paired { Task { await runSync(); await loadSections() } }
-        // A library moved over from the old app answers without a pairing; the models warm for it too.
-        if paired || !library.notebooks.isEmpty { await startModels() }
+        // The models come down and warm on every launch, paired or not, library or not (Patrick: nothing is optional,
+        // needed models download by themselves after the app loads). Gating this on a pairing or a notebook left a
+        // first launch with no search model at all, and the migration waiting for one (work laptop, 2026-12-18).
+        await startModels()
         // The speech and speaker models a meeting needs come down now, quietly, never at write-up time.
         Task.detached(priority: .utility) { await MeetingModels.prepare() }
         await offerMigrationIfNeeded()           // first launch next to the old app: one Migrate offer

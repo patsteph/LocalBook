@@ -31,14 +31,20 @@ Mac-to-Mac part needs the second Mac and waits.
     appears in the Dock with no window in front; within about a minute the sheet moves to "Moving your
     library": pages drift from one book into the other, the bar grows, the line names each notebook, "n of N notebooks here" counts
     up, notebooks appear in the sidebar as they finish. The window cannot be closed while it runs.
-14a. **40a (old app gone, build 5+)** On a Mac where the old app was replaced by the TestFlight install (or renamed away and not
-    opened), the sheet's offer carries the line "The LocalBook you had is not installed any more … Migrate reads its folder directly";
-    **Migrate** skips the waking step and goes straight to "Moving your library" with the note "Reading the folder of the LocalBook
-    you had and indexing its passages again here"; the line names each source as it is indexed ("n of N"). **Pass:** it finishes with
-    "Everything is here", a line "Read from the folder: N sources were indexed again here", and the same rows as step 41; a question
-    answers from the moved copy. Sources the old app kept no text for are listed under "could not be copied". If the old app IS
-    installed but stalls, **Don't wait, read the folder instead** (or 90 seconds) leads to the same screen. **Send back:** how long it took
-    and the source count.
+14a. **40a (old app gone or unable to hand over, build 5+; copy-first in build 7+)** On a Mac where the old app was replaced by
+    the TestFlight install (or renamed away and not opened), the sheet's offer carries the line "The LocalBook you had is not
+    installed any more … Migrate reads its folder directly"; **Migrate** skips the waking step and goes straight to "Moving your
+    library". Build 7+: the folder is COPIED first and indexed afterwards, so the move never waits for the search model (build 6
+    failed here with "the search model is not ready yet" on a fresh install that had never downloaded it). **Pass:** "Copying the
+    folder… passages are indexed for search afterwards" names each source ("n of N"); it finishes with "Everything is here", a line
+    "Read from the folder: N sources copied", and a note that passages are being indexed (or "indexed, search ready" if the model
+    was already down); the sidebar status dot shows yellow "Indexing… n of N passages" until it is done, then a question answers
+    from the moved copy. Settings › Models must show the search model downloading or loaded within a minute of launch on a FRESH
+    install, before any Migrate (build 6 showed "No models downloaded yet" there: the models never started on an unpaired, empty
+    Mac). Sources the old app kept no text for are listed under "could not be copied". If the old app IS installed but stalls,
+    **Don't wait, read the folder instead** (or 90 seconds) leads to the same screen; an old app from before 16 November 2026
+    answers 404 and the sheet says so, then reads the folder on its own. **Send back:** how long the copy took, the source count,
+    and how long the indexing line stayed.
 14b. **40b (encrypted old library, build 6+)** When the old app had **Encryption at rest** on, its library is inside
     `LocalBook.sparsebundle` beside the folder and the folder itself is EMPTY once the old app is gone (the work laptop: 8.4 GB
     image, 2026-12-18). Before the chooser the sheet may already say "Your earlier LocalBook library is on this Mac" (it can see the image exists but

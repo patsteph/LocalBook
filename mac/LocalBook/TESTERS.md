@@ -26,9 +26,10 @@ them with models that run **on your Mac**. Nothing leaves the machine except mod
 The two apps live side by side: this one installs as `LocalBook Desktop.app` (it shows as LocalBook everywhere), so the
 earlier `LocalBook.app` stays where it is. Keep it installed until the move is done: when you say Migrate, LocalBook
 opens it quietly in the background and it hands its library over in a minute or two, including a library it kept
-encrypted (it unlocks it the way it always does). If the earlier app is gone, Migrate reads its folder directly and
-indexes the passages again on this Mac, which works but takes longer (minutes for a few hundred sources, longer for
-thousands; keep the Mac awake). (Builds before 6 installed as `LocalBook.app` and replaced the earlier app in place;
+encrypted (it unlocks it the way it always does). If the earlier app is gone (or is too old to hand over), Migrate reads its folder directly:
+everything is copied first, in a minute or two, and the passages are then indexed for search in the background while
+you use the app (the status dot in the sidebar says "Indexing…" until it is done; minutes for a few hundred sources,
+longer for thousands; keep the Mac awake). The move never waits for a model download. (Builds before 6 installed as `LocalBook.app` and replaced the earlier app in place;
 if that happened to you, `./build.sh --rebuild` in the old checkout brings it back.)
 
 LocalBook notices it on first launch and asks you to point at its library folder once (the chooser opens in the right

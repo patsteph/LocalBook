@@ -276,7 +276,7 @@ final class MigrationController {
                 waitProblem = error.localizedDescription
                 // The old app is up but cannot do this: waiting longer changes nothing.
                 if waitProblem.contains("HTTP 404") {
-                    throw LabError.model("The LocalBook you had is running but has no migration routes (HTTP 404): it is a build from before 16 November 2026. Update it (git pull origin dev, ./build.sh --rebuild), open it, and try again.")
+                    throw LabError.model("The LocalBook you had is running but cannot hand its library over (it is a build from before 16 November 2026, with no migration routes), so its folder is read instead.")
                 }
                 if waitProblem.contains("refused the token") {
                     throw LabError.model("The LocalBook you had is running but the token in the chosen folder is not its own (HTTP 401). It is using the other folder (LocalBook or LocalBook-dev): choose that one and try again.")
@@ -296,7 +296,7 @@ final class MigrationController {
         catch {
             let why = error.localizedDescription
             if why.contains("HTTP 404") {
-                throw LabError.model("The LocalBook you had is running but has no migration routes (HTTP 404): it is a build from before 16 November 2026. Update it (git pull origin dev, ./build.sh --rebuild), open it, and try again.")
+                throw LabError.model("The LocalBook you had is running but cannot hand its library over (it is a build from before 16 November 2026, with no migration routes), so its folder is read instead.")
             }
             throw LabError.model("The LocalBook you had is running but the token in the chosen folder is not its own (HTTP 401). It is using the other folder (LocalBook or LocalBook-dev): choose that one and try again.")
         }
