@@ -33,6 +33,8 @@ public enum LibraryImport {
         /// cut and embedded again here (`reindexed` sources), so the move took longer.
         public var viaFolder = false
         public var reindexed = 0
+        /// Passages stored without a vector: the background indexer embeds them once the search model is here.
+        public var pendingPassages = 0
     }
 
     /// Where the old app keeps its data. The real home folder, not this app's sandbox container.
@@ -202,9 +204,12 @@ extension LibraryImport {
 
 extension LibraryModel {
     /// The move without the old app: everything is read from its folder. Each source's text (as the old app extracted
-    /// it) is cut and embedded again with this app's search model, since the old index is in a format only the old app
-    /// reads; a source the old app kept no text for is named in the problems. Safe to run again, and after a partial
-    /// move over the other path: notebooks and sources already here are skipped.
+    /// it) is cut into passages and stored at once, WITHOUT vectors: the old index is in a format only the old app
+    /// reads, and this app's search model may still be downloading on a first launch (it was, on the work laptop,
+    /// 2026-12-18, and the move died waiting for it). `indexPending()` embeds the passages the moment the model is
+    /// ready, so the move itself never waits on a model. A source the old app kept no text for is named in the
+    /// problems. Safe to run again, and after a partial move over the other path: notebooks and sources already here
+    /// are skipped.
     public func importOldFolder(_ folder: URL, fraction: @escaping @Sendable (Double) -> Void = { _ in },
                                 progress: @escaping @Sendable (String) -> Void) async throws -> LibraryImport.Report {
         guard let store else { throw LabError.model("The library is not open.") }
@@ -217,22 +222,17 @@ extension LibraryModel {
         report.viaFolder = true
         syncState = .syncing("Moving your library…")
         defer { syncState = .idle }
-        progress("Waiting for the search model…")
-        await waitForSearch()
-        guard engine != nil, tokenizer != nil else {
-            throw LabError.model("The search model is not ready yet (it downloads once after the first launch; Settings › Models shows it). Try again when it is in.")
-        }
         let books = OldFolderRead.notebooks(db: db)
         guard !books.isEmpty else { throw LabError.model("The old database lists no notebooks.") }
         report.notebooks = books.count
         let here = Set(await store.notebooks().map(\.id))
-        var allSources: [(OldFolderRead.Notebook, [OldFolderRead.Source])] = []
-        for nb in books { allSources.append((nb, OldFolderRead.sources(db: db, notebook: nb.id))) }
-        let total = max(1, allSources.reduce(0) { $0 + $1.1.count })
+        // One notebook's texts in memory at a time: a library of thousands of sources is not read whole.
+        let total = max(1, OldFolderRead.sourceCount(db: db))
         var done = 0
         fraction(0.01)
-        for (nb, sources) in allSources {
+        for nb in books {
             try Task.checkCancellation()
+            let sources = OldFolderRead.sources(db: db, notebook: nb.id)
             if !here.contains(nb.id) {
                 try await store.apply(notebook: nb.id, title: nb.title, digest: "folder", removed: [], resent: [], chunks: [], hashes: [:])
                 if let color = nb.color { try? await store.setNotebookColor(nb.id, color: color) }
@@ -247,9 +247,9 @@ extension LibraryModel {
                 guard !s.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
                     report.problems.append("\(s.name): the LocalBook you had kept no text for it; add the file again"); continue
                 }
-                progress("\(nb.title): indexing \(s.name) (\(done) of \(total))")
+                progress("\(nb.title): copying \(s.name) (\(done) of \(total))")
                 do {
-                    try await ingestText(s.text, title: s.name, format: s.format, notebook: nb.id, url: s.url, enrich: false, sourceId: s.id)
+                    report.pendingPassages += try await stageText(s.text, title: s.name, format: s.format, notebook: nb.id, url: s.url, sourceId: s.id)
                     report.sources += 1; report.reindexed += 1; report.texts += 1
                     dates[s.id] = s.created
                 } catch { report.problems.append("\(s.name): \(error.localizedDescription)") }
@@ -282,7 +282,8 @@ extension LibraryModel {
             report.problems = Array(report.problems.prefix(40)) + ["and \(rest) more (Developer tools › Diagnostics › Logs has the list)"]
         }
         report.seconds = Date().timeIntervalSince(started)
-        SoakTrace.log("import from folder: \(report.notebooks) notebooks, \(report.reindexed) sources re-indexed, \(report.notes) notes, \(report.studio) studio in \(Int(report.seconds)) s; \(report.problems.count) problems")
+        SoakTrace.log("import from folder: \(report.notebooks) notebooks, \(report.reindexed) sources copied (\(report.pendingPassages) passages to index), \(report.notes) notes, \(report.studio) studio in \(Int(report.seconds)) s; \(report.problems.count) problems")
+        Task { await indexPending() }                 // right away when the model is here; else prepareSearch starts it
         return report
     }
 }

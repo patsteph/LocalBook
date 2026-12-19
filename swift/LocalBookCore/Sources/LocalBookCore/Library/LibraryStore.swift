@@ -571,8 +571,11 @@ public actor LibraryStore {
     public struct EmptyVector: Sendable { public let notebookId: String, sourceId: String, chunkIndex: Int, text: String }
 
     /// Passages whose vector is missing or all zeros (a crashed or interrupted embedding), for repair.
-    public func emptyVectors() -> [EmptyVector] {
-        guard let s = try? statement("SELECT notebook_id, source_id, chunk_index, text FROM chunks WHERE chunk_index < \(Self.pictureIndex) AND (LENGTH(vector) = 0 OR vector = zeroblob(LENGTH(vector)))") else { return [] }
+    /// Passages still waiting for a vector, oldest rows first; `limit` pages them so a library of thousands of
+    /// sources is never held in memory at once (the indexer asks for a page at a time).
+    public func emptyVectors(limit: Int = 0) -> [EmptyVector] {
+        let cap = limit > 0 ? " LIMIT \(limit)" : ""
+        guard let s = try? statement("SELECT notebook_id, source_id, chunk_index, text FROM chunks WHERE chunk_index < \(Self.pictureIndex) AND (LENGTH(vector) = 0 OR vector = zeroblob(LENGTH(vector))) ORDER BY rowid\(cap)") else { return [] }
         defer { sqlite3_finalize(s) }
         var out: [EmptyVector] = []
         while sqlite3_step(s) == SQLITE_ROW {
@@ -580,6 +583,13 @@ public actor LibraryStore {
                              chunkIndex: Int(sqlite3_column_int64(s, 2)), text: String(cString: sqlite3_column_text(s, 3))))
         }
         return out
+    }
+
+    /// How many passages still wait for a vector.
+    public func emptyVectorCount() -> Int {
+        guard let s = try? statement("SELECT COUNT(*) FROM chunks WHERE chunk_index < \(Self.pictureIndex) AND (LENGTH(vector) = 0 OR vector = zeroblob(LENGTH(vector)))") else { return 0 }
+        defer { sqlite3_finalize(s) }
+        return sqlite3_step(s) == SQLITE_ROW ? Int(sqlite3_column_int64(s, 0)) : 0
     }
 
     public func setVector(notebook: String, sourceId: String, chunkIndex: Int, vector: Data) throws {

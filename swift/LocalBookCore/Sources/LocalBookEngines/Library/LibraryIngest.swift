@@ -82,6 +82,27 @@ extension LibraryModel {
         }
     }
 
+    /// A source stored now, searchable later: its text and its passages go in with EMPTY vectors, and `indexPending()`
+    /// embeds them once the search model is on this Mac. For the migration, which must finish on a first launch while
+    /// the model is still downloading (Patrick's work laptop, 2026-12-18). The tokenizer counts tokens when it is
+    /// here; otherwise the two-characters-per-token estimate splits early, never late. Returns the passage count.
+    @discardableResult
+    public func stageText(_ text: String, title: String, format: String, notebook: String, url: String?, sourceId: String? = nil, file: String? = nil) async throws -> Int {
+        guard let store else { throw LibraryError.badResponse("library not open") }
+        let raw = Chunker.chunks(text: text, sourceType: format, filename: title)
+        let chunks: [String]
+        if let tokenizer { chunks = TokenBudget.enforce(raw) { tokenizer.encode(text: $0, addSpecialTokens: false).count } }
+        else { chunks = TokenBudget.enforce(raw, count: TokenBudget.fallbackCount) }
+        guard !chunks.isEmpty else { throw LabError.model("\(title) had nothing to index") }
+        let sourceId = sourceId ?? Self.newSourceId()
+        let rows = chunks.enumerated().map { i, chunk in
+            LibraryChunk(notebookId: notebook, sourceId: sourceId, chunkIndex: i, text: chunk, summary: false, filename: title, sourceType: format, vector: Data())
+        }
+        try await store.addLocalSource(notebook: notebook, sourceId: sourceId, title: title, format: format, text: text, url: url, chunks: rows, file: file)
+        EventLog.record("source_added", notebook: notebook, title: title, detail: format)
+        return chunks.count
+    }
+
     /// Make `text` a source of `notebook`: chunk, budget, summarise, question, embed, store. The old app's
     /// `rag_storage.ingest_document`, with its prompts, minus the topic model and entity graph (Phase 5).
     @discardableResult

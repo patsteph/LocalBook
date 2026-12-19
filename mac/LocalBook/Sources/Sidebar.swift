@@ -272,6 +272,7 @@ struct SyncStatusDot: View {
         case .failed(let why):
             return (why == LibraryModel.problemMacAway ? .orange : .red, why == LibraryModel.problemMacAway ? "Mac not reachable" : "Sync failed", why + "\n" + totals)
         case .idle:
+            if let line = library.indexingLine { return (.yellow, "Indexing…", line + "\nNotebooks answer as their passages come in.\n" + totals) }
             guard model.paired else { return (.gray, "Not paired", "Pair with your Mac in Settings › Sync, or move your library here.") }
             return (.green, "Synced", library.lastSyncLine + (library.lastSummary.map { " · \($0.changeLine)" } ?? "") + "\n" + totals)
         }

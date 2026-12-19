@@ -57,6 +57,14 @@ final class MigrationController {
     private var unlockWatch: Task<Void, Never>?
     /// Whether "Copy" was pressed (the button says so for a moment).
     private(set) var copiedCommand = false
+    /// Why the move came back to the locked screen (the old app was woken and did not open the volume in time).
+    private(set) var lockedNote = ""
+    /// An earlier move was cut short (the app quit, the Mac slept): this offer finishes it; only what is missing is copied.
+    private(set) var resuming = false
+    /// The old app was opened by this move (hidden), so it is quit again when the move ends; one the person opened stays.
+    private var launchedOldApp = false
+    /// Written when a move starts and cleared by `imported_from` at its end, so a cut-short move is offered again.
+    static let startedKey = "migration.started"
 
     static let declinedKey = "migration.offerDeclined"
     /// The chosen folder's security-scoped bookmark, so the chooser is a once-only step.
@@ -68,9 +76,15 @@ final class MigrationController {
     /// At launch: when this app has no notebooks and no pairing, and the old app's library is on this Mac, the sheet
     /// comes up by itself once. "Not now" keeps it away; Settings and the sidebar still offer it.
     static func shouldOffer(model: AppModel) async -> Bool {
-        guard !model.paired, model.library.notebooks.isEmpty else { return false }
-        guard !UserDefaults.standard.bool(forKey: declinedKey) else { return false }
+        guard !model.paired else { return false }
         if let store = model.library.store, await store.meta("imported_from") != nil { return false }
+        // A move that was cut short left notebooks here but no "imported_from": offer again, whatever was declined.
+        if let store = model.library.store, await store.meta(startedKey) != nil {
+            shared.resuming = true
+            return true
+        }
+        guard model.library.notebooks.isEmpty else { return false }
+        guard !UserDefaults.standard.bool(forKey: declinedKey) else { return false }
         return OldLibrary.find() != nil || isOldAppInstalled || OldLibrary.dataSeemsPresent
     }
 
@@ -90,7 +104,7 @@ final class MigrationController {
     func look() {
         phase = .looking
         unlockWatch?.cancel(); unlockWatch = nil
-        emptyPick = nil; lockedHint = false
+        emptyPick = nil; lockedHint = false; lockedNote = ""
         oldAppInstalled = Self.isOldAppInstalled
         if chosenFolder == nil { chosenFolder = Self.restoreFolder() }
         let look: OldLibrary.Look
@@ -201,8 +215,10 @@ final class MigrationController {
         // and take them back when the move ends either way (Patrick's work laptop, 2026-12-14).
         await model.phoneHost.stop()
         model.localAPI.stop()
-        defer { Task { await model.phoneHost.start(); await model.localAPI.start() } }
+        launchedOldApp = false
+        defer { Task { await self.finish(model: model) } }
         viaFolder = false; fallbackReason = ""
+        if let store = model.library.store { try? await store.setMeta(Self.startedKey, folder.path) }   // cleared by imported_from at the end
         let fraction: @Sendable (Double) -> Void = { f in Task { @MainActor in MigrationController.shared.fraction = max(MigrationController.shared.fraction, f) } }
         let progress: @Sendable (String) -> Void = { text in Task { @MainActor in MigrationController.shared.line = text } }
         var result: LibraryImport.Report?
@@ -224,6 +240,16 @@ final class MigrationController {
             SoakTrace.log("migration: old app not installed; reading the folder")
         }
         if result == nil {
+            // The library is still inside its locked image (the old app was woken but has not opened it, or is gone):
+            // reading the empty folder would only fail. Back to the locked screen, which moves on by itself the moment
+            // the volume is up, and names why the wake did not do it.
+            if let l = OldLibraryLock.locked(folder: folder) {
+                lockedNote = fallbackReason
+                SoakTrace.log("migration: folder still locked after the wake (\(fallbackReason)); back to the unlock step")
+                phase = .locked(l)
+                watchForUnlock(l)
+                return
+            }
             viaFolder = true
             phase = .running
             self.fraction = 0
@@ -243,7 +269,28 @@ final class MigrationController {
         if let primary = r.agents.primaryNotebook { model.selection = .notebook(primary) }
         if r.agents.phones > 0 || !model.phoneHost.phones.isEmpty { await model.phoneHost.openPairing() }
         SoakTrace.log("migration: done, \(r.notebooks) notebooks, \(r.agents.collectors) collectors, \(r.agents.phones) phones, \(r.problems.count) problems, via folder: \(r.viaFolder)")
+        if let store = model.library.store { try? await store.deleteMeta(Self.startedKey) }
+        resuming = false
         phase = .done
+    }
+
+    /// The move ended, either way: the old app opened by this move is quit again (the person's own stays), then this
+    /// app takes its ports back once they are free, so agents and the phone link work without a relaunch.
+    private func finish(model: AppModel) async {
+        if launchedOldApp, let old = NSRunningApplication.runningApplications(withBundleIdentifier: Self.oldAppBundleId).first {
+            SoakTrace.log("migration: quitting the LocalBook this move opened")
+            old.terminate()
+            for _ in 0..<10 where !old.isTerminated { try? await Task.sleep(for: .milliseconds(500)) }
+            launchedOldApp = false
+        }
+        await model.phoneHost.start()
+        await model.localAPI.start()
+        // The ports were still held (an old app still starting or quitting): one more try a little later.
+        if !model.localAPI.isListening {
+            try? await Task.sleep(for: .seconds(5))
+            await model.phoneHost.start()
+            await model.localAPI.start()
+        }
     }
 
     /// The old app answering on loopback, launched (hidden) when it was not. Its token changes on every launch, so the
@@ -262,7 +309,7 @@ final class MigrationController {
             let config = NSWorkspace.OpenConfiguration()
             config.activates = false
             config.hides = true
-            do { _ = try await NSWorkspace.shared.openApplication(at: url, configuration: config) }
+            do { _ = try await NSWorkspace.shared.openApplication(at: url, configuration: config); launchedOldApp = true }
             catch { throw LabError.model("Could not open the LocalBook you had (\(error.localizedDescription)). Open it yourself, wait for it to finish starting, and try again.") }
         }
         let started = Date()
@@ -276,7 +323,7 @@ final class MigrationController {
                 waitProblem = error.localizedDescription
                 // The old app is up but cannot do this: waiting longer changes nothing.
                 if waitProblem.contains("HTTP 404") {
-                    throw LabError.model("The LocalBook you had is running but has no migration routes (HTTP 404): it is a build from before 16 November 2026. Update it (git pull origin dev, ./build.sh --rebuild), open it, and try again.")
+                    throw LabError.model("The LocalBook you had is running but cannot hand its library over (it is a build from before 16 November 2026, with no migration routes), so its folder is read instead.")
                 }
                 if waitProblem.contains("refused the token") {
                     throw LabError.model("The LocalBook you had is running but the token in the chosen folder is not its own (HTTP 401). It is using the other folder (LocalBook or LocalBook-dev): choose that one and try again.")
@@ -296,7 +343,7 @@ final class MigrationController {
         catch {
             let why = error.localizedDescription
             if why.contains("HTTP 404") {
-                throw LabError.model("The LocalBook you had is running but has no migration routes (HTTP 404): it is a build from before 16 November 2026. Update it (git pull origin dev, ./build.sh --rebuild), open it, and try again.")
+                throw LabError.model("The LocalBook you had is running but cannot hand its library over (it is a build from before 16 November 2026, with no migration routes), so its folder is read instead.")
             }
             throw LabError.model("The LocalBook you had is running but the token in the chosen folder is not its own (HTTP 401). It is using the other folder (LocalBook or LocalBook-dev): choose that one and try again.")
         }
