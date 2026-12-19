@@ -226,13 +226,13 @@ extension LibraryModel {
         guard !books.isEmpty else { throw LabError.model("The old database lists no notebooks.") }
         report.notebooks = books.count
         let here = Set(await store.notebooks().map(\.id))
-        var allSources: [(OldFolderRead.Notebook, [OldFolderRead.Source])] = []
-        for nb in books { allSources.append((nb, OldFolderRead.sources(db: db, notebook: nb.id))) }
-        let total = max(1, allSources.reduce(0) { $0 + $1.1.count })
+        // One notebook's texts in memory at a time: a library of thousands of sources is not read whole.
+        let total = max(1, OldFolderRead.sourceCount(db: db))
         var done = 0
         fraction(0.01)
-        for (nb, sources) in allSources {
+        for nb in books {
             try Task.checkCancellation()
+            let sources = OldFolderRead.sources(db: db, notebook: nb.id)
             if !here.contains(nb.id) {
                 try await store.apply(notebook: nb.id, title: nb.title, digest: "folder", removed: [], resent: [], chunks: [], hashes: [:])
                 if let color = nb.color { try? await store.setNotebookColor(nb.id, color: color) }

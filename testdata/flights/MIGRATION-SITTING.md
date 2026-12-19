@@ -61,6 +61,17 @@ Mac-to-Mac part needs the second Mac and waits.
     **Migrate** then runs step 40a. If a bookmark from build 5 pointed at the empty
     `LocalBook` folder, the sheet first says **"That folder is empty"** with **Choose Application Support…**: choose it, same result.
     **Send back:** the exact text if Terminal prints anything but a `/dev/disk…` line, and whether the sheet moved on by itself.
+14c. **40c (nothing dead-ends, build 7+)** Three recoveries, each on its own screen with a way on: (i) WAKE WITHOUT UNLOCK:
+    if the old app is woken for a locked library and the volume is still not open when it gives up (90 s, "Don't wait", or a
+    404), the sheet goes BACK to "Your library is locked" with an orange line "The last try did not open it: …" and the
+    Terminal command; it still moves on by itself once the volume is up. Never "The move did not finish" for a locked folder.
+    (ii) CUT SHORT: quit the app (⌘Q) in the middle of "Copying the folder…" and relaunch. **Pass:** the sheet comes up by
+    itself as "Your move was cut short" with **Migrate**; Migrate copies only what is missing (the counts at the end are the
+    full library, nothing doubled; Sources lists each once). (iii) NO MODEL: with Wi-Fi off on a fresh install, Migrate still
+    finishes ("Everything is here"); the indexing note says the passages wait for the search model; turn Wi-Fi on and within
+    ten minutes (the app retries at 30 s, 1, 2, 4, 8, then every 10 min) Settings › Models shows it downloading, then the
+    sidebar dot shows "Indexing…", then a question answers. Also: an old app this move OPENED is quit again when the move
+    ends (one you opened yourself stays), and Settings › Sync and Agents show the ports listening again within 10 s.
 15. **41** At the end: "Everything is here" with counts for notebooks, sources, passages, texts, notes, Studio items, agent keys and
     seconds; the agent-key count matches the old app's Settings › Companions › Agent keys. **See what's new**: three groups (new,
     changed, not here yet). **Done**. Help › **What's New in LocalBook** opens it again.

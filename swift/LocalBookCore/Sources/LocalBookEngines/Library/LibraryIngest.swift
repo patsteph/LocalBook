@@ -82,9 +82,6 @@ extension LibraryModel {
         }
     }
 
-    /// Make `text` a source of `notebook`: chunk, budget, summarise, question, embed, store. The old app's
-    /// `rag_storage.ingest_document`, with its prompts, minus the topic model and entity graph (Phase 5).
-    @discardableResult
     /// A source stored now, searchable later: its text and its passages go in with EMPTY vectors, and `indexPending()`
     /// embeds them once the search model is on this Mac. For the migration, which must finish on a first launch while
     /// the model is still downloading (Patrick's work laptop, 2026-12-18). The tokenizer counts tokens when it is
@@ -106,6 +103,9 @@ extension LibraryModel {
         return chunks.count
     }
 
+    /// Make `text` a source of `notebook`: chunk, budget, summarise, question, embed, store. The old app's
+    /// `rag_storage.ingest_document`, with its prompts, minus the topic model and entity graph (Phase 5).
+    @discardableResult
     public func ingestText(_ text: String, title: String, format: String, notebook: String, url: String?, enrich: Bool = true,
                            sourceId: String? = nil, file: String? = nil, progress: (@MainActor (String) -> Void)? = nil) async throws -> IngestReport {
         guard let store else { throw LibraryError.badResponse("library not open") }

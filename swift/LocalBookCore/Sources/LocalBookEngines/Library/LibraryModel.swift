@@ -24,6 +24,8 @@ public final class LibraryModel {
     /// Passages that still need a vector are being embedded (migration copies first, indexes after): done of total.
     public private(set) var indexing: (done: Int, total: Int)?
     private var indexingNow = false
+    private var searchRetry: Task<Void, Never>?
+    private var searchRetries = 0
     /// One line for the sidebar and the migration sheet: "Indexing your library: 1,204 of 9,310 passages".
     public var indexingLine: String? {
         guard let indexing else { return nil }
@@ -263,6 +265,7 @@ public final class LibraryModel {
                 return
             }
             engine = e
+            searchRetries = 0
             searchState = .ready                        // a question waits for all three, or its passages would be ordered worse
             Self.lap("search ready", since: started)
             Task { await self.indexPending() }          // passages copied in before the model was here get their vectors now
@@ -271,6 +274,7 @@ public final class LibraryModel {
             searchState = .failed(error.localizedDescription)
             _ = try? await tokenizerLoad
             await rerankerLoad
+            retrySearchLater()
         }
     }
 
@@ -820,27 +824,48 @@ public final class LibraryModel {
         guard !indexingNow, let store, case .ready = searchState else { return }
         indexingNow = true
         defer { indexingNow = false; indexing = nil }
-        let empties = await store.emptyVectors()
-        guard !empties.isEmpty else { return }
-        SoakTrace.log("indexing: \(empties.count) passages without a vector")
-        indexing = (0, empties.count)
+        let total = await store.emptyVectorCount()
+        guard total > 0 else { return }
+        SoakTrace.log("indexing: \(total) passages without a vector")
+        indexing = (0, total)
         var done = 0, failed = 0
         let started = Date()
-        for e in empties {
-            guard let engine, let tokenizer, case .ready = searchState else { break }     // the model went away: later
-            do {
-                let ids = TokenRepair.spaceFallback(tokenizer.encode(text: "title: none | text: " + e.text))
-                let v = try await engine.embed(tokenIds: Array(ids.prefix(EmbeddingGemma2Engine.maxTokens)))
-                let half = v.map { Float16($0) }
-                try await store.setVector(notebook: e.notebookId, sourceId: e.sourceId, chunkIndex: e.chunkIndex, vector: half.withUnsafeBytes { Data($0) })
-                done += 1
-            } catch { failed += 1 }
-            if done % 25 == 0 { indexing = (done, empties.count) }
-            if done % 200 == 0 { await refresh() }                     // notebooks start answering as their passages come in
-            await Task.yield()
+        pages: while true {
+            let page = await store.emptyVectors(limit: 400)
+            if page.isEmpty { break }
+            var pageDone = 0
+            for e in page {
+                guard let engine, let tokenizer, case .ready = searchState else { break pages }     // the model went away: later
+                do {
+                    let ids = TokenRepair.spaceFallback(tokenizer.encode(text: "title: none | text: " + e.text))
+                    let v = try await engine.embed(tokenIds: Array(ids.prefix(EmbeddingGemma2Engine.maxTokens)))
+                    let half = v.map { Float16($0) }
+                    try await store.setVector(notebook: e.notebookId, sourceId: e.sourceId, chunkIndex: e.chunkIndex, vector: half.withUnsafeBytes { Data($0) })
+                    done += 1; pageDone += 1
+                } catch { failed += 1 }
+                if (done + failed) % 25 == 0 { indexing = (done, total) }
+                if done % 200 == 0 { await refresh() }                     // notebooks start answering as their passages come in
+                await Task.yield()
+            }
+            if pageDone == 0 { break }                 // a page of passages that will not embed: leave them for the next run
         }
         await refresh()
         SoakTrace.log("indexing: \(done) passages embedded, \(failed) failed, in \(Int(Date().timeIntervalSince(started))) s")
+    }
+
+    /// The search model could not be prepared (no network on a first launch, a download cut off): try again while
+    /// the app runs, further apart each time, so passages waiting for a vector are never stranded until a relaunch.
+    private func retrySearchLater() {
+        guard searchRetry == nil else { return }
+        let wait = min(600.0, 30.0 * pow(2.0, Double(searchRetries)))
+        searchRetries += 1
+        SoakTrace.log("startup: search model not ready (\(searchState)); trying again in \(Int(wait)) s")
+        searchRetry = Task { [weak self] in
+            try? await Task.sleep(for: .seconds(wait))
+            guard let self, !Task.isCancelled else { return }
+            self.searchRetry = nil
+            if self.engine == nil, !self.modelsPaused { await self.prepareSearch() }
+        }
     }
 
     public func waitForSearch() async {

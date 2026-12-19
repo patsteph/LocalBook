@@ -82,6 +82,10 @@ struct MigrationSheet: View {
                         ? " Migrate opens that app quietly in the background: it unlocks the library the way it always does, then hands everything over. Both apps stay open; quit the old one when you are done with it."
                         : " This app is not allowed to open it itself; one command in Terminal does, the same one that app ran:"))
                     .font(.callout).foregroundStyle(.secondary).multilineTextAlignment(.center).frame(maxWidth: 520)
+                if !migration.lockedNote.isEmpty {
+                    Text("The last try did not open it: \(migration.lockedNote)")
+                        .font(.footnote).foregroundStyle(.orange).multilineTextAlignment(.center).frame(maxWidth: 520)
+                }
                 if migration.oldAppInstalled {
                     DisclosureGroup("Or unlock it yourself in Terminal") { commandBox(l) }
                         .font(.callout).frame(maxWidth: 520)
@@ -119,7 +123,11 @@ struct MigrationSheet: View {
     private var offer: some View {
         VStack(spacing: 18) {
             MigrationScene(fraction: 0, moving: false).frame(height: 150).padding(.top, 8)
-            Text("Your LocalBook library is on this Mac").font(.title2.weight(.semibold))
+            Text(migration.resuming ? "Your move was cut short" : "Your LocalBook library is on this Mac").font(.title2.weight(.semibold))
+            if migration.resuming {
+                Text("Part of your library came over before the last move stopped (the app quit or the Mac slept). Migrate finishes it: only what is still missing is copied, nothing is doubled.")
+                    .font(.callout).multilineTextAlignment(.center).frame(maxWidth: 480)
+            }
             if let f = migration.found {
                 Text(summary(f)).font(.callout).multilineTextAlignment(.center).frame(maxWidth: 480)
                 if !f.notebookTitles.isEmpty {

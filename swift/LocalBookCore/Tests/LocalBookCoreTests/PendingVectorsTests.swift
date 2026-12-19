@@ -26,6 +26,9 @@ struct PendingVectorsTests {
         let queued = await store.emptyVectors()
         #expect(queued.count == 2)
         #expect(queued.map(\.chunkIndex).sorted() == [0, 1])
+        // The indexer pages the queue and counts it without loading any text.
+        #expect(await store.emptyVectorCount() == 2)
+        #expect(await store.emptyVectors(limit: 1).count == 1)
         #expect(await store.counts().chunks == 2)
         #expect(await store.sourceHashes(notebook: "nb")["local:old-1"] != nil)
 
