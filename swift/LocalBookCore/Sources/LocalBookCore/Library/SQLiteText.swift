@@ -14,6 +14,6 @@ public enum SafeMath {
     public static func percent<T: BinaryFloatingPoint>(_ x: T) -> Int {
         let d = Double(x)
         guard d.isFinite else { return 0 }
-        return Int(max(-1_000_000, min(1_000_000, d * 100)))
+        return Int(max(-1_000_000, min(1_000_000, (d * 100).rounded())))
     }
 }

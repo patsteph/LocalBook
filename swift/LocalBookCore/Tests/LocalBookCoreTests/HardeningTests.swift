@@ -6,11 +6,13 @@ import SQLite3
 /// Background jobs must degrade, never trap (build 7 crashed on a cooperative thread, 2026-12-21).
 struct HardeningTests {
     @Test func percentNeverTraps() {
-        #expect(SafeMath.percent(0.456) == 45)
+        #expect(SafeMath.percent(0.456) == 46)
+        #expect(SafeMath.percent(0.454) == 45)
         #expect(SafeMath.percent(Float(0.7)) == 70)
         #expect(SafeMath.percent(Double.nan) == 0)
-        #expect(SafeMath.percent(Double.infinity) == 1_000_000)
-        #expect(SafeMath.percent(-Double.infinity) == -1_000_000)
+        #expect(SafeMath.percent(Double.infinity) == 0)
+        #expect(SafeMath.percent(-Double.infinity) == 0)
+        #expect(SafeMath.percent(1e12) == 1_000_000)
     }
 
     @Test func dotOfMismatchedVectorsIsZero() {
