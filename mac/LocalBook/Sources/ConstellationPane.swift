@@ -97,7 +97,7 @@ struct ConstellationPane: View {
         guard let s = sources.first(where: { $0.name == name }) ?? sources.first(where: { ids.contains($0.id) }) else { return }
         openWindow(id: "source", value: SourceWindowKey(notebookId: notebookId, sourceId: s.id, name: s.name))
     }
-    private var clusterHues: [Int: Double] { Dictionary(uniqueKeysWithValues: scene.clusters.map { ($0.id, $0.hue) }) }
+    private var clusterHues: [Int: Double] { Dictionary(scene.clusters.map { ($0.id, $0.hue) }, uniquingKeysWith: { a, _ in a }) }
     private func tint(_ cluster: Int) -> Color { Color(hue: clusterHues[cluster] ?? 0, saturation: 0.65, brightness: dark ? 0.95 : 0.7) }
 
     // MARK: toolbar
@@ -256,7 +256,7 @@ struct ConstellationPane: View {
             HStack(spacing: 6) {
                 Text(t.timestamp.formatted(.relative(presentation: .named))).font(.caption2).foregroundStyle(.secondary)
                 Text("·").font(.caption2).foregroundStyle(.secondary)
-                Text("\(Int((t.confidence * 100).rounded()))% sure").font(.caption2).foregroundStyle(t.confidence < 0.5 ? .orange : .secondary)
+                Text("\(SafeMath.percent(t.confidence))% sure").font(.caption2).foregroundStyle(t.confidence < 0.5 ? .orange : .secondary)
                 Text("·").font(.caption2).foregroundStyle(.secondary)
                 Text("\(t.sourcesUsed.count) source\(t.sourcesUsed.count == 1 ? "" : "s")").font(.caption2).foregroundStyle(.secondary)
             }
@@ -329,7 +329,7 @@ struct ConstellationPane: View {
     }
 
     @ViewBuilder private func topicSources(_ t: TopicsInsight.Topic) -> some View {
-        let counts = (t.sourceCounts ?? Dictionary(uniqueKeysWithValues: t.sources.map { ($0, 0) })).sorted { $0.value != $1.value ? $0.value > $1.value : $0.key < $1.key }
+        let counts = (t.sourceCounts ?? Dictionary(t.sources.map { ($0, 0) }, uniquingKeysWith: { a, _ in a })).sorted { $0.value != $1.value ? $0.value > $1.value : $0.key < $1.key }
         if !counts.isEmpty {
             Text("Sources").font(.subheadline.weight(.semibold))
             ForEach(counts.prefix(8), id: \.key) { name, n in
@@ -658,7 +658,7 @@ struct ConstellationSceneView: NSViewRepresentable {
             omni.position = SCNVector3(60, 80, 120)
             scn.rootNode.addChildNode(omni); lightNodes.append(omni)
 
-            let hues = Dictionary(uniqueKeysWithValues: scene.clusters.map { ($0.id, $0.hue) })
+            let hues = Dictionary(scene.clusters.map { ($0.id, $0.hue) }, uniquingKeysWith: { a, _ in a })
             let ink = dark ? NSColor(white: 0.95, alpha: 1) : NSColor(white: 0.12, alpha: 1)
             for s in scene.stars {
                 let sphere = SCNSphere(radius: CGFloat(s.size))
@@ -697,7 +697,7 @@ struct ConstellationSceneView: NSViewRepresentable {
                 world.addChildNode(label)
                 labelNodes[s.id] = label
             }
-            let stars = Dictionary(uniqueKeysWithValues: scene.stars.map { ($0.id, $0) })
+            let stars = Dictionary(scene.stars.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
             for l in scene.links {
                 guard let a = stars[l.a], let b = stars[l.b] else { continue }
                 let v = [SCNVector3(a.x, a.y, a.z), SCNVector3(b.x, b.y, b.z)]

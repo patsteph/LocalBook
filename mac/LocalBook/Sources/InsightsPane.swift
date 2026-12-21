@@ -630,7 +630,7 @@ enum InsightText {
         case .graph:
             guard let g = item.decode(GraphInsight.self) else { break }
             out += "## Entities\n" + g.nodes.map { "- \($0.name) (\($0.type), \($0.mentions))\($0.context.isEmpty ? "" : ": \($0.context)")" }.joined(separator: "\n")
-            let names = Dictionary(uniqueKeysWithValues: g.nodes.map { ($0.id, $0.name) })
+            let names = Dictionary(g.nodes.map { ($0.id, $0.name) }, uniquingKeysWith: { a, _ in a })
             out += "\n\n## Connections\n" + g.edges.map { "- \(names[$0.a] ?? $0.a) — \(names[$0.b] ?? $0.b)\($0.relation.isEmpty ? "" : ": \($0.relation)") (\($0.weight))" }.joined(separator: "\n")
         case .contradictions:
             guard let c = item.decode(ContradictionsInsight.self) else { break }

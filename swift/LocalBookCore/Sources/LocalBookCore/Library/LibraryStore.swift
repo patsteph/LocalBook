@@ -100,7 +100,7 @@ public actor LibraryStore {
             let halves = blob.assumingMemoryBound(to: Float16.self)
             let base = row * Self.dims
             for i in 0..<Self.dims { m[base + i] = Float(halves[i]) }
-            keys.append((String(cString: sqlite3_column_text(s, 0)), Int(sqlite3_column_int64(s, 1))))
+            keys.append((sqliteText(s, 0), Int(sqlite3_column_int64(s, 1))))
             row += 1
         }
         matrix = m; rowKeys = keys; loadedNotebook = notebook
@@ -194,7 +194,7 @@ public actor LibraryStore {
         return stmt
     }
 
-    private static let transient = unsafeBitCast(-1, to: sqlite3_destructor_type.self)
+    static let transient = unsafeBitCast(-1, to: sqlite3_destructor_type.self)
 
     func bind(_ stmt: OpaquePointer, _ index: Int32, _ value: String) {
         sqlite3_bind_text(stmt, index, value, -1, Self.transient)
@@ -206,7 +206,7 @@ public actor LibraryStore {
         guard let s = try? statement("SELECT value FROM meta WHERE key=?") else { return nil }
         defer { sqlite3_finalize(s) }
         bind(s, 1, key)
-        return sqlite3_step(s) == SQLITE_ROW ? String(cString: sqlite3_column_text(s, 0)) : nil
+        return sqlite3_step(s) == SQLITE_ROW ? sqliteText(s, 0) : nil
     }
 
     public func setMeta(_ key: String, _ value: String) throws {
@@ -221,7 +221,7 @@ public actor LibraryStore {
         defer { sqlite3_finalize(s) }
         bind(s, 1, prefix)
         var out: [String] = []
-        while sqlite3_step(s) == SQLITE_ROW { out.append(String(cString: sqlite3_column_text(s, 0))) }
+        while sqlite3_step(s) == SQLITE_ROW { out.append(sqliteText(s, 0)) }
         return out
     }
 
@@ -295,8 +295,8 @@ public actor LibraryStore {
         bind(s, 1, notebook)
         var out: [TopicInfo] = []
         while sqlite3_step(s) == SQLITE_ROW {
-            let kw = String(cString: sqlite3_column_text(s, 2))
-            out.append(.init(id: String(cString: sqlite3_column_text(s, 0)), notebookId: notebook, name: String(cString: sqlite3_column_text(s, 1)),
+            let kw = sqliteText(s, 2)
+            out.append(.init(id: sqliteText(s, 0), notebookId: notebook, name: sqliteText(s, 1),
                              keywords: kw.isEmpty ? [] : kw.components(separatedBy: "\u{1F}"),
                              chunks: Int(sqlite3_column_int64(s, 3)), sources: Int(sqlite3_column_int64(s, 4))))
         }
@@ -319,9 +319,9 @@ public actor LibraryStore {
         if let notebook { bind(s, 1, notebook); bind(s, 2, notebook) } else { sqlite3_bind_null(s, 1); sqlite3_bind_null(s, 2) }
         var out: [ImportedNote] = []
         while sqlite3_step(s) == SQLITE_ROW {
-            out.append(.init(id: String(cString: sqlite3_column_text(s, 0)), notebookId: String(cString: sqlite3_column_text(s, 1)),
-                             title: String(cString: sqlite3_column_text(s, 2)), text: String(cString: sqlite3_column_text(s, 3)),
-                             kind: String(cString: sqlite3_column_text(s, 4)), created: String(cString: sqlite3_column_text(s, 5))))
+            out.append(.init(id: sqliteText(s, 0), notebookId: sqliteText(s, 1),
+                             title: sqliteText(s, 2), text: sqliteText(s, 3),
+                             kind: sqliteText(s, 4), created: sqliteText(s, 5)))
         }
         return out
     }
@@ -337,10 +337,10 @@ public actor LibraryStore {
         defer { sqlite3_finalize(s) }
         var out: [LibraryNotebookInfo] = []
         while sqlite3_step(s) == SQLITE_ROW {
-            let section = sqlite3_column_type(s, 4) == SQLITE_NULL ? nil : String(cString: sqlite3_column_text(s, 4))
-            out.append(.init(id: String(cString: sqlite3_column_text(s, 0)), title: String(cString: sqlite3_column_text(s, 1)),
-                             digest: String(cString: sqlite3_column_text(s, 2)), chunks: Int(sqlite3_column_int64(s, 3)), section: section,
-                             color: sqlite3_column_type(s, 5) == SQLITE_NULL ? nil : String(cString: sqlite3_column_text(s, 5)),
+            let section = sqlite3_column_type(s, 4) == SQLITE_NULL ? nil : sqliteText(s, 4)
+            out.append(.init(id: sqliteText(s, 0), title: sqliteText(s, 1),
+                             digest: sqliteText(s, 2), chunks: Int(sqlite3_column_int64(s, 3)), section: section,
+                             color: sqlite3_column_type(s, 5) == SQLITE_NULL ? nil : sqliteText(s, 5),
                              sectionCollapsed: sqlite3_column_int(s, 6) != 0, onMac: sqlite3_column_int(s, 7) == 0))
         }
         return out
@@ -365,7 +365,7 @@ public actor LibraryStore {
         bind(s, 1, notebook)
         var out: [String: String] = [:]
         while sqlite3_step(s) == SQLITE_ROW {
-            out[String(cString: sqlite3_column_text(s, 0))] = String(cString: sqlite3_column_text(s, 1))
+            out[sqliteText(s, 0)] = sqliteText(s, 1)
         }
         return out
     }
@@ -457,9 +457,9 @@ public actor LibraryStore {
         defer { sqlite3_finalize(s) }
         var out: [LocalNote] = []
         while sqlite3_step(s) == SQLITE_ROW {
-            out.append(.init(id: String(cString: sqlite3_column_text(s, 1)), notebookId: String(cString: sqlite3_column_text(s, 0)),
-                             title: String(cString: sqlite3_column_text(s, 2)), text: String(cString: sqlite3_column_text(s, 3)),
-                             kind: String(cString: sqlite3_column_text(s, 4)), hasPicture: sqlite3_column_int(s, 5) != 0))
+            out.append(.init(id: sqliteText(s, 1), notebookId: sqliteText(s, 0),
+                             title: sqliteText(s, 2), text: sqliteText(s, 3),
+                             kind: sqliteText(s, 4), hasPicture: sqlite3_column_int(s, 5) != 0))
         }
         return out
     }
@@ -494,13 +494,16 @@ public actor LibraryStore {
         public let pieces: Int; public let characters: Int; public let created: String
         /// The kept original (a path under the app's files, or an absolute path in a watched folder), when there is one.
         public var file: String? = nil
+        /// Passages describing the pictures inside the source (figures, charts, text in images).
+        public var pictures: Int = 0
         public var isLocal: Bool { id.hasPrefix("local:") }
     }
 
     public func sources(notebook: String) -> [SourceInfo] {
         guard let s = try? statement("""
             SELECT c.source_id, MIN(c.filename), MIN(c.source_type), COUNT(*), SUM(LENGTH(c.text)), COALESCE(MAX(r.created), ''),
-                   (SELECT t.file FROM source_text t WHERE t.notebook_id = c.notebook_id AND t.source_id = c.source_id)
+                   (SELECT t.file FROM source_text t WHERE t.notebook_id = c.notebook_id AND t.source_id = c.source_id),
+                   (SELECT COUNT(*) FROM chunks p WHERE p.notebook_id = c.notebook_id AND p.source_id = c.source_id AND p.chunk_index >= \(Self.pictureIndex))
             FROM chunks c LEFT JOIN sources r ON r.notebook_id = c.notebook_id AND r.source_id = c.source_id
             WHERE c.notebook_id=? AND c.summary=0 AND c.chunk_index < \(Self.pictureIndex)
             GROUP BY c.source_id ORDER BY COALESCE(MAX(r.created), '') DESC, MIN(c.filename) COLLATE NOCASE
@@ -510,9 +513,9 @@ public actor LibraryStore {
         var out: [SourceInfo] = []
         while sqlite3_step(s) == SQLITE_ROW {
             let file = sqlite3_column_text(s, 6).map { String(cString: $0) }
-            out.append(.init(id: String(cString: sqlite3_column_text(s, 0)), notebookId: notebook, name: String(cString: sqlite3_column_text(s, 1)),
-                             type: String(cString: sqlite3_column_text(s, 2)), pieces: Int(sqlite3_column_int64(s, 3)), characters: Int(sqlite3_column_int64(s, 4)),
-                             created: String(cString: sqlite3_column_text(s, 5)), file: file))
+            out.append(.init(id: sqliteText(s, 0), notebookId: notebook, name: sqliteText(s, 1),
+                             type: sqliteText(s, 2), pieces: Int(sqlite3_column_int64(s, 3)), characters: Int(sqlite3_column_int64(s, 4)),
+                             created: sqliteText(s, 5), file: file, pictures: Int(sqlite3_column_int64(s, 7))))
         }
         return out
     }
@@ -534,9 +537,9 @@ public actor LibraryStore {
         defer { sqlite3_finalize(s) }
         var out: [LocalSourceInfo] = []
         while sqlite3_step(s) == SQLITE_ROW {
-            out.append(.init(notebookId: String(cString: sqlite3_column_text(s, 0)), sourceId: String(cString: sqlite3_column_text(s, 1)),
-                             title: String(cString: sqlite3_column_text(s, 2)), format: String(cString: sqlite3_column_text(s, 3)),
-                             text: String(cString: sqlite3_column_text(s, 4)),
+            out.append(.init(notebookId: sqliteText(s, 0), sourceId: sqliteText(s, 1),
+                             title: sqliteText(s, 2), format: sqliteText(s, 3),
+                             text: sqliteText(s, 4),
                              url: sqlite3_column_text(s, 5).map { String(cString: $0) }, file: sqlite3_column_text(s, 6).map { String(cString: $0) }))
         }
         return out
@@ -579,8 +582,8 @@ public actor LibraryStore {
         defer { sqlite3_finalize(s) }
         var out: [EmptyVector] = []
         while sqlite3_step(s) == SQLITE_ROW {
-            out.append(.init(notebookId: String(cString: sqlite3_column_text(s, 0)), sourceId: String(cString: sqlite3_column_text(s, 1)),
-                             chunkIndex: Int(sqlite3_column_int64(s, 2)), text: String(cString: sqlite3_column_text(s, 3))))
+            out.append(.init(notebookId: sqliteText(s, 0), sourceId: sqliteText(s, 1),
+                             chunkIndex: Int(sqlite3_column_int64(s, 2)), text: sqliteText(s, 3)))
         }
         return out
     }
@@ -622,9 +625,9 @@ public actor LibraryStore {
         while sqlite3_step(s) == SQLITE_ROW {
             var bookmark: Data?
             if let p = sqlite3_column_blob(s, 3) { bookmark = Data(bytes: p, count: Int(sqlite3_column_bytes(s, 3))) }
-            out.append(.init(id: String(cString: sqlite3_column_text(s, 0)), notebookId: String(cString: sqlite3_column_text(s, 1)),
-                             path: String(cString: sqlite3_column_text(s, 2)), bookmark: bookmark, recursive: sqlite3_column_int(s, 4) != 0,
-                             added: String(cString: sqlite3_column_text(s, 5)),
+            out.append(.init(id: sqliteText(s, 0), notebookId: sqliteText(s, 1),
+                             path: sqliteText(s, 2), bookmark: bookmark, recursive: sqlite3_column_int(s, 4) != 0,
+                             added: sqliteText(s, 5),
                              lastScan: sqlite3_column_text(s, 6).map { String(cString: $0) }, lastReport: sqlite3_column_text(s, 7).map { String(cString: $0) }))
         }
         return out
@@ -661,7 +664,7 @@ public actor LibraryStore {
         bind(s, 1, folderId)
         var out: [String: WatchedFile] = [:]
         while sqlite3_step(s) == SQLITE_ROW {
-            out[String(cString: sqlite3_column_text(s, 0))] = .init(mtime: sqlite3_column_double(s, 1), size: Int(sqlite3_column_int64(s, 2)),
+            out[sqliteText(s, 0)] = .init(mtime: sqlite3_column_double(s, 1), size: Int(sqlite3_column_int64(s, 2)),
                                                                     sourceId: sqlite3_column_text(s, 3).map { String(cString: $0) })
         }
         return out
@@ -696,7 +699,7 @@ public actor LibraryStore {
               let s = try? statement("SELECT text FROM chunks WHERE notebook_id=? AND source_id=? AND chunk_index=? AND summary=0") else { return nil }
         defer { sqlite3_finalize(s) }
         bind(s, 1, notebook); bind(s, 2, sourceId); sqlite3_bind_int64(s, 3, Int64(index))
-        return sqlite3_step(s) == SQLITE_ROW ? String(cString: sqlite3_column_text(s, 0)) : nil
+        return sqlite3_step(s) == SQLITE_ROW ? sqliteText(s, 0) : nil
     }
 
     /// A source's text: the whole of it when the import brought it, otherwise its pieces in order.
@@ -715,7 +718,7 @@ public actor LibraryStore {
             defer { sqlite3_finalize(full) }
             bind(full, 1, notebook); bind(full, 2, sourceId)
             if sqlite3_step(full) == SQLITE_ROW {
-                let text = String(cString: sqlite3_column_text(full, 0))
+                let text = sqliteText(full, 0)
                 if !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { return text }
             }
         }
@@ -723,7 +726,7 @@ public actor LibraryStore {
         defer { sqlite3_finalize(s) }
         bind(s, 1, notebook); bind(s, 2, sourceId)
         var parts: [String] = []
-        while sqlite3_step(s) == SQLITE_ROW { parts.append(String(cString: sqlite3_column_text(s, 0))) }
+        while sqlite3_step(s) == SQLITE_ROW { parts.append(sqliteText(s, 0)) }
         return parts.joined(separator: "\n\n")
     }
 
@@ -758,7 +761,7 @@ public actor LibraryStore {
         let keys = try statement("SELECT key FROM meta WHERE key LIKE 'personal:%'")
         var stale: [String] = []
         while sqlite3_step(keys) == SQLITE_ROW {
-            let key = String(cString: sqlite3_column_text(keys, 0))
+            let key = sqliteText(keys, 0)
             if !keep.contains(String(key.dropFirst("personal:".count))) { stale.append(key) }
         }
         sqlite3_finalize(keys)
@@ -862,7 +865,7 @@ public actor LibraryStore {
         var doc: Int32 = 0
         while sqlite3_step(s) == SQLITE_ROW {
             guard sqlite3_column_blob(s, 1) != nil, sqlite3_column_bytes(s, 1) == Self.dims * 2 else { continue }
-            let tokens = String(cString: sqlite3_column_text(s, 0)).lowercased()
+            let tokens = sqliteText(s, 0).lowercased()
                 .split(whereSeparator: \.isWhitespace).map(String.init)
             var tf: [String: Int32] = [:]
             for t in tokens { tf[t, default: 0] += 1 }
@@ -963,9 +966,9 @@ public actor LibraryStore {
             bind(t, 1, notebook); bind(t, 2, key.src); sqlite3_bind_int64(t, 3, Int64(key.idx))
             guard sqlite3_step(t) == SQLITE_ROW else { continue }
             hits.append(.init(notebookId: notebook, notebookTitle: titles[notebook] ?? notebook, sourceId: key.src, chunkIndex: key.idx,
-                              filename: String(cString: sqlite3_column_text(t, 1)), text: String(cString: sqlite3_column_text(t, 0)),
+                              filename: sqliteText(t, 1), text: sqliteText(t, 0),
                               score: scores[item.row], rrf: Float(item.rrf / best),
-                              sourceType: String(cString: sqlite3_column_text(t, 2))))
+                              sourceType: sqliteText(t, 2)))
         }
         return (hits, rows, Date().timeIntervalSince(started))
     }

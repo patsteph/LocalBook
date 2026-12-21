@@ -35,6 +35,14 @@ enum WhatsNew {
                  detail: "Status, live activity, quick capture, the recorder and the agents' actions from the menu bar; ⌃⌥L asks and ⌃⌥N notes from any app."),
             Item(symbol: "keyboard", title: "Keyboard shortcuts for everything",
                  detail: "Help › Keyboard Shortcuts (⌘/) lists them; every pane has one, and the slash menu in Ask reaches the agents."),
+            Item(symbol: "waveform", title: "Recordings as sources",
+                 detail: "Drop an audio or video file on a notebook, or leave one in a watched folder, and it is transcribed on this Mac with minute marks, kept with the original. The strip at the bottom shows how far through the recording it is, with Stop."),
+            Item(symbol: "link.badge.plus", title: "A link is a source in one step",
+                 detail: "Paste a web address alone in the Ask field and press Return: it joins the notebook instead of being asked. /link takes several at once, the Sources pane's + menu has files, a web page, a web search and a watched folder, and a link dropped anywhere on the window is added too."),
+            Item(symbol: "photo.on.rectangle", title: "Pictures inside documents",
+                 detail: "The figures, charts and text in pictures inside PDFs, slide decks and Word files become passages of their source: the text is read on this Mac, figures and charts are described by the answer model in the background, never while an answer is being written."),
+            Item(symbol: "heart.text.square", title: "A health light and a Health section",
+                 detail: "The dot at the bottom of the sidebar is green when the library, models and link are well, and names the first problem when not. Settings › Library › Health lists every check with a repair beside it and can save a report; Settings › General shows the version and checks for updates."),
         ]),
         Section(title: "What changed", items: [
             Item(symbol: "sidebar.left", title: "Sidebar: notebooks, then Agents",
@@ -59,14 +67,10 @@ enum WhatsNew {
                  detail: "The old app kept each chat only while its window was open, so there was nothing to bring. From now on every notebook keeps its conversation across launches."),
         ]),
         Section(title: "Not here yet", items: [
-            Item(symbol: "waveform", title: "Transcribing audio and video files",
-                 detail: "Dropping a recording as a source is on the list; meetings and dictation already transcribe live."),
-            Item(symbol: "photo.on.rectangle", title: "Pictures inside documents",
-                 detail: "Text in images is read; describing figures inside PDFs and slides with the vision model is still to come."),
-            Item(symbol: "camera.viewfinder", title: "The scan pipeline from the phone",
-                 detail: "The Mac camera scans pages; the phone-to-Mac capture sessions of the old app are not ported."),
-            Item(symbol: "heart.text.square", title: "Health portal and update checks",
-                 detail: "The old dashboard pages are not here; the research bench and the model lab are behind Developer tools in Settings › General."),
+            Item(symbol: "camera.viewfinder", title: "Scanning on this Mac",
+                 detail: "The paired iPhone scans pages, several at a time, into a note that arrives here with the next sync. This Mac does not scan with its own camera yet."),
+            Item(symbol: "gauge.with.dots.needle.33percent", title: "The old dashboard pages",
+                 detail: "Health is in Settings › Library now; the research bench and the model lab are behind Developer tools in Settings › General."),
         ]),
     ]
 }

@@ -128,7 +128,7 @@ struct CorrespondentPane: View {
                 Spacer()
                 if let top = item.topCandidate {
                     VStack(alignment: .trailing) {
-                        Text("\(Int(top.confidence * 100)) %").font(.title3.monospacedDigit().weight(.semibold)).foregroundStyle(top.confidence >= 0.6 ? .orange : .secondary)
+                        Text("\(SafeMath.percent(top.confidence)) %").font(.title3.monospacedDigit().weight(.semibold)).foregroundStyle(top.confidence >= 0.6 ? .orange : .secondary)
                         Text("best match: \(top.notebookName)").font(.caption).foregroundStyle(.secondary)
                     }
                 }
