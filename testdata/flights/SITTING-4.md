@@ -2,7 +2,7 @@
 
 About 30 minutes at the Mac, most of it waiting on the model, plus 5 minutes on the phone. Everything is on PR 31
 (branch `claude/project-thread-oj7ne5` → dev; build number 8). **Before:** `git pull origin dev && git log --oneline -1`
-(expect the merge of PR 31, CI green), rebuild in Xcode as a sandboxed build. Test files: `testdata/flights/pictures/`
+(expect the merge of PR 31, CI green on e83dad0), rebuild in Xcode as a sandboxed build. Test files: `testdata/flights/pictures/`
 (a 3-page PDF, a 3-slide deck and a Word note that share three pictures: a revenue bar chart, a memo that is a block of
 text, a floor plan; and `harbor-talk.txt`, a short talk). **Make the recording once** in Terminal:
 `say -o ~/Desktop/harbor-talk.m4a --file-format=m4af -f testdata/flights/pictures/harbor-talk.txt`
