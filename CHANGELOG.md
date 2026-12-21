@@ -31,6 +31,15 @@ All notable changes to LocalBook will be documented in this file.
   itself says when the sign-in took), a stale "sign in first" line in the header goes and the waiting profiles are
   read right away. The window says up front that passkeys and security keys cannot work there (Apple allows them
   only in browsers); use the password or one-time code option.
+- **Browser extension, rebuilt for the Mac app and for Zen.** LocalBook Companion now runs in Chrome, Edge, Brave
+  and Arc (side panel) and in Zen and Firefox (popup and sidebar), from one codebase on WXT. Right-click a page, a
+  selection or a link: **Save to LocalBook** › a notebook; the panel saves the page or a selection, summarizes the
+  page on screen with the Mac's own model, and asks the chosen notebook or the page, with cited sources. Settings ›
+  Agents › **Browser extension › Connect a Browser…** issues the key the extension needs (Zen and Firefox give every
+  install a random origin, so the Chrome-era origin check cannot recognise them; Chromium still connects by its
+  pinned ID as well). New local routes `/browser/summarize` and `/browser/ask`; extension calls are audited like
+  agent calls. Dropped from the old extension (no routes in this app): scrape-assist, automation, transform,
+  research and Collector views. Build and Zen signing notes in `extension/README.md`.
 - **iPhone: scan pages.** The Notes composer's camera button is the system document scanner (edges found,
   perspective fixed, several pages in one go). Every page's text goes in the note, page by page; the first page is
   the note's picture. Falls back to the plain camera where the scanner is not available.
