@@ -23,7 +23,7 @@ extension LibraryStore {
                 bind(insert, 4, c.text); sqlite3_bind_int(insert, 5, c.summary ? 1 : 0)
                 bind(insert, 6, c.filename); bind(insert, 7, c.sourceType)
                 _ = c.vector.withUnsafeBytes { sqlite3_bind_blob(insert, 8, $0.baseAddress, Int32($0.count), Self.transient) }
-                guard sqlite3_step(insert) == SQLITE_DONE else { throw LibraryError.sqlite(String(cString: sqlite3_errmsg(db))) }
+                guard sqlite3_step(insert) == SQLITE_DONE else { throw LibraryError.sqlite(lastError) }
             }
             try exec("COMMIT")
         } catch { try? exec("ROLLBACK"); throw error }
