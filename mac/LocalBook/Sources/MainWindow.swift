@@ -72,14 +72,27 @@ struct MainWindow: View {
                         }
                     }
                     .help(Shortcuts.syncNow.help("Sync with your Mac now"))
-                } else {
-                    Button {
-                        model.showPairing = true
-                    } label: {
-                        Label("Pair with a Mac", systemImage: "laptopcomputer.and.arrow.down")
-                    }
-                    .help("Pair with the Mac that holds your notebooks")
                 }
+                // The one place pairing lives in the window: an iPhone or another Mac pairing with this one, or this
+                // Mac following another's library. The subtitle and the sidebar never mention it (Patrick, 2026-12-21).
+                Menu {
+                    if model.paired, let mac = MacLink.paired {
+                        Text("Following the library on \(mac.name)")
+                        Divider()
+                    }
+                    Button("Let an iPhone or another Mac pair with this one…") {
+                        Task { await model.phoneHost.openPairing() }
+                        SettingsOpener.open("sync")
+                    }
+                    if !model.paired {
+                        Button("Follow another Mac's library…") { model.showPairing = true }
+                    }
+                    Divider()
+                    Button("Sync Settings…") { SettingsOpener.open("sync") }
+                } label: {
+                    Label("Pairing", systemImage: "laptopcomputer.and.iphone")
+                }
+                .help("App and device pairing")
             }
         }
         .modifier(EditPromptsHost())

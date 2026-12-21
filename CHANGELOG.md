@@ -2,6 +2,26 @@
 
 All notable changes to LocalBook will be documented in this file.
 
+## v3.0.1 (8) — Mac, after the first TestFlight round
+
+### Added
+- **Recordings as sources.** Audio and video files dropped on a notebook, or found in a watched folder, are
+  transcribed on the Mac (Apple's speech model or Parakeet) with `[m:ss]` minute marks and kept with the original;
+  the intake strip shows how far through the recording the recognizer is, with Stop.
+- **Health.** The sidebar's status dot is a health light (green when the library, models, disk, phone link and
+  backups are fine; otherwise it names the first problem, and its popover lists the rest). Settings › Library ›
+  Health runs the same checks with a repair beside each (re-embed pending passages, remove orphaned passages,
+  remove duplicate sources, back up now, sync now) and saves a JSON report to the Diagnostics folder.
+- **Version and updates.** Settings › General shows the version and build, opens What's New, and checks for updates
+  (TestFlight for beta builds, the App Store otherwise). What's New also appears once after each update.
+
+### Changed
+- The line under the notebook name says only what is still loading or indexing (and that answers may miss
+  passages until indexing finishes). No pairing statement there, at the status dot, or in the toolbar: pairing
+  lives behind the toolbar's device icon.
+- What's New: recordings and health moved to "New"; "Not here yet" is pictures inside documents, multi-page scans
+  and the old dashboard pages.
+
 ## v3.0.0 — LocalBook for Mac, native (tester build)
 
 **One Swift app for the Mac, no backend, no browser window.** Testers get it through TestFlight, as with the

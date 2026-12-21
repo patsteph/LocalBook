@@ -34,6 +34,8 @@ final class AppModel {
     /// The loopback API for agents, OpenAI-style companions and the browser extension (Settings › Agents).
     let localAPI: LocalAPIController
     let backup = BackupController()
+    /// The health checks behind the light at the foot of the sidebar and Settings › Library › Health.
+    let health = LibraryHealth()
     /// Touch ID lock (Settings › Security).
     let lock = AppLock()
     /// The meeting recorder, one for the app: the Meetings pane shows it, and the menu bar item starts and stops it
@@ -309,19 +311,33 @@ final class AppModel {
         return library.answering || !library.shownQuestion.isEmpty || !library.answerText.isEmpty || library.history.contains { $0.notebookId == id }
     }
 
-    /// One calm line about readiness, for the window subtitle.
+    /// The window subtitle: one calm line while something is still getting ready, and nothing at all when the app is
+    /// ready. Never a word about pairing: a library on this Mac is home, and the pairing of other devices lives behind
+    /// the toolbar's pairing button and Settings › Sync (Patrick, 2026-12-21).
     var readiness: String {
-        guard paired else { return "Not paired with a Mac" }
-        if case .syncing(let line) = library.syncState { return line }
-        if let line = library.indexingLine { return line }
+        if paired, case .syncing(let line) = library.syncState { return line }
+        if let line = library.indexingLine { return line + " — answers may miss passages until it finishes" }
         if case .failed(let why) = library.syncState {
             // The library failing to open lands here too (LibraryModel.open); it is not the Mac being away.
-            return why == LibraryModel.problemMacAway ? "Mac not reachable, showing local copy" : "Library problem: \(why)"
+            if why == LibraryModel.problemMacAway { return paired ? "Mac not reachable, showing local copy" : "" }
+            return "Library problem: \(why)"
         }
         if case .failed = library.searchState { return "Search model needs attention (Settings › Models)" }
         if case .failed = library.answerModelState { return "Answer model needs attention (Settings › Models)" }
-        if library.notebooks.isEmpty { return "Waiting for the first notebook" }
-        return ready ? "Ready" : "Getting ready"
+        if library.notebooks.isEmpty || ready { return "" }
+        return loadingLine
+    }
+
+    /// What is still loading, for the subtitle and the menu bar: the search model first, then the answer model.
+    var loadingLine: String {
+        if let d = library.searchDownload, library.searchState != .ready { return "Downloading the search model \(Int(d * 100))%" }
+        if case .preparing(let line) = library.searchState, !line.isEmpty { return line }
+        if library.searchState != .ready { return "Loading the search model" }
+        switch library.answerModelState {
+        case .downloading(let p): return "Downloading the answer model \(Int(p * 100))%"
+        case .loading, .idle: return "Loading the answer model"
+        default: return "Getting ready"
+        }
     }
 
     /// Search and the answer model are both loaded: a question is answered at once.
@@ -353,6 +369,18 @@ final class AppModel {
         // The speech and speaker models a meeting needs come down now, quietly, never at write-up time.
         Task.detached(priority: .utility) { await MeetingModels.prepare() }
         await offerMigrationIfNeeded()           // first launch next to the old app: one Migrate offer
+        showWhatsNewAfterUpdate()
+    }
+
+    /// The first launch of a new version on a Mac that already had LocalBook shows What's New once (the old app's
+    /// `is_upgrade`); a first launch, and a launch that opens the migration (which ends on What's New), do not.
+    private func showWhatsNewAfterUpdate() {
+        let key = "whatsNewSeen"
+        let now = AppVersion.line
+        let seen = UserDefaults.standard.string(forKey: key)
+        UserDefaults.standard.set(now, forKey: key)
+        guard seen != now, seen != nil || !library.notebooks.isEmpty, !showImport else { return }
+        showWhatsNew = true
     }
 
     /// A notebook made here was created on the paired Mac under its own id: the selection follows it.
