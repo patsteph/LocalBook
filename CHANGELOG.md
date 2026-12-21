@@ -42,6 +42,16 @@ All notable changes to LocalBook will be documented in this file.
 - What's New: recordings, pictures and health moved to "New"; "Not here yet" is multi-page scans and the old
   dashboard pages.
 
+### Fixed
+- **Two crashes in 3.0.0 (7).** The People schedule's first run (150 s after launch) searched a notebook whose
+  passages were still waiting to be embedded after the move, and the keyword ranking numbered rows the vector
+  ranking had skipped (fixed on dev as #30). A notebook whose only People read was a single person also stayed
+  "due" and was re-read on every launch; a single read now counts as a run.
+- **Background jobs degrade instead of trapping.** Every library reader treats a NULL text column as empty text;
+  lookups keyed by name or id keep the first value on a duplicate (People, Correspondent, Insights, sync, Studio,
+  Constellation, the Mac browser); vectors of mismatched length score zero; percentages shown from model-rated
+  scores survive NaN.
+
 ## v3.0.0 — LocalBook for Mac, native (tester build)
 
 **One Swift app for the Mac, no backend, no browser window.** Testers get it through TestFlight, as with the
