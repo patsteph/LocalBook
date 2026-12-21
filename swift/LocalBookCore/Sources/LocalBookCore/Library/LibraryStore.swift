@@ -850,13 +850,18 @@ public actor LibraryStore {
 
     private func bm25Index(for notebook: String, epsilon: Double) throws -> BM25Index {
         if let hit = bm25[notebook] { return hit }
-        let s = try statement("SELECT text FROM chunks WHERE notebook_id=? ORDER BY source_id, chunk_index")
+        // The SAME rows, in the SAME order, as `loadMatrix`: a document number here is a row of the vector block, and
+        // `search` indexes `rowKeys` with it. A passage still waiting for its vector (copied in by the migration before
+        // the search model was here) is in neither, or the keyword hit points past the end of the block (crash on the
+        // first question after a folder migration, 3.0.0 (7), 2026-12-20). It joins both once `setVector` fills it.
+        let s = try statement("SELECT text, vector FROM chunks WHERE notebook_id=? ORDER BY source_id, chunk_index")
         defer { sqlite3_finalize(s) }
         bind(s, 1, notebook)
         var index = BM25Index()
         var docFreq: [String: Int] = [:]
         var doc: Int32 = 0
         while sqlite3_step(s) == SQLITE_ROW {
+            guard sqlite3_column_blob(s, 1) != nil, sqlite3_column_bytes(s, 1) == Self.dims * 2 else { continue }
             let tokens = String(cString: sqlite3_column_text(s, 0)).lowercased()
                 .split(whereSeparator: \.isWhitespace).map(String.init)
             var tf: [String: Int32] = [:]
@@ -951,6 +956,7 @@ public actor LibraryStore {
         let titles = Dictionary(uniqueKeysWithValues: notebooks().map { ($0.id, $0.title) })
         var hits: [LibraryHit] = []
         for item in fused.prefix(params.hybridK) {
+            guard rowKeys.indices.contains(item.row) else { continue }      // never past the block, whatever the index says
             let key = rowKeys[item.row]
             let t = try statement("SELECT text, filename, source_type FROM chunks WHERE notebook_id=? AND source_id=? AND chunk_index=?")
             defer { sqlite3_finalize(t) }
