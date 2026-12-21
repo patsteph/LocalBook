@@ -276,18 +276,75 @@ public struct JourneyTurn: Codable, Identifiable, Sendable, Hashable {
     public var sourcesUsed: [String]
     public var filenames: [String]
     public var timestamp: Date
-    /// The old app's binary: 0.3 when the answer read as a miss, 0.7 otherwise.
+    /// How sure the answer was, 0…1. Measured from the passages the answer cited (`scored` is true) when the turn
+    /// was recorded with their confidences; otherwise the old app's binary, 0.3 when the answer read as a miss and
+    /// 0.7 for everything else, which every turn carried before 2026-12-21 and every imported old-app turn still does.
     public var confidence: Double
+    /// True when `confidence` was measured from the answer's citations rather than the old 0.3/0.7 binary. Turns
+    /// written before the measure existed decode as false, and the Journey shows them without a percentage.
+    public var scored: Bool
     /// Where it was asked: `ask`, `curator` (across notebooks), `canvas` (chat with a selection), `agent`.
     public var origin: String
 
-    enum CodingKeys: String, CodingKey { case id, notebookId = "notebook_id", question = "query", answerPreview = "answer_preview", sourcesUsed = "sources_used", filenames = "topics", timestamp, confidence, origin }
+    enum CodingKeys: String, CodingKey { case id, notebookId = "notebook_id", question = "query", answerPreview = "answer_preview", sourcesUsed = "sources_used", filenames = "topics", timestamp, confidence, scored, origin }
 
-    public init(id: String = UUID().uuidString, notebookId: String, question: String, answer: String, sourcesUsed: [String], filenames: [String], timestamp: Date = Date(), origin: String = "ask") {
+    /// `citationScores`: the Mac's confidence of each passage offered to the model, in citation order ([1] first).
+    /// Pass them to record a measured confidence; leave them nil for the old binary.
+    public init(id: String = UUID().uuidString, notebookId: String, question: String, answer: String, sourcesUsed: [String], filenames: [String], timestamp: Date = Date(), origin: String = "ask", citationScores: [Double]? = nil) {
         self.id = id; self.notebookId = notebookId; self.question = question
         self.answerPreview = JourneyTurn.preview(answer)
         self.sourcesUsed = sourcesUsed; self.filenames = filenames; self.timestamp = timestamp; self.origin = origin
-        self.confidence = CanvasGaps.readsAsMiss(answer) ? 0.3 : 0.7
+        if let citationScores {
+            self.confidence = JourneyTurn.measure(answer: answer, citationScores: citationScores)
+            self.scored = true
+        } else {
+            self.confidence = CanvasGaps.readsAsMiss(answer) ? 0.3 : 0.7
+            self.scored = false
+        }
+    }
+
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        id = try c.decode(String.self, forKey: .id)
+        notebookId = try c.decode(String.self, forKey: .notebookId)
+        question = try c.decode(String.self, forKey: .question)
+        answerPreview = try c.decodeIfPresent(String.self, forKey: .answerPreview) ?? ""
+        sourcesUsed = try c.decodeIfPresent([String].self, forKey: .sourcesUsed) ?? []
+        filenames = try c.decodeIfPresent([String].self, forKey: .filenames) ?? []
+        timestamp = try c.decode(Date.self, forKey: .timestamp)
+        confidence = try c.decodeIfPresent(Double.self, forKey: .confidence) ?? 0.7
+        scored = try c.decodeIfPresent(Bool.self, forKey: .scored) ?? false
+        origin = try c.decodeIfPresent(String.self, forKey: .origin) ?? "ask"
+    }
+
+    /// How sure an answer was, from the confidences of the passages it was given (each the Mac's per-citation
+    /// confidence, the number the old app showed as high/medium/low beside a citation):
+    /// - an answer that reads as a miss, or one given no passages, is 0.3 at most;
+    /// - otherwise the mean confidence of the passages the answer actually cites ([1], [2]…), or of all the passages
+    ///   it was given when it cites none, so an answer leaning on one strong passage reads surer than one spread over
+    ///   weak ones; an answer that cites none of several passages it was given is held under 0.5.
+    /// Never above 0.98: the model can still be wrong about a perfect passage.
+    public static func measure(answer: String, citationScores: [Double]) -> Double {
+        let scores = citationScores.map { min(max($0, 0), 1) }
+        if scores.isEmpty { return 0.2 }
+        if CanvasGaps.readsAsMiss(answer) { return min(0.3, scores.reduce(0, +) / Double(scores.count)) }
+        var cited = citedNumbers(in: answer).filter { $0 >= 1 && $0 <= scores.count }.map { scores[$0 - 1] }
+        if cited.isEmpty, scores.count == 1 { cited = scores }     // one passage given (a spreadsheet answer): that is what it leaned on
+        let mean: Double
+        if cited.isEmpty { mean = min(0.49, scores.reduce(0, +) / Double(scores.count)) }
+        else { mean = cited.reduce(0, +) / Double(cited.count) }
+        return min(0.98, max(0.05, mean))
+    }
+
+    /// The citation numbers an answer uses: `[1]`, `[2, 3]`, `[1][4]`.
+    public static func citedNumbers(in answer: String) -> Set<Int> {
+        guard let re = try? NSRegularExpression(pattern: #"\[(\d{1,2}(?:\s*,\s*\d{1,2})*)\]"#) else { return [] }
+        var out = Set<Int>()
+        for m in re.matches(in: answer, range: NSRange(answer.startIndex..., in: answer)) {
+            guard let r = Range(m.range(at: 1), in: answer) else { continue }
+            for part in answer[r].split(separator: ",") { if let n = Int(part.trimmingCharacters(in: .whitespaces)) { out.insert(n) } }
+        }
+        return out
     }
 
     public static func preview(_ answer: String, limit: Int = 400) -> String {

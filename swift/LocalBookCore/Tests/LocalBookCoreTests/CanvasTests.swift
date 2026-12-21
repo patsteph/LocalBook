@@ -26,6 +26,36 @@ import Testing
         #expect(gaps.count == 1 && gaps[0].reason == "the answer wasn't in your sources")
     }
 
+    @Test func measuredConfidenceFollowsTheCitedPassages() {
+        // One strong passage cited: as sure as that passage, not a flat 0.7.
+        let strong = JourneyTurn(notebookId: "nb", question: "Where is HQ?", answer: "Austin [1].", sourcesUsed: ["s1", "s2"], filenames: ["a.pdf", "b.pdf"], citationScores: [0.91, 0.35, 0.22])
+        #expect(strong.scored && abs(strong.confidence - 0.91) < 1e-9)
+        // Two passages cited: their mean.
+        let two = JourneyTurn(notebookId: "nb", question: "q", answer: "Austin [1] since 2017 [3].", sourcesUsed: [], filenames: [], citationScores: [0.9, 0.5, 0.3])
+        #expect(abs(two.confidence - 0.6) < 1e-9)
+        // Cites nothing it was given: mean of what it had, held under 0.5.
+        let uncited = JourneyTurn(notebookId: "nb", question: "q", answer: "Austin, I think.", sourcesUsed: [], filenames: [], citationScores: [0.9, 0.8])
+        #expect(uncited.confidence < 0.5)
+        // A miss stays low whatever the passages scored; no passages at all is lower still.
+        let miss = JourneyTurn(notebookId: "nb", question: "q", answer: "I couldn't find that in your documents.", sourcesUsed: [], filenames: [], citationScores: [0.9])
+        #expect(miss.confidence <= 0.3)
+        let none = JourneyTurn(notebookId: "nb", question: "q", answer: "Anything.", sourcesUsed: [], filenames: [], citationScores: [])
+        #expect(none.confidence < 0.3 && none.scored)
+        // Never certain, never a wild number.
+        let perfect = JourneyTurn(notebookId: "nb", question: "q", answer: "Yes [1][2].", sourcesUsed: [], filenames: [], citationScores: [1.0, 1.4])
+        #expect(perfect.confidence <= 0.98)
+        #expect(JourneyTurn.citedNumbers(in: "a [1], b [2, 3] c [12] [x]") == [1, 2, 3, 12])
+        // Without scores the old binary stays, and is marked as such.
+        #expect(!turn("q", "Austin [1].").scored)
+    }
+
+    @Test func oldJourneyLinesDecodeAsUnscored() throws {
+        let line = #"{"id":"t0","notebook_id":"nb","query":"Who?","answer_preview":"Rosa [1].","sources_used":["s1"],"topics":["a.pdf"],"timestamp":"2025-07-01T10:00:00Z","confidence":0.7,"origin":"ask"}"#
+        let d = JSONDecoder(); d.dateDecodingStrategy = .iso8601
+        let t = try d.decode(JourneyTurn.self, from: Data(line.utf8))
+        #expect(!t.scored && t.confidence == 0.7 && t.filenames == ["a.pdf"])
+    }
+
     @Test func buildsMergesAndKeepsPlaces() {
         let turns = [turn("Who founded it?", "Rosa Alvarez founded it in 2014 [1].", sources: ["s1", "s2"]), turn("@collector status", "ok"), turn("Where is HQ?", "Austin [1].", sources: ["s2"])]
         let sources = [CanvasPopulate.SourceRef(id: "s1", title: "history.md"), CanvasPopulate.SourceRef(id: "s2", title: "press.md"), CanvasPopulate.SourceRef(id: "s9", title: "unused.md")]
