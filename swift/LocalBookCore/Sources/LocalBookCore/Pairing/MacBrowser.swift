@@ -71,7 +71,7 @@ public final class MacBrowser {
     }
 
     private func apply(results: Set<NWBrowser.Result>) {
-        let previous = Dictionary(uniqueKeysWithValues: macs.map { ($0.id, $0.reachability) })
+        let previous = Dictionary(macs.map { ($0.id, $0.reachability) }, uniquingKeysWith: { a, _ in a })
         macs = results.compactMap { r in
             guard case .service(let name, _, _, _) = r.endpoint else { return nil }
             var deviceId: String?

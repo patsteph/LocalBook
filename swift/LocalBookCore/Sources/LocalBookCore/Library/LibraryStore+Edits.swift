@@ -40,10 +40,10 @@ extension LibraryStore {
         defer { sqlite3_finalize(s) }
         var out: [PendingEdit] = []
         while sqlite3_step(s) == SQLITE_ROW {
-            let json = String(cString: sqlite3_column_text(s, 2))
+            let json = sqliteText(s, 2)
             let body = (try? JSONSerialization.jsonObject(with: Data(json.utf8)) as? [String: String]) ?? [:]
-            out.append(.init(seq: sqlite3_column_int64(s, 0), kind: String(cString: sqlite3_column_text(s, 1)), body: body,
-                             created: String(cString: sqlite3_column_text(s, 3))))
+            out.append(.init(seq: sqlite3_column_int64(s, 0), kind: sqliteText(s, 1), body: body,
+                             created: sqliteText(s, 3)))
         }
         return out
     }

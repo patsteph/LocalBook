@@ -38,6 +38,7 @@ enum SourceKinds {
         var parts = [label(s.type)]
         if let d = StudioPull.parseDate(s.created) { parts.append(d.formatted(date: .abbreviated, time: .omitted)) }
         parts.append(size)
+        if s.pictures > 0 { parts.append(s.pictures == 1 ? "1 picture" : "\(s.pictures) pictures") }
         if s.isLocal { parts.append("made on this Mac") }
         return parts.joined(separator: " · ")
     }
@@ -95,6 +96,15 @@ struct SourcesPane: View {
             HStack(spacing: 8) {
                 TextField("Filter sources", text: $search).textFieldStyle(.roundedBorder)
                 Menu {
+                    Button("Add Files…") { NotificationCenter.default.post(name: .addSources, object: nil) }
+                    Button("Add Web Page…") { NotificationCenter.default.post(name: .addWebPage, object: nil) }
+                    Button("Find Sources on the Web…") { NotificationCenter.default.post(name: .findSources, object: nil) }
+                    Divider()
+                    Button("Watch a Folder…") { NotificationCenter.default.post(name: .watchFolder, object: nil) }
+                } label: { Image(systemName: "plus") }
+                    .menuStyle(.borderlessButton).fixedSize()
+                    .help("Add sources: files, a web page, a web search, a watched folder")
+                Menu {
                     Picker("Order", selection: $newestFirst) {
                         Text("Newest first").tag(true)
                         Text("A to Z").tag(false)
@@ -125,7 +135,7 @@ struct SourcesPane: View {
                         Image(systemName: SourceKinds.symbol(s.type)).foregroundStyle(.tint).frame(width: 22)
                         VStack(alignment: .leading, spacing: 2) {
                             Text(s.name).lineLimit(2)
-                            Text(SourceKinds.detail(s)).font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                            Text(model.library.pictureWork[s.id] ?? SourceKinds.detail(s)).font(.caption).foregroundStyle(.secondary).lineLimit(1)
                         }
                     }
                     .tag(s.id)
@@ -160,7 +170,8 @@ struct SourcesPane: View {
             ContentUnavailableView {
                 Label(notebook?.title ?? "Sources", systemImage: "doc.text")
             } description: {
-                Text(sources.isEmpty ? "Sources arrive with the next sync." : "Choose a source to read it. Press ⌘↓ to open it in its own window.")
+                Text(sources.isEmpty ? "Drop files or a web link here, or use the + above: files (⌘O), a web page (⇧⌘L), a web search."
+                                     : "Choose a source to read it. Press ⌘↓ to open it in its own window.")
             }
         }
     }

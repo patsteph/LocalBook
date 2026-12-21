@@ -123,7 +123,7 @@ struct CanvasPane: View {
                     let r = await engine.elicit(node.id, intent: intent, library: library)
                     var parts: [String] = []
                     if let j = r.joined, let card = layout.node(j) { parts.append("Joined “\(card.title)”."); collapsed.remove(j) } else { parts.append("Started a card of its own.") }
-                    if !r.nearest.isEmpty { parts.append("Nearest: " + r.nearest.map { "\($0.title) (\(Int($0.score * 100))%)" }.joined(separator: ", ")) }
+                    if !r.nearest.isEmpty { parts.append("Nearest: " + r.nearest.map { "\($0.title) (\(SafeMath.percent($0.score))%)" }.joined(separator: ", ")) }
                     elicited = parts.joined(separator: " ")
                 }
             }
@@ -744,7 +744,7 @@ struct CanvasPane: View {
                     let other = c.a == n.id ? c.b : c.a
                     Circle().fill(Color(canvasHex: "#f59e0b").opacity(0.5 + c.score * 0.5)).frame(width: 9, height: 9)
                         .overlay(Circle().stroke(Color(canvasHex: "#f59e0b"), lineWidth: 1))
-                        .help("Suggested: “\(layout.node(other)?.title ?? other)” (\(Int(c.score * 100))%). Click to join them.")
+                        .help("Suggested: “\(layout.node(other)?.title ?? other)” (\(SafeMath.percent(c.score))%). Click to join them.")
                         .onTapGesture { engine.connect(n.id, other); selection = [n.id, other] }
                 }
             }

@@ -240,7 +240,7 @@ public final class CollectorEngine {
                 var c = CollectedItem(title: r.title, url: r.url, content: r.summary.isEmpty ? r.snippet : r.summary, sourceName: r.site, sourceType: "research", sourceURL: "research: \(topic)")
                 c.relevanceScore = max(0.5, r.quality); c.sourceTrust = 0.7; c.freshnessScore = 0.8
                 c.overallConfidence = min(1, 0.5 * c.relevanceScore + 0.3 * c.sourceTrust + 0.2 * c.freshnessScore)
-                c.confidenceReasons = ["Found by research on “\(topic)”", r.quality > 0 ? "Quality \(Int(r.quality * 100)) %" : "Not read in depth"]
+                c.confidenceReasons = ["Found by research on “\(topic)”", r.quality > 0 ? "Quality \(SafeMath.percent(r.quality)) %" : "Not read in depth"]
                 c.expiresAt = Date().addingTimeInterval(Double(CollectorScoring.expiryDays) * 86_400)
                 s.items.append(c); added += 1
                 EventLog.record("collector_found", notebook: notebook, title: c.title, detail: r.url)

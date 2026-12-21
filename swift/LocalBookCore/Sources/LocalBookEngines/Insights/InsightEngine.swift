@@ -77,7 +77,7 @@ public final class InsightEngine {
             // Name the strongest relations (up to 30 pairs, in batches of ten).
             let top = graph.edges.prefix(30)
             var relations: [(a: String, b: String, relation: String)] = []
-            let names = Dictionary(uniqueKeysWithValues: graph.nodes.map { ($0.id, $0.name) })
+            let names = Dictionary(graph.nodes.map { ($0.id, $0.name) }, uniquingKeysWith: { a, _ in a })
             for (i, batch) in stride(from: 0, to: top.count, by: 15).map({ Array(top[$0..<min($0 + 15, top.count)]) }).enumerated() {
                 self.status = "Naming the connections… \(i + 1) of \((top.count + 14) / 15)"
                 self.progress = 0.8 + 0.2 * Double(i) / Double(max(1, (top.count + 14) / 15))
