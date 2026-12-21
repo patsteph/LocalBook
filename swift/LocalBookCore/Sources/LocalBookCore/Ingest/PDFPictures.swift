@@ -102,7 +102,7 @@ public enum PDFPictures {
         guard let cfData = CGPDFStreamCopyData(stream, &format) else { return nil }
         let data = cfData as Data
         switch format {
-        case .JPEG, .jpegEncoded, .JPEG2000:
+        case .jpegEncoded, .JPEG2000:
             // Decodable as they are; make sure, so a broken stream never reaches the describer.
             guard let source = CGImageSourceCreateWithData(cfData, nil), CGImageSourceGetCount(source) > 0 else { return nil }
             return ExtractedPicture(data: data, width: Int(w), height: Int(h), page: page, label: "Page \(page)")
