@@ -14,7 +14,7 @@ public struct CompanionIdentity: Sendable, Equatable {
 /// `key_hash = sha256(salt + token)`, tokens `lb-` + 43 url-safe characters), so a key issued by either app verifies
 /// in the other once the file is copied over. Verification compares against every record with no early exit.
 public final class CompanionKeys: @unchecked Sendable {
-    public static let scopes = ["llm", "mcp", "audio", "memory", "events", "all_notebooks"]
+    public static let scopes = ["llm", "mcp", "audio", "memory", "events", "all_notebooks", "browser"]
     public static let prefix = "lb-"
     public static let storeVersion = 2
     public static let fileName = "companion_keys.json"

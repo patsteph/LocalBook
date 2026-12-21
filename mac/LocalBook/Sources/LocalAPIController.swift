@@ -16,7 +16,7 @@ final class LocalAPIController {
     private(set) var proposals: [Proposals.Proposal] = []
     private(set) var memories: [MemoryStore.Memory] = []
     /// A key just issued, shown once; nil after the sheet is dismissed.
-    var freshKey: (companion: String, token: String)?
+    var freshKey: (companion: String, token: String, scopes: [String])?
     var problem: String?
 
     let store = CompanionKeys()
@@ -62,7 +62,7 @@ final class LocalAPIController {
     }
 
     func issue(_ name: String, scopes: [String]) {
-        do { let token = try store.issue(name, scopes: scopes); freshKey = (name.trimmingCharacters(in: .whitespaces), token); problem = nil }
+        do { let token = try store.issue(name, scopes: scopes); freshKey = (name.trimmingCharacters(in: .whitespaces), token, scopes); problem = nil }
         catch { problem = error.localizedDescription }
         refresh()
     }
@@ -87,6 +87,19 @@ final class LocalAPIController {
         do { _ = try await bridge?.memory?.add(.core, text: text, category: category, source: "you") } catch { problem = error.localizedDescription }
         refresh()
     }
+
+    // MARK: the browser extension's key
+
+    /// The one companion the browser extension is; its key carries only the `browser` scope.
+    static let browserCompanion = "browser-extension"
+    var browserKey: CompanionKeys.Record? { keys.first { $0.companionId == Self.browserCompanion } }
+    func issueBrowserKey() { issue(Self.browserCompanion, scopes: [LocalAPI.browserScope]) }
+
+    static let browserSteps = """
+    1. Install LocalBook Companion: Chrome, Edge, Brave or Arc load the unpacked folder from the release zip (chrome://extensions › Developer mode › Load unpacked); Zen and Firefox open the signed .xpi from the same release.
+    2. Click the extension's icon, open its settings (the gear) and paste the key. The address stays http://127.0.0.1:\(LocalAPI.port).
+    3. Browse. Right-click a page or a selection for "Save to LocalBook", or open the panel to capture, summarize and ask.
+    """
 
     // MARK: ready-to-paste setup, as Settings › Companions showed it
 

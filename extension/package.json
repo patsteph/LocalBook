@@ -1,52 +1,28 @@
 {
-  "name": "localbook-extension",
+  "name": "localbook-companion",
   "displayName": "LocalBook Companion",
-  "version": "2.5.5",
-  "description": "Your research companion - capture, summarize, and explore web content with LocalBook",
+  "version": "3.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Save pages, selections and videos into LocalBook, summarize the page on screen, and ask your notebooks. Everything stays on your Mac.",
   "scripts": {
-    "dev": "plasmo dev --no-open",
+    "dev": "wxt",
+    "dev:firefox": "wxt -b firefox",
     "prebuild": "node scripts/sync-version.mjs",
-    "clean": "rm -rf build .plasmo",
-    "build": "rm -rf build/LocalBook-Extension && plasmo build && mv build/chrome-mv3-prod build/LocalBook-Extension",
-    "package": "plasmo package"
+    "build": "wxt build -b chrome && wxt build -b firefox",
+    "zip": "node scripts/sync-version.mjs && wxt zip -b chrome && wxt zip -b firefox",
+    "check": "tsc --noEmit",
+    "postinstall": "wxt prepare"
   },
   "dependencies": {
-    "plasmo": "0.90.5",
-    "react": "18.2.0",
-    "react-dom": "18.2.0"
+    "react": "^18.3.1",
+    "react-dom": "^18.3.1"
   },
   "devDependencies": {
-    "@types/chrome": "0.0.268",
-    "@types/react": "18.2.0",
-    "@types/react-dom": "18.2.0",
-    "autoprefixer": "10.4.16",
-    "postcss": "8.4.32",
-    "svgo": "^3.3.2",
-    "tailwindcss": "3.4.0",
-    "typescript": "5.3.3"
-  },
-  "overrides": {
-    "sharp": "^0.35.3",
-    "content-security-policy-parser": "^0.6.0"
-  },
-  "manifest": {
-    "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEA1i8wBUyKF7CAh3MZIvPSjaMS8dLpmzWYk/dTFUH0ZU1RIPAK98iBode4O978oJZoj8RGktc6ieCo3Y7g27Ka5c9JXfbuAknpq03tPjpIltHiWByQTlgrEdlSfWDoOqz4M3ZnnkOF4nVyH2TJqq+TrNyDiHAoYuvj5UGMS49ZR503q5O//CwRGebO5DpgIDDELIuOjXmRgSqupiGWYEPktjQOweum84J6ovDaOInvCb0vTXOXRDFPLrzXTOz+Y56zIEW/cfoIP+lSK4+/XtXM+OtPXmUs4iCMVc9sYHcZQX6FM3tbZlvU7tpOY4w3OGP2I1ophgDIIggFV/fjtE4qHQIDAQAB",
-    "host_permissions": [
-      "<all_urls>"
-    ],
-    "permissions": [
-      "storage",
-      "tabs",
-      "scripting",
-      "contextMenus",
-      "notifications",
-      "alarms",
-      "sidePanel",
-      "bookmarks",
-      "history"
-    ],
-    "side_panel": {
-      "default_path": "sidepanel.html"
-    }
+    "@types/react": "^18.3.12",
+    "@types/react-dom": "^18.3.1",
+    "@wxt-dev/module-react": "^1.1.3",
+    "typescript": "^5.6.3",
+    "wxt": "^0.21.5"
   }
 }

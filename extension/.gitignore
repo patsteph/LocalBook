@@ -1,10 +1,11 @@
-# Build output (Plasmo)
-build/
-.plasmo/
-out/
-
-# TypeScript incremental-compile cache — a build artifact, not source
+# WXT build output and generated types
+.output/
+.wxt/
 tsconfig.tsbuildinfo
 
 # Deps
 node_modules/
+
+# The Chrome Web Store / AMO signing keys never live here
+*.pem
+web-ext-artifacts/
