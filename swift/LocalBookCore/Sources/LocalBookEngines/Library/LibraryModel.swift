@@ -574,7 +574,8 @@ public final class LibraryModel {
         JourneyStore.append(JourneyTurn(notebookId: nb, question: shownQuestion, answer: answerText,
                                         sourcesUsed: Array(Set(answerSources.map(\.sourceId))).sorted(),
                                         filenames: Array(Set(answerSources.map(\.filename))).sorted(),
-                                        origin: answerSources.contains { $0.notebookId != nb } ? "curator" : "ask"))
+                                        origin: answerSources.contains { $0.notebookId != nb } ? "curator" : "ask",
+                                        citationScores: answerSources.map { Double($0.score) }))
         EventLog.record("question_asked", notebook: nb, title: shownQuestion, detail: JourneyTurn.preview(answerText, limit: 160))
     }
 

@@ -256,7 +256,14 @@ struct ConstellationPane: View {
             HStack(spacing: 6) {
                 Text(t.timestamp.formatted(.relative(presentation: .named))).font(.caption2).foregroundStyle(.secondary)
                 Text("·").font(.caption2).foregroundStyle(.secondary)
-                Text("\(SafeMath.percent(t.confidence))% sure").font(.caption2).foregroundStyle(t.confidence < 0.5 ? .orange : .secondary)
+                if t.scored {
+                    Text("\(SafeMath.percent(t.confidence))% sure").font(.caption2).foregroundStyle(t.confidence < 0.5 ? .orange : .secondary)
+                        .help("Measured from how well the passages the answer cited matched the question")
+                } else {
+                    // Turns from before confidence was measured (and every turn brought over from the old app) only
+                    // know whether the answer was found; showing them all as "70% sure" said nothing.
+                    Text(t.confidence < 0.5 ? "not found" : "answered").font(.caption2).foregroundStyle(t.confidence < 0.5 ? .orange : .secondary)
+                }
                 Text("·").font(.caption2).foregroundStyle(.secondary)
                 Text("\(t.sourcesUsed.count) source\(t.sourcesUsed.count == 1 ? "" : "s")").font(.caption2).foregroundStyle(.secondary)
             }

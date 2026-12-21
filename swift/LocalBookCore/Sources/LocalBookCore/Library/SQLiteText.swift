@@ -11,9 +11,13 @@ func sqliteText(_ s: OpaquePointer?, _ column: Int32) -> String {
 
 public enum SafeMath {
     /// `Int(x * 100)` traps on NaN or infinity; scores parsed from model output or divided by zero can be either.
+    /// Truncates like `Int(x * 100)`, but a value that is a whole percent to within a ten-thousandth counts as that
+    /// percent (Float(0.7) * 100 is 69.99999 in Double); NaN is 0, infinities clamp to ±1,000,000.
     public static func percent<T: BinaryFloatingPoint>(_ x: T) -> Int {
         let d = Double(x)
-        guard d.isFinite else { return 0 }
-        return Int(max(-1_000_000, min(1_000_000, d * 100)))
+        guard !d.isNaN else { return 0 }
+        let scaled = d * 100
+        let nudged = scaled + (scaled >= 0 ? 1e-4 : -1e-4)
+        return Int(max(-1_000_000, min(1_000_000, nudged.rounded(.towardZero))))
     }
 }
