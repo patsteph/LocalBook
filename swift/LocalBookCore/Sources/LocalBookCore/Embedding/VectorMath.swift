@@ -7,7 +7,8 @@ public enum VectorMath {
     }
 
     public static func dot(_ a: [Float], _ b: [Float]) -> Float {
-        precondition(a.count == b.count)
+        // Mismatched lengths (a vector from another model, a half-written row) score zero instead of trapping.
+        guard a.count == b.count else { return 0 }
         var s: Float = 0
         for i in 0..<a.count { s += a[i] * b[i] }
         return s

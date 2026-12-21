@@ -57,9 +57,9 @@ public actor MemoryStore {
     private static func now() -> String { ISO8601DateFormatter().string(from: Date()) }
 
     private func row(_ s: OpaquePointer) -> Memory {
-        Memory(id: String(cString: sqlite3_column_text(s, 0)), kind: Kind(rawValue: String(cString: sqlite3_column_text(s, 1))) ?? .archival,
-               category: String(cString: sqlite3_column_text(s, 2)), text: String(cString: sqlite3_column_text(s, 3)),
-               source: String(cString: sqlite3_column_text(s, 4)), created: String(cString: sqlite3_column_text(s, 5)), updated: String(cString: sqlite3_column_text(s, 6)))
+        Memory(id: sqliteText(s, 0), kind: Kind(rawValue: sqliteText(s, 1)) ?? .archival,
+               category: sqliteText(s, 2), text: sqliteText(s, 3),
+               source: sqliteText(s, 4), created: sqliteText(s, 5), updated: sqliteText(s, 6))
     }
 
     // MARK: writing

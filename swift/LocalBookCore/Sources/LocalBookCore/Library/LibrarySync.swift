@@ -130,7 +130,7 @@ public enum LibrarySync {
                 try await store.setMeta("personal:" + nb.id, String(decoding: data, as: UTF8.self))
             }
         }
-        let local = Dictionary(uniqueKeysWithValues: await store.notebooks().map { ($0.id, $0.digest) })
+        let local = Dictionary(await store.notebooks().map { ($0.id, $0.digest) }, uniquingKeysWith: { a, _ in a })
         for (i, nb) in manifest.notebooks.enumerated() {
             let datesKnown = await store.meta("created:\(nb.id)") == "1"                      // older copies learn their dates once, from the (small) source list
             if local[nb.id] == nb.digest && datesKnown { progress("\(nb.title): up to date"); continue }
@@ -138,7 +138,7 @@ public enum LibrarySync {
             progress("\(nb.title): comparing (\(i + 1) of \(manifest.notebooks.count))…")
             let remote = try await call(mac, "\(root)/sources", ["notebook_id": nb.id], as: Sources.self, bytes: &sum.bytes)
             let have = await store.sourceHashes(notebook: nb.id)
-            let remoteHashes = Dictionary(uniqueKeysWithValues: remote.sources.map { ($0.sourceId, $0.hash) })
+            let remoteHashes = Dictionary(remote.sources.map { ($0.sourceId, $0.hash) }, uniquingKeysWith: { a, _ in a })
             let removed = have.keys.filter { remoteHashes[$0] == nil && !$0.hasPrefix(LibraryStore.localNotePrefix) }   // notes made on this phone are not the Mac's to remove
             let resend = remote.sources.filter { have[$0.sourceId] != $0.hash }.map(\.sourceId)
             sum.sourcesRemoved += removed.count

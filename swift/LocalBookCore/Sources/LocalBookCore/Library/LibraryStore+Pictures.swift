@@ -70,9 +70,9 @@ extension LibraryStore {
         for (i, f) in formats.enumerated() { bind(s, Int32(i + 1), f) }
         var out: [PictureCandidate] = []
         while sqlite3_step(s) == SQLITE_ROW {
-            out.append(.init(notebookId: String(cString: sqlite3_column_text(s, 0)), sourceId: String(cString: sqlite3_column_text(s, 1)),
-                             title: String(cString: sqlite3_column_text(s, 2)), format: String(cString: sqlite3_column_text(s, 3)),
-                             file: String(cString: sqlite3_column_text(s, 4))))
+            out.append(.init(notebookId: sqliteText(s, 0), sourceId: sqliteText(s, 1),
+                             title: sqliteText(s, 2), format: sqliteText(s, 3),
+                             file: sqliteText(s, 4)))
         }
         return out
     }

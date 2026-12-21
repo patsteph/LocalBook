@@ -147,6 +147,9 @@ public final class PeopleEngine {
     public func collect(_ personId: String, notebook: LibraryNotebookInfo, library: LibraryModel, trigger: String = "manual") async {
         guard !running.contains(personId), var p = member(personId, in: notebook.id) else { return }
         running.insert(personId); defer { running.remove(personId); status[notebook.id] = nil }
+        // One person read by hand counts as a run too: without this, a notebook whose only read was a single person
+        // stayed "due" and the schedule re-read it 150 s after every launch (the build 7 crash path, 2026-12-21).
+        update(notebook.id) { $0.lastCollectionRun = Date() }
         error = nil
         let before = ProfileChanges.Snapshot(p)
         var problems: [String] = []

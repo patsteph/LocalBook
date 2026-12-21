@@ -33,7 +33,7 @@ public enum StudioPull {
         do {
             let data = try await post("list", [:])
             let remote = try JSONDecoder().decode(Listing.self, from: data).items
-            let local = Dictionary(uniqueKeysWithValues: StudioStore.all(notebook: nil).map { ($0.id, $0) })
+            let local = Dictionary(StudioStore.all(notebook: nil).map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
             let hidden = StudioSync.read(StudioSync.hiddenURL)
             let deleting = StudioSync.read(StudioSync.deleteQueueURL)
             let remoteIds = Set(remote.map(\.id))
@@ -56,7 +56,7 @@ public enum StudioPull {
                 let ask = batch.map { ["kind": $0.kind, "id": $0.id] }
                 let reply = try await post("get", ["items": ask])
                 guard let got = (try JSONSerialization.jsonObject(with: reply) as? [String: Any])?["items"] as? [[String: Any]] else { continue }
-                let byId = Dictionary(uniqueKeysWithValues: got.compactMap { g in (g["id"] as? String).map { ($0, g) } })
+                let byId = Dictionary(got.compactMap { g in (g["id"] as? String).map { ($0, g) } }, uniquingKeysWith: { a, _ in a })
                 for r in batch {
                     guard let g = byId[r.id], var item = make(r, g) else { continue }
                     if let old = local[r.id], old.mediaFile != nil, item.mediaFile == old.mediaFile { item.mediaBytes = old.mediaBytes }

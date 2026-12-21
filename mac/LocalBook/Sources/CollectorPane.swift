@@ -108,7 +108,7 @@ struct CollectorPane: View {
                 }
                 Spacer()
                 VStack(alignment: .trailing) {
-                    Text("\(Int(item.overallConfidence * 100)) %").font(.title3.monospacedDigit().weight(.semibold)).foregroundStyle(item.overallConfidence >= 0.7 ? .green : (item.overallConfidence >= 0.45 ? .orange : .secondary))
+                    Text("\(SafeMath.percent(item.overallConfidence)) %").font(.title3.monospacedDigit().weight(.semibold)).foregroundStyle(item.overallConfidence >= 0.7 ? .green : (item.overallConfidence >= 0.45 ? .orange : .secondary))
                     if let e = item.expiresAt { Text("expires \(e.formatted(date: .abbreviated, time: .omitted))").font(.caption2).foregroundStyle(.tertiary) }
                 }
             }
@@ -377,8 +377,8 @@ struct ResearchJobCard: View {
 
     static func scoreLine(_ r: ResearchJob.Result) -> String? {
         var parts: [String] = []
-        if let f = r.fit { parts.append("fit \(Int(f * 100)) %") }
-        if r.quality > 0 { parts.append("quality \(Int(r.quality * 100)) %") }
+        if let f = r.fit { parts.append("fit \(SafeMath.percent(f)) %") }
+        if r.quality > 0 { parts.append("quality \(SafeMath.percent(r.quality)) %") }
         return parts.isEmpty ? nil : parts.joined(separator: " · ")
     }
 

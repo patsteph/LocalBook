@@ -785,7 +785,7 @@ struct VisualItemView: View {
 
     /// The SVG and PDF files to share, written once per drawing.
     private func writeFiles() {
-        files = Dictionary(uniqueKeysWithValues: VisualFiles.Kind.allCases.filter { $0 != .png }.compactMap { k in VisualFiles.write(spec, title: title, as: k).map { (k, $0) } })
+        files = Dictionary(VisualFiles.Kind.allCases.filter { $0 != .png }.compactMap { k in VisualFiles.write(spec, title: title, as: k).map { (k, $0) } }, uniquingKeysWith: { a, _ in a })
     }
 
     var body: some View {

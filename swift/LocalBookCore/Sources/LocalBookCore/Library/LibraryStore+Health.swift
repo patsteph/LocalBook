@@ -77,7 +77,7 @@ extension LibraryStore {
             guard let s = try? statement(sql) else { continue }
             defer { sqlite3_finalize(s) }
             while sqlite3_step(s) == SQLITE_ROW {
-                let notebook = String(cString: sqlite3_column_text(s, 0)), source = String(cString: sqlite3_column_text(s, 1))
+                let notebook = sqliteText(s, 0), source = sqliteText(s, 1)
                 if out.contains(where: { $0.notebookId == notebook && $0.sourceId == source }) { continue }
                 out.append(.init(notebookId: notebook, sourceId: source, title: sourceTitle(notebook: notebook, sourceId: source)))
             }
