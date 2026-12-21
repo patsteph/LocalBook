@@ -416,7 +416,7 @@ struct HealthSection: View {
     @Environment(AppModel.self) private var model
     @State private var savedReport: URL?
 
-    private var health: LibraryHealth { model.health }
+    private var health: LibraryHealth { model.libraryHealth }
 
     var body: some View {
         Section {
@@ -465,7 +465,7 @@ struct HealthLight: View {
 
     private var state: (color: Color, word: String, detail: String) {
         let library = model.library
-        let health = model.health
+        let health = model.libraryHealth
         if model.paired, case .syncing(let line) = library.syncState { return (.yellow, "Syncing…", line) }
         if let line = library.indexingLine { return (.yellow, "Indexing…", line + "\nNotebooks answer as their passages come in.") }
         if case .failed(let why) = library.syncState {
@@ -492,9 +492,9 @@ struct HealthLight: View {
         .buttonStyle(.plain)
         .help(s.detail)
         .popover(isPresented: $showing, arrowEdge: .top) { popover(s) }
-        .task { await model.health.run(model: model) }
-        .onReceive(clock) { _ in Task { await model.health.run(model: model) } }
-        .onReceive(NotificationCenter.default.publisher(for: .librarySynced)) { _ in Task { await model.health.run(model: model) } }
+        .task { await model.libraryHealth.run(model: model) }
+        .onReceive(clock) { _ in Task { await model.libraryHealth.run(model: model) } }
+        .onReceive(NotificationCenter.default.publisher(for: .librarySynced)) { _ in Task { await model.libraryHealth.run(model: model) } }
         .accessibilityElement(children: .combine)
         .accessibilityLabel("\(s.word). \(s.detail)")
     }
@@ -502,7 +502,7 @@ struct HealthLight: View {
     private func popover(_ s: (color: Color, word: String, detail: String)) -> some View {
         VStack(alignment: .leading, spacing: 8) {
             HStack(spacing: 8) { Circle().fill(s.color).frame(width: 10, height: 10); Text(s.word).font(.headline) }
-            ForEach(model.health.checks) { check in
+            ForEach(model.libraryHealth.checks) { check in
                 HStack(alignment: .firstTextBaseline, spacing: 8) {
                     Circle().fill(check.status.color).frame(width: 7, height: 7)
                     Text(check.title).font(.callout)

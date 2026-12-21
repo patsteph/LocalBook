@@ -35,7 +35,7 @@ final class AppModel {
     let localAPI: LocalAPIController
     let backup = BackupController()
     /// The health checks behind the light at the foot of the sidebar and Settings › Library › Health.
-    let health = LibraryHealth()
+    let libraryHealth = LibraryHealth()
     /// Touch ID lock (Settings › Security).
     let lock = AppLock()
     /// The meeting recorder, one for the app: the Meetings pane shows it, and the menu bar item starts and stops it
