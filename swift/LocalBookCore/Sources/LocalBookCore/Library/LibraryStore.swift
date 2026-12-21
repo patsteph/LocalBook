@@ -194,7 +194,7 @@ public actor LibraryStore {
         return stmt
     }
 
-    private static let transient = unsafeBitCast(-1, to: sqlite3_destructor_type.self)
+    static let transient = unsafeBitCast(-1, to: sqlite3_destructor_type.self)
 
     func bind(_ stmt: OpaquePointer, _ index: Int32, _ value: String) {
         sqlite3_bind_text(stmt, index, value, -1, Self.transient)
@@ -494,13 +494,16 @@ public actor LibraryStore {
         public let pieces: Int; public let characters: Int; public let created: String
         /// The kept original (a path under the app's files, or an absolute path in a watched folder), when there is one.
         public var file: String? = nil
+        /// Passages describing the pictures inside the source (figures, charts, text in images).
+        public var pictures: Int = 0
         public var isLocal: Bool { id.hasPrefix("local:") }
     }
 
     public func sources(notebook: String) -> [SourceInfo] {
         guard let s = try? statement("""
             SELECT c.source_id, MIN(c.filename), MIN(c.source_type), COUNT(*), SUM(LENGTH(c.text)), COALESCE(MAX(r.created), ''),
-                   (SELECT t.file FROM source_text t WHERE t.notebook_id = c.notebook_id AND t.source_id = c.source_id)
+                   (SELECT t.file FROM source_text t WHERE t.notebook_id = c.notebook_id AND t.source_id = c.source_id),
+                   (SELECT COUNT(*) FROM chunks p WHERE p.notebook_id = c.notebook_id AND p.source_id = c.source_id AND p.chunk_index >= \(Self.pictureIndex))
             FROM chunks c LEFT JOIN sources r ON r.notebook_id = c.notebook_id AND r.source_id = c.source_id
             WHERE c.notebook_id=? AND c.summary=0 AND c.chunk_index < \(Self.pictureIndex)
             GROUP BY c.source_id ORDER BY COALESCE(MAX(r.created), '') DESC, MIN(c.filename) COLLATE NOCASE
@@ -512,7 +515,7 @@ public actor LibraryStore {
             let file = sqlite3_column_text(s, 6).map { String(cString: $0) }
             out.append(.init(id: String(cString: sqlite3_column_text(s, 0)), notebookId: notebook, name: String(cString: sqlite3_column_text(s, 1)),
                              type: String(cString: sqlite3_column_text(s, 2)), pieces: Int(sqlite3_column_int64(s, 3)), characters: Int(sqlite3_column_int64(s, 4)),
-                             created: String(cString: sqlite3_column_text(s, 5)), file: file))
+                             created: String(cString: sqlite3_column_text(s, 5)), file: file, pictures: Int(sqlite3_column_int64(s, 7))))
         }
         return out
     }

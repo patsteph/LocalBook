@@ -38,6 +38,7 @@ enum SourceKinds {
         var parts = [label(s.type)]
         if let d = StudioPull.parseDate(s.created) { parts.append(d.formatted(date: .abbreviated, time: .omitted)) }
         parts.append(size)
+        if s.pictures > 0 { parts.append(s.pictures == 1 ? "1 picture" : "\(s.pictures) pictures") }
         if s.isLocal { parts.append("made on this Mac") }
         return parts.joined(separator: " · ")
     }
@@ -125,7 +126,7 @@ struct SourcesPane: View {
                         Image(systemName: SourceKinds.symbol(s.type)).foregroundStyle(.tint).frame(width: 22)
                         VStack(alignment: .leading, spacing: 2) {
                             Text(s.name).lineLimit(2)
-                            Text(SourceKinds.detail(s)).font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                            Text(model.library.pictureWork[s.id] ?? SourceKinds.detail(s)).font(.caption).foregroundStyle(.secondary).lineLimit(1)
                         }
                     }
                     .tag(s.id)

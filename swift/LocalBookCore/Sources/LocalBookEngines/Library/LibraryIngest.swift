@@ -47,6 +47,7 @@ extension LibraryModel {
         let report = try await ingestText(text, title: title ?? url.lastPathComponent, format: format, notebook: notebook, url: link, enrich: enrich,
                                           sourceId: sourceId, file: file, progress: progress)
         await indexTables(url, format: format, notebook: notebook, sourceId: sourceId, filename: title ?? url.lastPathComponent)
+        if let file { schedulePictures(notebook: notebook, sourceId: sourceId, title: title ?? url.lastPathComponent, format: format, file: file) }
         return report
     }
 

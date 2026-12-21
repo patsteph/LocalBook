@@ -12,6 +12,12 @@ All notable changes to LocalBook will be documented in this file.
   backups are fine; otherwise it names the first problem, and its popover lists the rest). Settings › Library ›
   Health runs the same checks with a repair beside each (re-embed pending passages, remove orphaned passages,
   remove duplicate sources, back up now, sync now) and saves a JSON report to the Diagnostics folder.
+- **Pictures inside documents.** The embedded pictures of a PDF (CoreGraphics), a slide deck or a Word file (the
+  package's media) become passages of their source, at most 60 a document: the text in a picture is read with Vision
+  (240 characters or more means no model call), figures and charts are described by the answer model with its
+  vision tower (at most 25 a document), one at a time, after the text and never while an answer streams. The
+  Sources pane counts them and offers Describe Pictures (Again); Settings › Library can run the pass over every
+  source that was never looked at.
 - **Version and updates.** Settings › General shows the version and build, opens What's New, and checks for updates
   (TestFlight for beta builds, the App Store otherwise). What's New also appears once after each update.
 
@@ -19,8 +25,8 @@ All notable changes to LocalBook will be documented in this file.
 - The line under the notebook name says only what is still loading or indexing (and that answers may miss
   passages until indexing finishes). No pairing statement there, at the status dot, or in the toolbar: pairing
   lives behind the toolbar's device icon.
-- What's New: recordings and health moved to "New"; "Not here yet" is pictures inside documents, multi-page scans
-  and the old dashboard pages.
+- What's New: recordings, pictures and health moved to "New"; "Not here yet" is multi-page scans and the old
+  dashboard pages.
 
 ## v3.0.0 — LocalBook for Mac, native (tester build)
 

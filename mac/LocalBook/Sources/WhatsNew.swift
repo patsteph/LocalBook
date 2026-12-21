@@ -37,6 +37,8 @@ enum WhatsNew {
                  detail: "Help › Keyboard Shortcuts (⌘/) lists them; every pane has one, and the slash menu in Ask reaches the agents."),
             Item(symbol: "waveform", title: "Recordings as sources",
                  detail: "Drop an audio or video file on a notebook, or leave one in a watched folder, and it is transcribed on this Mac with minute marks, kept with the original. The strip at the bottom shows how far through the recording it is, with Stop."),
+            Item(symbol: "photo.on.rectangle", title: "Pictures inside documents",
+                 detail: "The figures, charts and text in pictures inside PDFs, slide decks and Word files become passages of their source: the text is read on this Mac, figures and charts are described by the answer model in the background, never while an answer is being written."),
             Item(symbol: "heart.text.square", title: "A health light and a Health section",
                  detail: "The dot at the bottom of the sidebar is green when the library, models and link are well, and names the first problem when not. Settings › Library › Health lists every check with a repair beside it and can save a report; Settings › General shows the version and checks for updates."),
         ]),
@@ -63,8 +65,6 @@ enum WhatsNew {
                  detail: "The old app kept each chat only while its window was open, so there was nothing to bring. From now on every notebook keeps its conversation across launches."),
         ]),
         Section(title: "Not here yet", items: [
-            Item(symbol: "photo.on.rectangle", title: "Pictures inside documents",
-                 detail: "Text in a dropped picture is read; describing the figures and charts inside PDFs, slides and Word files with the vision model is still to come."),
             Item(symbol: "camera.viewfinder", title: "Multi-page scans",
                  detail: "A page photographed on the paired iPhone arrives here as a note already; the old app's multi-page scan sessions are not ported, and this Mac does not scan pages itself."),
             Item(symbol: "gauge.with.dots.needle.33percent", title: "The old dashboard pages",

@@ -314,6 +314,7 @@ struct LibrarySettings: View {
                     Button("Show in Finder") { NSWorkspace.shared.activateFileViewerSelecting([AppFolders.base]) }
                 }
             }
+            PicturesSection()
             Section {
                 if folders.isEmpty {
                     Text("No folders yet. A watched folder is read every five minutes; new and changed files become sources of its notebook. Nothing in the folder is ever written.")
@@ -370,5 +371,36 @@ struct LibrarySettings: View {
     private func lastScan(_ f: LibraryStore.WatchedFolder) -> String {
         guard let at = f.lastScan, let date = ISO8601DateFormatter().date(from: at) else { return "not scanned yet" }
         return "last scan \(date.formatted(.relative(presentation: .named))): \(f.lastReport ?? "")"
+    }
+}
+
+
+/// Settings › Library › Pictures in documents: what the background pass is doing, and a way to run it over every
+/// PDF, deck and Word file that was never looked at (sources that arrived before this build, or while the answer
+/// model could not look).
+struct PicturesSection: View {
+    @Environment(AppModel.self) private var model
+    @State private var queued: Int?
+
+    var body: some View {
+        Section {
+            Text("Figures, charts and text in pictures inside PDFs, slide decks and Word files become passages of their source. The text in a picture is read here; figures and charts are described by the answer model when it can look at pictures, one at a time, never while an answer is being written.")
+                .font(.callout).foregroundStyle(.secondary)
+            if !model.library.answerModelSeesImages {
+                Label("The answer model cannot look at pictures yet, so only the text in them is read.", systemImage: "eye.slash")
+                    .font(.callout).foregroundStyle(.secondary)
+            }
+            HStack {
+                if let line = model.library.pictureWork.values.first {
+                    ProgressView().controlSize(.small)
+                    Text(line).font(.callout).foregroundStyle(.secondary).lineLimit(1)
+                } else if let queued {
+                    Text(queued == 0 ? "Every source has been looked at." : "\(queued) source\(queued == 1 ? "" : "s") queued.")
+                        .font(.callout).foregroundStyle(.secondary)
+                }
+                Spacer()
+                Button("Describe Pictures in All Sources") { Task { queued = await model.library.schedulePendingPictures() } }
+            }
+        } header: { Text("Pictures in documents") }
     }
 }
