@@ -37,6 +37,8 @@ enum WhatsNew {
                  detail: "Help › Keyboard Shortcuts (⌘/) lists them; every pane has one, and the slash menu in Ask reaches the agents."),
             Item(symbol: "waveform", title: "Recordings as sources",
                  detail: "Drop an audio or video file on a notebook, or leave one in a watched folder, and it is transcribed on this Mac with minute marks, kept with the original. The strip at the bottom shows how far through the recording it is, with Stop."),
+            Item(symbol: "link.badge.plus", title: "A link is a source in one step",
+                 detail: "Paste a web address alone in the Ask field and press Return: it joins the notebook instead of being asked. /link takes several at once, the Sources pane's + menu has files, a web page, a web search and a watched folder, and a link dropped anywhere on the window is added too."),
             Item(symbol: "photo.on.rectangle", title: "Pictures inside documents",
                  detail: "The figures, charts and text in pictures inside PDFs, slide decks and Word files become passages of their source: the text is read on this Mac, figures and charts are described by the answer model in the background, never while an answer is being written."),
             Item(symbol: "heart.text.square", title: "A health light and a Health section",

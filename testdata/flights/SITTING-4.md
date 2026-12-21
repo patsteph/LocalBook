@@ -71,6 +71,15 @@ text, a floor plan; and `harbor-talk.txt`, a short talk). **Make the recording o
     Settings › Library › Pictures in documents › **Describe Pictures in All Sources**: "Every source has been looked at."
     (or "n sources queued." on a library with older PDFs, which then run one after another).
 
+## D2. A link as a source (2 minutes)
+
+18a. In Harbor Lights' Ask field paste `https://en.wikipedia.org/wiki/Lighthouse` and nothing else. **Pass:** the send
+    button becomes a link icon (hover "Add this page as a source"); Return adds the page (the strip at the bottom
+    reads "Reading en.wikipedia.org…") and the field is empty. A sentence that contains a link still asks.
+18b. Type `/link`, Return (empty): the Add a web page sheet opens. Escape. Type `/link ` then paste two addresses
+    separated by a space, Return: both are added. Sources pane: the **+** menu lists Add Files…, Add Web Page…, Find
+    Sources on the Web…, Watch a Folder…; on an empty notebook the pane says files or a link can be dropped.
+
 ## E. Phone scans (5 minutes, iPhone, same build of the iPhone app)
 
 19. Notes › new note: the camera button reads **Scan** (document viewfinder icon). Tap it: the system scanner finds the

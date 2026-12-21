@@ -43,6 +43,10 @@ enum SlashCommands {
         SlashCommand(name: "sources", title: "Add Sources", symbol: "plus.rectangle.on.folder", hint: "Press Return to choose files", group: .action) { _, _ in
             NotificationCenter.default.post(name: .addSources, object: nil)
         },
+        SlashCommand(name: "link", title: "Add Web Page", symbol: "link.badge.plus", hint: "Paste one or more web addresses, or press Return to type them", group: .action) { text, model in
+            let links = IntakeModel.links(in: text)
+            if links.isEmpty { model.linkDraft = text } else { model.addLinks(links) }
+        },
         SlashCommand(name: "record", title: "Start Meeting Recording", symbol: "record.circle", hint: "Press Return to open the recorder", group: .action) { _, _ in
             NotificationCenter.default.post(name: .startMeetingRecording, object: nil)
         },
