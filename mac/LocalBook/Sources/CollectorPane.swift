@@ -275,15 +275,20 @@ struct RemovableChips: View {
     var body: some View {
         if items.isEmpty { Text("None yet").font(.caption).foregroundStyle(.secondary) }
         else {
-            HStack(spacing: 6) {
+            // Chips wrap onto new lines at their natural width; a row that squeezed them broke every phrase into
+            // syllables (Patrick's screenshot, 2026-12-21).
+            ChipFlow(spacing: 6) {
                 ForEach(items, id: \.self) { w in
-                    HStack(spacing: 3) {
-                        Text(w).font(.caption)
+                    HStack(spacing: 4) {
+                        Text(w).font(.caption).lineLimit(1).fixedSize()
                         Button { remove(w) } label: { Image(systemName: "xmark").font(.system(size: 8, weight: .bold)) }.buttonStyle(.borderless)
+                            .help("Remove")
                     }
                     .padding(.horizontal, 8).padding(.vertical, 3).background(Color.accentColor.opacity(0.12), in: Capsule())
+                    .fixedSize()
                 }
             }
+            .frame(maxWidth: .infinity, alignment: .leading)
         }
     }
 }
