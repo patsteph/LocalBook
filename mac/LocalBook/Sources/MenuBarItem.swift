@@ -85,8 +85,8 @@ extension AppModel {
         }
         if case .failed = library.searchState { return "Search model needs attention" }
         if case .failed = library.answerModelState { return "Answer model needs attention" }
-        if library.notebooks.isEmpty { return paired ? "Waiting for the first notebook" : "Not paired with a Mac" }
-        return ready ? "Ready" : "Getting ready"
+        if library.notebooks.isEmpty { return "No notebooks yet" }
+        return ready ? "Ready" : loadingLine
     }
 
     var health: Health {

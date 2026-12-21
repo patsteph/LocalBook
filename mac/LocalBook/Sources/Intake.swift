@@ -184,16 +184,11 @@ final class IntakeModel {
             report.notes += 1
         } else if type.conforms(to: .audio) || type.conforms(to: .movie) {
             status = "Transcribing \(url.lastPathComponent)…"
-            let copy = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString + "." + url.pathExtension)
-            try FileManager.default.copyItem(at: url, to: copy)
-            defer { try? FileManager.default.removeItem(at: copy) }
-            let words = try await MediaTranscriber.shared.transcribe(copy)
-            guard !words.isEmpty else { throw LabError.model("no speech was found in \(url.lastPathComponent)") }
-            // The transcript is a source in its own right (summary, questions, citations), with the recording kept beside it.
-            let sourceId = LibraryModel.newSourceId()
-            let kept = try? LibraryModel.keepOriginal(url, notebook: notebook, sourceId: sourceId)
-            try await library.ingestText(words, title: url.lastPathComponent, format: type.conforms(to: .audio) ? "audio" : "video", notebook: notebook, url: nil,
-                                         sourceId: sourceId, file: kept) { [weak self] s in self?.status = s }
+            // The transcript is a source in its own right (summary, questions, citations), with the recording kept beside
+            // it; the strip shows how far through the recording the recognizer is, with Stop.
+            try await MediaTranscriber.shared.track { stopper, fraction in
+                try await library.ingestMedia(url, notebook: notebook, stopper: stopper, progress: { [weak self] s in self?.status = s }, fraction: fraction)
+            }
             report.sources += 1
         } else if type.conforms(to: .commaSeparatedText) || ["xlsx", "pptx", "csv", "xls", "ppt", "ods", "epub", "ipynb", "svg"].contains(url.pathExtension.lowercased()) {
             try await library.ingestFile(url, notebook: notebook) { [weak self] s in self?.status = s }
@@ -408,6 +403,17 @@ struct IntakeStrip: View {
 
     private func title(_ id: String) -> String { model.library.notebooks.first { $0.id == id }?.title ?? "the notebook" }
 
+    private var transcriber: MediaTranscriber { MediaTranscriber.shared }
+
+    /// The bar follows the batch; for a lone recording it follows the recognizer through the file instead.
+    private func barValue(_ intake: IntakeModel) -> Double? {
+        if intake.total > 1 {
+            let within = transcriber.busy ? transcriber.progress : 0
+            return (Double(intake.done) + within) / Double(intake.total)
+        }
+        return transcriber.busy ? transcriber.progress : nil
+    }
+
     private func working(_ intake: IntakeModel) -> some View {
         VStack(spacing: 0) {
             Divider()
@@ -422,10 +428,16 @@ struct IntakeStrip: View {
                 if intake.total > 1 {
                     Text("\(min(intake.done + 1, intake.total)) of \(intake.total)").font(.caption.monospacedDigit()).foregroundStyle(.secondary)
                 }
-                ProgressView().controlSize(.small)
+                if transcriber.busy {
+                    // A recording being transcribed: how far through it, and a way out of a long one.
+                    Text("\(Int(transcriber.progress * 100))%").font(.caption.monospacedDigit()).foregroundStyle(.secondary)
+                    Button("Stop") { transcriber.cancel() }.controlSize(.small).help("Stop transcribing this recording")
+                } else {
+                    ProgressView().controlSize(.small)
+                }
             }
             .padding(.horizontal, 16).padding(.vertical, 8)
-            ProgressView(value: intake.total > 1 ? Double(intake.done) / Double(intake.total) : nil)
+            ProgressView(value: barValue(intake))
                 .progressViewStyle(.linear).controlSize(.mini)
                 .padding(.horizontal, 16).padding(.bottom, 6)
         }

@@ -25,8 +25,8 @@ extension LibraryStore {
             let halves = blob.assumingMemoryBound(to: Float16.self)
             var v = [Float](repeating: 0, count: Self.dims)
             for i in 0..<Self.dims { v[i] = Float(halves[i]) }
-            out.append(ChunkVector(sourceId: String(cString: sqlite3_column_text(s, 0)), chunkIndex: Int(sqlite3_column_int64(s, 1)),
-                                   filename: String(cString: sqlite3_column_text(s, 2)), text: String(cString: sqlite3_column_text(s, 3)), vector: v))
+            out.append(ChunkVector(sourceId: sqliteText(s, 0), chunkIndex: Int(sqlite3_column_int64(s, 1)),
+                                   filename: sqliteText(s, 2), text: sqliteText(s, 3), vector: v))
         }
         return out
     }
@@ -40,7 +40,7 @@ extension LibraryStore {
         sqlite3_bind_int64(s, 2, Int64(limit))
         var out: [(String, String, String)] = []
         while sqlite3_step(s) == SQLITE_ROW {
-            out.append((String(cString: sqlite3_column_text(s, 0)), String(cString: sqlite3_column_text(s, 1)), String(cString: sqlite3_column_text(s, 2))))
+            out.append((sqliteText(s, 0), sqliteText(s, 1), sqliteText(s, 2)))
         }
         return out
     }

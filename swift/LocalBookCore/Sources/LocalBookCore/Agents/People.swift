@@ -5,30 +5,49 @@ import Foundation
 /// the changes seen between reads, and the coaching insights the model wrote from all of it against the notebook.
 /// Field names follow the old `PersonProfile` / `PeopleNotebookConfig` so an old `people_config` reads here.
 public enum SocialPlatform: String, Codable, Sendable, CaseIterable, Identifiable {
-    case linkedin, twitter, github, instagram, personalSite = "personal_site"
+    case linkedin, twitter, github, instagram, bluesky, reddit, personalSite = "personal_site"
     public var id: String { rawValue }
     public var label: String {
-        switch self { case .linkedin: "LinkedIn"; case .twitter: "X / Twitter"; case .github: "GitHub"; case .instagram: "Instagram"; case .personalSite: "Personal site" }
+        switch self {
+        case .linkedin: "LinkedIn"; case .twitter: "X / Twitter"; case .github: "GitHub"; case .instagram: "Instagram"
+        case .bluesky: "Bluesky"; case .reddit: "Reddit"; case .personalSite: "Personal site"
+        }
     }
     public var placeholder: String {
         switch self {
         case .linkedin: "https://linkedin.com/in/username"; case .twitter: "https://x.com/username"; case .github: "https://github.com/username"
-        case .instagram: "https://instagram.com/username"; case .personalSite: "https://example.com"
+        case .instagram: "https://instagram.com/username"; case .bluesky: "https://bsky.app/profile/handle.bsky.social"
+        case .reddit: "https://www.reddit.com/user/username"; case .personalSite: "https://example.com"
         }
     }
-    /// Whether the site shows a profile only to someone signed in (the old Playwright sessions).
+    /// Whether the site shows a profile only to someone signed in (the old Playwright sessions). Bluesky profiles are
+    /// public; Reddit's are public today, so its sign-in is offered but not required.
     public var needsSignIn: Bool { self == .linkedin || self == .twitter || self == .instagram }
+    /// Sites the Setup tab offers a sign-in for: the ones that need it, and Reddit in case it starts asking.
+    public var offersSignIn: Bool { needsSignIn || self == .reddit }
     public var loginURL: URL? {
         switch self {
         case .linkedin: URL(string: "https://www.linkedin.com/login")
         case .twitter: URL(string: "https://x.com/i/flow/login")
         case .instagram: URL(string: "https://www.instagram.com/accounts/login/")
+        case .reddit: URL(string: "https://www.reddit.com/login/")
         default: nil
         }
     }
     /// The cookie domains that show a sign-in happened.
     public var cookieDomains: [String] {
-        switch self { case .linkedin: ["linkedin.com"]; case .twitter: ["x.com", "twitter.com"]; case .instagram: ["instagram.com"]; default: [] }
+        switch self {
+        case .linkedin: ["linkedin.com"]; case .twitter: ["x.com", "twitter.com"]; case .instagram: ["instagram.com"]
+        case .reddit: ["reddit.com"]; default: []
+        }
+    }
+    /// The cookie each site sets once someone is really signed in; the sites set other cookies on the login page
+    /// itself, so those alone prove nothing.
+    public var sessionCookieNames: [String] {
+        switch self {
+        case .linkedin: ["li_at"]; case .twitter: ["auth_token"]; case .instagram: ["sessionid"]; case .reddit: ["reddit_session"]
+        default: []
+        }
     }
     /// The platform an address belongs to; anything unknown is a personal site.
     public static func detect(_ url: String) -> SocialPlatform {
@@ -37,6 +56,8 @@ public enum SocialPlatform: String, Codable, Sendable, CaseIterable, Identifiabl
         if host.contains("x.com") || host.contains("twitter.com") { return .twitter }
         if host.contains("github.com") { return .github }
         if host.contains("instagram.com") { return .instagram }
+        if host.contains("bsky.app") || host.contains("bsky.social") { return .bluesky }
+        if host.contains("reddit.com") { return .reddit }
         return .personalSite
     }
 }
@@ -552,7 +573,13 @@ public enum ActivityAnalysis {
     }
 
     static func posts(of person: PersonProfile, platform: SocialPlatform) -> [SocialPost] {
-        switch platform { case .linkedin: person.linkedinPosts; case .twitter: person.tweets; case .instagram: person.instagramPosts; case .personalSite: person.blogPosts; case .github: [] }
+        switch platform {
+        case .linkedin: person.linkedinPosts
+        case .twitter: person.tweets
+        case .instagram: person.instagramPosts
+        case .personalSite, .bluesky, .reddit: person.blogPosts.filter { $0.platform == platform.rawValue || ($0.platform.isEmpty && platform == .personalSite) }
+        case .github: []
+        }
     }
 
     public static func analyze(_ person: PersonProfile, now: Date = Date()) -> ActivityProfile {
@@ -812,7 +839,10 @@ public enum PeoplePrompts {
             case .linkedin: p.linkedinPosts = posts
             case .twitter: p.tweets = posts
             case .instagram: p.instagramPosts = posts
-            case .personalSite: p.blogPosts = posts
+            case .personalSite, .bluesky, .reddit:
+                // Bluesky and Reddit posts share the blog list (the old profile had no field for them), told apart
+                // by each post's platform.
+                p.blogPosts = p.blogPosts.filter { $0.platform != platform.rawValue } + posts
             case .github: break
             }
         }

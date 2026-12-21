@@ -96,46 +96,43 @@ final class Dictation {
     }
 }
 
-/// Turns an audio file or a video into text on this Mac with the same on-device recognizer the meeting recorder uses.
+/// The one recording being transcribed on this Mac (a drop, a note from a video, a watched folder's file), so the
+/// intake strip can show how far along it is and stop it. The work itself is `MediaTranscript` in the package, the
+/// same path the folder scanner and the phone use.
 @MainActor @Observable
 final class MediaTranscriber {
     static let shared = MediaTranscriber()
 
     private(set) var busy = false
     private(set) var status = ""
+    /// 0…1 of the way through the recording.
     private(set) var progress = 0.0
     private var stopper = LongTranscriber.Stopper()
 
     func cancel() { stopper.stop() }
 
-    func transcribe(_ source: URL) async throws -> String {
+    /// Runs `work` with a fresh stopper and a progress sink, holding `busy` meanwhile. One at a time.
+    func track<T>(_ work: (LongTranscriber.Stopper, @escaping @MainActor (Double) -> Void) async throws -> T) async throws -> T {
         guard !busy else { throw LongTranscriber.Failure(text: "Already transcribing something.") }
         busy = true; progress = 0; status = "Getting ready…"; stopper = LongTranscriber.Stopper()
-        let hold = KeepAwake.begin(reason: "Transcribing")
-        defer { busy = false; status = ""; hold.end() }
-
-        let asset = AVURLAsset(url: source)
-        guard try await !asset.loadTracks(withMediaType: .audio).isEmpty else { throw LongTranscriber.Failure(text: "There is no sound in that file.") }
-        let total = max(1, try await asset.load(.duration).seconds)
-
-        var audioURL = source
-        var extracted: URL?
-        defer { if let extracted { try? FileManager.default.removeItem(at: extracted) } }
-        if ["mov", "mp4", "m4v"].contains(source.pathExtension.lowercased()) {
-            status = "Taking the sound from the video…"
-            let temp = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString + ".m4a")
-            guard let export = AVAssetExportSession(asset: asset, presetName: AVAssetExportPresetAppleM4A) else { throw LongTranscriber.Failure(text: "Couldn't read the video's sound.") }
-            try await export.export(to: temp, as: .m4a)
-            audioURL = temp; extracted = temp
+        defer { busy = false; status = ""; progress = 0 }
+        let stop = stopper
+        return try await work(stop) { [weak self] fraction in
+            // Whole percents only: an @Observable written on every word re-renders the strip too often (62c54f8).
+            guard let self, Int(fraction * 100) != Int(self.progress * 100) else { return }
+            self.progress = fraction
         }
+    }
 
-        status = "Transcribing…"
-        let words = try await LongTranscriber.transcribe(audioURL, total: total, stopper: stopper,
-            step: { text in Task { @MainActor in MediaTranscriber.shared.status = text } },
-            progress: { fraction in Task { @MainActor in MediaTranscriber.shared.progress = fraction } })
-        var text = ""
-        for w in words { text = LongTranscriber.join(text, w.text) }
-        return text.trimmingCharacters(in: .whitespacesAndNewlines)
+    /// A video or an audio file into text, for a note.
+    func transcribe(_ source: URL) async throws -> String {
+        try await track { stopper, fraction in
+            let hold = KeepAwake.begin(reason: "Transcribing")
+            defer { hold.end() }
+            return try await MediaTranscript.transcribe(source, stopper: stopper,
+                                                        status: { text in Task { @MainActor in MediaTranscriber.shared.status = text } },
+                                                        progress: { f in Task { @MainActor in fraction(f) } }).text
+        }
     }
 }
 

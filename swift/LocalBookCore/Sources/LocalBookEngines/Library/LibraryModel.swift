@@ -88,6 +88,10 @@ public final class LibraryModel {
         public let lowConfidence: Bool; let cacheHit: Bool
     }
     public private(set) var answering = false
+    /// Pictures inside documents being looked at: source id → what is happening to it (Sources pane line).
+    public internal(set) var pictureWork: [String: String] = [:]
+    var pictureQueue: [LibraryStore.PictureCandidate] = []
+    var pictureWorker: Task<Void, Never>?
     private var generation: Task<Void, Never>?
     public var gemma: ModelContainer?
     /// The answer model can look at a picture: it was loaded with its vision tower (the Mac), so the visuals critic can run.

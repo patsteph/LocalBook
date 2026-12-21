@@ -2,6 +2,56 @@
 
 All notable changes to LocalBook will be documented in this file.
 
+## v3.0.1 (8) — Mac, after the first TestFlight round
+
+### Added
+- **Recordings as sources.** Audio and video files dropped on a notebook, or found in a watched folder, are
+  transcribed on the Mac (Apple's speech model or Parakeet) with `[m:ss]` minute marks and kept with the original;
+  the intake strip shows how far through the recording the recognizer is, with Stop.
+- **Health.** The sidebar's status dot is a health light (green when the library, models, disk, phone link and
+  backups are fine; otherwise it names the first problem, and its popover lists the rest). Settings › Library ›
+  Health runs the same checks with a repair beside each (re-embed pending passages, remove orphaned passages,
+  remove duplicate sources, back up now, sync now) and saves a JSON report to the Diagnostics folder.
+- **Pictures inside documents.** The embedded pictures of a PDF (CoreGraphics), a slide deck or a Word file (the
+  package's media) become passages of their source, at most 60 a document: the text in a picture is read with Vision
+  (240 characters or more means no model call), figures and charts are described by the answer model with its
+  vision tower (at most 25 a document), one at a time, after the text and never while an answer streams. The
+  Sources pane counts them and offers Describe Pictures (Again); Settings › Library can run the pass over every
+  source that was never looked at.
+- **Version and updates.** Settings › General shows the version and build, opens What's New, and checks for updates
+  (TestFlight for beta builds, the App Store otherwise). What's New also appears once after each update.
+
+- **A web address is a source in one step.** Paste or type a link alone in the Ask field and press Return: it is
+  added to the notebook instead of asked (the send button turns into a link icon). `/link` in the Ask field takes
+  one or more addresses; the Sources pane has a **+** menu (files, a web page, a web search, a watched folder) and its
+  empty state says that files and links can be dropped. File › Add Web Page… (⇧⌘L) and dropping a link were there
+  already.
+- **People sign-ins.** Bluesky (public, no sign-in) and Reddit (sign-in optional) join the platforms. "Signed in"
+  is decided by the site's real session cookie, the row updates as soon as the sign-in window closes (and the window
+  itself says when the sign-in took), a stale "sign in first" line in the header goes and the waiting profiles are
+  read right away. The window says up front that passkeys and security keys cannot work there (Apple allows them
+  only in browsers); use the password or one-time code option.
+- **iPhone: scan pages.** The Notes composer's camera button is the system document scanner (edges found,
+  perspective fixed, several pages in one go). Every page's text goes in the note, page by page; the first page is
+  the note's picture. Falls back to the plain camera where the scanner is not available.
+
+### Changed
+- The line under the notebook name says only what is still loading or indexing (and that answers may miss
+  passages until indexing finishes). No pairing statement there, at the status dot, or in the toolbar: pairing
+  lives behind the toolbar's device icon.
+- What's New: recordings, pictures and health moved to "New"; "Not here yet" is multi-page scans and the old
+  dashboard pages.
+
+### Fixed
+- **Two crashes in 3.0.0 (7).** The People schedule's first run (150 s after launch) searched a notebook whose
+  passages were still waiting to be embedded after the move, and the keyword ranking numbered rows the vector
+  ranking had skipped (fixed on dev as #30). A notebook whose only People read was a single person also stayed
+  "due" and was re-read on every launch; a single read now counts as a run.
+- **Background jobs degrade instead of trapping.** Every library reader treats a NULL text column as empty text;
+  lookups keyed by name or id keep the first value on a duplicate (People, Correspondent, Insights, sync, Studio,
+  Constellation, the Mac browser); vectors of mismatched length score zero; percentages shown from model-rated
+  scores survive NaN.
+
 ## v3.0.0 — LocalBook for Mac, native (tester build)
 
 **One Swift app for the Mac, no backend, no browser window.** Testers get it through TestFlight, as with the

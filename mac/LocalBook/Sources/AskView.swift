@@ -376,12 +376,12 @@ struct AskView: View {
                     .accessibilityLabel("Stop")
                     .padding(.bottom, 2)
             } else {
-                Button(action: send) { Image(systemName: command == nil ? "arrow.up.circle.fill" : "return") }
+                Button(action: send) { Image(systemName: sendSymbol) }
                     .font(command == nil ? .title2 : .body.weight(.semibold))
                     .buttonStyle(.plain)
                     .disabled(!canSend)
-                    .help(command == nil ? "Send (Return)" : "\(command!.title) (Return)")
-                    .accessibilityLabel(command == nil ? "Send" : command!.title)
+                    .help(sendHelp)
+                    .accessibilityLabel(sendHelp)
                     .padding(.bottom, 2)
             }
         }
@@ -450,6 +450,29 @@ struct AskView: View {
         withAnimation(reduceMotion ? nil : .easeOut(duration: 0.15)) { command = nil }; return .handled
     }
 
+    /// Web addresses and nothing else in the field: Return adds them as sources instead of asking (Patrick,
+    /// 2026-12-21: "no easy way to add a URL"). A link inside a sentence is still a question.
+    private var linksToAdd: [URL] {
+        guard command == nil else { return [] }
+        let q = library.query.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !q.isEmpty else { return [] }
+        let links = IntakeModel.links(in: q)
+        let words = q.split(whereSeparator: { $0.isWhitespace || $0 == "," }).count
+        return links.count == words ? links : []
+    }
+
+    private var sendSymbol: String {
+        if command != nil { return "return" }
+        return linksToAdd.isEmpty ? "arrow.up.circle.fill" : "link.badge.plus"
+    }
+
+    private var sendHelp: String {
+        if let command { return "\(command.title) (Return)" }
+        let n = linksToAdd.count
+        if n == 0 { return "Send (Return)" }
+        return n == 1 ? "Add this page as a source (Return)" : "Add \(n) pages as sources (Return)"
+    }
+
     private var canSend: Bool {
         !library.notebooks.isEmpty && (command != nil || !library.query.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
     }
@@ -465,6 +488,8 @@ struct AskView: View {
             return
         }
         guard !q.isEmpty, !library.answering else { return }
+        let links = linksToAdd
+        if !links.isEmpty { library.query = ""; model.addLinks(links); return }
         reader.stop()
         if !ready { queued = q; library.query = ""; return }
         // `@curator …` is the one ask that crosses notebooks; it goes to the Curator, not the notebook's own path.
