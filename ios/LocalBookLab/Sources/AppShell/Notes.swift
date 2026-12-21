@@ -3,6 +3,7 @@ import LocalBookEngines
 import SwiftUI
 import AVFoundation
 import PhotosUI
+import VisionKit
 import Speech
 @preconcurrency import Vision
 import UIKit
@@ -133,22 +134,43 @@ enum PhotoText {
     }
 }
 
-struct CameraPicker: UIViewControllerRepresentable {
-    let onImage: (UIImage) -> Void
+/// The document scanner: the system's page finder (edge detection, perspective fix, several pages in one go), the
+/// phone's half of the old app's scan pipeline. Where it is not supported (the simulator) the plain camera stands in
+/// with one picture. Every page comes back as one image, in order.
+struct DocumentScanner: UIViewControllerRepresentable {
+    let onPages: ([UIImage]) -> Void
     @Environment(\.dismiss) private var dismiss
-    func makeUIViewController(context: Context) -> UIImagePickerController {
+
+    static var scansDocuments: Bool { VNDocumentCameraViewController.isSupported }
+
+    func makeUIViewController(context: Context) -> UIViewController {
+        if Self.scansDocuments {
+            let scanner = VNDocumentCameraViewController()
+            scanner.delegate = context.coordinator
+            return scanner
+        }
         let p = UIImagePickerController()
         p.sourceType = UIImagePickerController.isSourceTypeAvailable(.camera) ? .camera : .photoLibrary
         p.delegate = context.coordinator
         return p
     }
-    func updateUIViewController(_ vc: UIImagePickerController, context: Context) {}
+    func updateUIViewController(_ vc: UIViewController, context: Context) {}
     func makeCoordinator() -> Coordinator { Coordinator(self) }
-    final class Coordinator: NSObject, UIImagePickerControllerDelegate, UINavigationControllerDelegate {
-        let parent: CameraPicker
-        init(_ p: CameraPicker) { parent = p }
+
+    final class Coordinator: NSObject, VNDocumentCameraViewControllerDelegate, UIImagePickerControllerDelegate, UINavigationControllerDelegate {
+        let parent: DocumentScanner
+        init(_ p: DocumentScanner) { parent = p }
+
+        func documentCameraViewController(_ controller: VNDocumentCameraViewController, didFinishWith scan: VNDocumentCameraScan) {
+            let pages = (0..<scan.pageCount).map { scan.imageOfPage(at: $0) }
+            if !pages.isEmpty { parent.onPages(pages) }
+            parent.dismiss()
+        }
+        func documentCameraViewControllerDidCancel(_ controller: VNDocumentCameraViewController) { parent.dismiss() }
+        func documentCameraViewController(_ controller: VNDocumentCameraViewController, didFailWithError error: any Error) { parent.dismiss() }
+
         func imagePickerController(_ picker: UIImagePickerController, didFinishPickingMediaWithInfo info: [UIImagePickerController.InfoKey: Any]) {
-            if let img = info[.originalImage] as? UIImage { parent.onImage(img) }
+            if let img = info[.originalImage] as? UIImage { parent.onPages([img]) }
             parent.dismiss()
         }
         func imagePickerControllerDidCancel(_ picker: UIImagePickerController) { parent.dismiss() }
@@ -169,6 +191,7 @@ struct NoteEditor: View {
     @State private var saving = false
     @State private var fromPhoto = false
     @State private var photo: (image: CGImage, jpeg: Data, thumb: UIImage)?
+    @State private var scannedPages = 0
     @State private var transcriber = MediaTranscriber.shared
     @State private var pickVideo = false
     @State private var pickedVideo: PhotosPickerItem?
@@ -184,7 +207,7 @@ struct NoteEditor: View {
                 Section {
                     TextEditor(text: $text).frame(minHeight: 220)
                         .overlay(alignment: .topLeading) {
-                            if text.isEmpty { Text("Write, dictate or photograph a note…").foregroundStyle(.tertiary).padding(.top, 8).padding(.leading, 5).allowsHitTesting(false) }
+                            if text.isEmpty { Text("Write, dictate or scan a note…").foregroundStyle(.tertiary).padding(.top, 8).padding(.leading, 5).allowsHitTesting(false) }
                         }
                 } footer: {
                     Text("Saved in “\(notebookTitle)” and searchable straight away. It is sent to your Mac when it is reachable and comes back through sync.")
@@ -194,16 +217,16 @@ struct NoteEditor: View {
                         HStack(spacing: 12) {
                             Image(uiImage: photo.thumb).resizable().scaledToFill().frame(width: 72, height: 72).clipShape(RoundedRectangle(cornerRadius: 10))
                             VStack(alignment: .leading, spacing: 2) {
-                                Text("Photo attached").font(.subheadline)
+                                Text(scannedPages > 1 ? "\(scannedPages) pages scanned; the first is attached" : "Photo attached").font(.subheadline)
                                 Text(library.vision != nil ? "Searchable by what it shows." : "Turn on picture search in Settings to find it by what it shows.")
                                     .font(.caption).foregroundStyle(.secondary)
                             }
                             Spacer()
-                            Button("Remove", role: .destructive) { self.photo = nil }.font(.footnote)
+                            Button("Remove", role: .destructive) { self.photo = nil; scannedPages = 0 }.font(.footnote)
                         }
                     }
                 }
-                if reading { Section { HStack { ProgressView(); Text("Reading the photo…").font(.footnote) } } }
+                if reading { Section { HStack { ProgressView(); Text(scannedPages > 1 ? "Reading the pages…" : "Reading the photo…").font(.footnote) } } }
                 if transcriber.busy {
                     Section {
                         VStack(alignment: .leading, spacing: 8) {
@@ -229,7 +252,7 @@ struct NoteEditor: View {
                         dictation.toggle { spoken in text = dictationBase + spoken }
                     } label: { Label(dictation.listening ? "Stop dictating" : "Dictate", systemImage: dictation.listening ? "stop.circle.fill" : "mic.fill") }
                     Spacer()
-                    Button { dictation.stop(); camera = true } label: { Label("Photo", systemImage: "camera.fill") }
+                    Button { dictation.stop(); camera = true } label: { Label(DocumentScanner.scansDocuments ? "Scan" : "Photo", systemImage: DocumentScanner.scansDocuments ? "doc.viewfinder" : "camera.fill") }
                     Spacer()
                     Menu {
                         Button { pickVideo = true } label: { Label("Video from Photos", systemImage: "video") }
@@ -256,17 +279,30 @@ struct NoteEditor: View {
                 Task { await transcribe(dest, label: picked.deletingPathExtension().lastPathComponent, delete: true) }
             }
             .fullScreenCover(isPresented: $camera) {
-                CameraPicker { image in
+                DocumentScanner { pages in
                     reading = true
                     Task {
-                        let small = image.scaledDown(toLongSide: 1600)
-                        if let cg = small.cgImage, let jpeg = small.jpegData(compressionQuality: 0.8) {
-                            photo = (cg, jpeg, small.scaledDown(toLongSide: 160))
-                            fromPhoto = true
+                        // The first page is the note's picture; the words of every page go in the text, page by page.
+                        if let first = pages.first {
+                            let small = first.scaledDown(toLongSide: 1600)
+                            if let cg = small.cgImage, let jpeg = small.jpegData(compressionQuality: 0.8) {
+                                photo = (cg, jpeg, small.scaledDown(toLongSide: 160))
+                                fromPhoto = true
+                                scannedPages = pages.count
+                            }
                         }
-                        let found = await PhotoText.read(image)
+                        var found: [String] = []
+                        for (i, page) in pages.enumerated() {
+                            let words = await PhotoText.read(page)
+                            guard !words.isEmpty else { continue }
+                            found.append(pages.count > 1 ? "--- Page \(i + 1) ---\n\(words)" : words)
+                        }
                         reading = false
-                        if !found.isEmpty { text = text.isEmpty ? found : text + "\n\n" + found }
+                        let joined = found.joined(separator: "\n\n")
+                        if !joined.isEmpty { text = text.isEmpty ? joined : text + "\n\n" + joined }
+                        if pages.count > 1, title.trimmingCharacters(in: .whitespaces).isEmpty {
+                            title = "Scan " + Date().formatted(date: .abbreviated, time: .shortened)
+                        }
                     }
                 }.ignoresSafeArea()
             }

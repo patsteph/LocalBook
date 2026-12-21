@@ -21,6 +21,10 @@ All notable changes to LocalBook will be documented in this file.
 - **Version and updates.** Settings › General shows the version and build, opens What's New, and checks for updates
   (TestFlight for beta builds, the App Store otherwise). What's New also appears once after each update.
 
+- **iPhone: scan pages.** The Notes composer's camera button is the system document scanner (edges found,
+  perspective fixed, several pages in one go). Every page's text goes in the note, page by page; the first page is
+  the note's picture. Falls back to the plain camera where the scanner is not available.
+
 ### Changed
 - The line under the notebook name says only what is still loading or indexing (and that answers may miss
   passages until indexing finishes). No pairing statement there, at the status dot, or in the toolbar: pairing

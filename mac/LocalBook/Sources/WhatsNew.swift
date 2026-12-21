@@ -65,8 +65,8 @@ enum WhatsNew {
                  detail: "The old app kept each chat only while its window was open, so there was nothing to bring. From now on every notebook keeps its conversation across launches."),
         ]),
         Section(title: "Not here yet", items: [
-            Item(symbol: "camera.viewfinder", title: "Multi-page scans",
-                 detail: "A page photographed on the paired iPhone arrives here as a note already; the old app's multi-page scan sessions are not ported, and this Mac does not scan pages itself."),
+            Item(symbol: "camera.viewfinder", title: "Scanning on this Mac",
+                 detail: "The paired iPhone scans pages, several at a time, into a note that arrives here with the next sync. This Mac does not scan with its own camera yet."),
             Item(symbol: "gauge.with.dots.needle.33percent", title: "The old dashboard pages",
                  detail: "Health is in Settings › Library now; the research bench and the model lab are behind Developer tools in Settings › General."),
         ]),
