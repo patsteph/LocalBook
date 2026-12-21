@@ -11,8 +11,13 @@ screen (see test_app_version.py).
 
 release.sh is gitignored, so its fix does not travel between the three Macs.
 These assertions and `extension/scripts/sync-version.mjs` do.
+
+2026-12-21: the extension ships with the Swift Mac app now, so the version it
+follows is mac/LocalBook/project.yml's MARKETING_VERSION (WXT copies package.json's
+version into both manifests), not the old Tauri app's root package.json.
 """
 import json
+import re
 import shutil
 import subprocess
 from pathlib import Path
@@ -25,7 +30,10 @@ def _repo_root() -> Path:
 
 
 def _root_version() -> str:
-    return json.loads((_repo_root() / "package.json").read_text())["version"]
+    text = (_repo_root() / "mac" / "LocalBook" / "project.yml").read_text()
+    match = re.search(r'MARKETING_VERSION:\s*"?([0-9]+(?:\.[0-9]+)*)"?', text)
+    assert match, "mac/LocalBook/project.yml has no MARKETING_VERSION"
+    return match.group(1)
 
 
 def _ext_pkg() -> dict:
@@ -36,8 +44,8 @@ def test_the_extension_agrees_with_the_app():
     ext = _ext_pkg()["version"]
     root = _root_version()
     assert ext == root, (
-        f"extension/package.json says {ext}, package.json says {root} — Plasmo copies "
-        f"that field into the built manifest, so this is the version Chrome would show")
+        f"extension/package.json says {ext}, mac/LocalBook/project.yml says {root} — WXT copies "
+        f"that field into the built manifests, so this is the version Chrome and Zen would show")
 
 
 def test_the_build_cannot_produce_a_stale_manifest():
