@@ -85,27 +85,39 @@ struct PeoplePane: View {
 
     private var team: some View {
         HSplitView {
+            VStack(spacing: 0) {
             List(selection: $selected) {
                 ForEach(config.members) { p in
                     HStack(spacing: 10) {
                         Image(systemName: "person.crop.circle").font(.title2).foregroundStyle(.secondary)
-                        VStack(alignment: .leading, spacing: 1) {
-                            Text(p.name).font(.body.weight(.medium))
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(p.name).font(.body.weight(.medium)).lineLimit(1)
                             Text(p.roleLine.isEmpty ? (p.headline.isEmpty ? "No role yet" : p.headline) : p.roleLine).font(.caption).foregroundStyle(.secondary).lineLimit(1)
                         }
+                        .fixedSize(horizontal: false, vertical: true)
                         Spacer()
                         if people.running.contains(p.id) { ProgressView().controlSize(.small) }
                         else if !p.recentChanges.isEmpty, let latest = p.recentChanges.first, Date().timeIntervalSince(latest.detectedAt) < 14 * 86_400 {
                             Image(systemName: "circle.fill").font(.system(size: 8)).foregroundStyle(latest.severity == "important" ? Color.orange : Color.blue).help(latest.description)
                         }
                     }
+                    // A two-line row sized for itself: the list guessed one line after a person was added and the
+                    // role ran into the divider (Patrick's screenshot, 2026-12-21).
+                    .padding(.vertical, 4)
                     .tag(p.id)
                     .contextMenu {
                         Button("Read profiles now") { Task { if let notebook { await people.collect(p.id, notebook: notebook, library: library) } } }
                         Button("Remove from team", role: .destructive) { Task { if let notebookId { await people.remove(p.id, in: notebookId, library: library); if selected == p.id { selected = nil } } } }
                     }
                 }
-                Button { adding = true } label: { Label("Add a person", systemImage: "plus") }.buttonStyle(.plain).foregroundStyle(.tint).padding(.vertical, 4)
+            }
+            .listStyle(.inset)
+            Divider()
+            HStack {
+                Button { adding = true } label: { Label("Add a person", systemImage: "plus") }.buttonStyle(.plain).foregroundStyle(.tint)
+                Spacer()
+            }
+            .padding(.horizontal, 12).padding(.vertical, 8)
             }
             .frame(minWidth: 220, idealWidth: 260, maxWidth: 340)
             if let id = selected, let p = config.member(id), let notebookId {
