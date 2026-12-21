@@ -157,7 +157,7 @@ struct DocumentScanner: UIViewControllerRepresentable {
     func updateUIViewController(_ vc: UIViewController, context: Context) {}
     func makeCoordinator() -> Coordinator { Coordinator(self) }
 
-    final class Coordinator: NSObject, VNDocumentCameraViewControllerDelegate, UIImagePickerControllerDelegate, UINavigationControllerDelegate {
+    final class Coordinator: NSObject, @preconcurrency VNDocumentCameraViewControllerDelegate, UIImagePickerControllerDelegate, UINavigationControllerDelegate {
         let parent: DocumentScanner
         init(_ p: DocumentScanner) { parent = p }
 
