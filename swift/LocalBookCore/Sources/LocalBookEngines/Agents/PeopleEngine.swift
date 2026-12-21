@@ -98,9 +98,18 @@ public final class PeopleEngine {
     @ObservationIgnored private var cachedWebStore: WKWebsiteDataStore?
     /// Whether cookies for the platform's domains are in the store (a sign-in happened; the site decides if it still holds).
     public func signedIn(_ platform: SocialPlatform) async -> Bool {
-        guard platform.needsSignIn else { return true }
+        guard platform.offersSignIn else { return true }
         let cookies = await webStore.httpCookieStore.allCookies()
-        return cookies.contains { c in platform.cookieDomains.contains { c.domain.hasSuffix($0) } && !c.value.isEmpty }
+        let names = platform.sessionCookieNames
+        return cookies.contains { c in
+            platform.cookieDomains.contains { c.domain.hasSuffix($0) } && !c.value.isEmpty && (names.isEmpty || names.contains(c.name))
+        }
+    }
+    /// After a sign-in: a "sign in first" line left by the last read is no longer true, so it goes.
+    public func clearSignInError(_ platform: SocialPlatform) {
+        guard let e = error else { return }
+        let lines = e.split(separator: "\n").filter { !($0.hasPrefix(platform.label + ":") && $0.contains("sign")) }
+        error = lines.isEmpty ? nil : lines.joined(separator: "\n")
     }
     public func signOut(_ platform: SocialPlatform) async {
         let store = webStore

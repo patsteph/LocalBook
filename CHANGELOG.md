@@ -26,6 +26,11 @@ All notable changes to LocalBook will be documented in this file.
   one or more addresses; the Sources pane has a **+** menu (files, a web page, a web search, a watched folder) and its
   empty state says that files and links can be dropped. File › Add Web Page… (⇧⌘L) and dropping a link were there
   already.
+- **People sign-ins.** Bluesky (public, no sign-in) and Reddit (sign-in optional) join the platforms. "Signed in"
+  is decided by the site's real session cookie, the row updates as soon as the sign-in window closes (and the window
+  itself says when the sign-in took), a stale "sign in first" line in the header goes and the waiting profiles are
+  read right away. The window says up front that passkeys and security keys cannot work there (Apple allows them
+  only in browsers); use the password or one-time code option.
 - **iPhone: scan pages.** The Notes composer's camera button is the system document scanner (edges found,
   perspective fixed, several pages in one go). Every page's text goes in the note, page by page; the first page is
   the note's picture. Falls back to the plain camera where the scanner is not available.

@@ -12,6 +12,9 @@ struct PeoplePane: View {
     @State private var tab: Tab = .team
     @State private var adding = false
     @State private var signingIn: SocialPlatform?
+    @State private var lastSignIn: SocialPlatform?
+    /// Bumped when the sign-in window closes, so each row checks its cookies again.
+    @State private var signInRefresh = 0
 
     enum Tab: String, CaseIterable { case team = "Team", setup = "Setup" }
 
@@ -44,7 +47,21 @@ struct PeoplePane: View {
             }
         }
         .sheet(isPresented: $adding) { if let notebookId { MemberSheet(notebook: notebookId, person: nil) } }
-        .sheet(item: $signingIn) { p in SignInSheet(platform: p) }
+        .sheet(item: $signingIn, onDismiss: { signInRefresh += 1; afterSignIn() }) { p in SignInSheet(platform: p) }
+    }
+
+    /// The window just closed: when the site is now signed in, the header's "sign in first" line goes, and the
+    /// profiles that were waiting on it are read right away (Patrick, 2026-12-21: the banner still said "sign in
+    /// first" after signing in).
+    private func afterSignIn() {
+        guard let platform = lastSignIn else { return }
+        Task {
+            guard await people.signedIn(platform) else { return }
+            people.clearSignInError(platform)
+            if let notebook, config.members.contains(where: { m in m.links.contains { $0.platform == platform } }), people.running.isEmpty {
+                await people.collectAll(notebook: notebook, library: library)
+            }
+        }
     }
 
     private var header: some View {
@@ -121,8 +138,8 @@ struct PeoplePane: View {
                 Text("Reads happen while the app is open. Each read updates the person's profile source in this notebook, the activity picture and the coaching insights, and notes what changed.").font(.caption).foregroundStyle(.secondary)
             }
             Section("Sign-ins (for pages only a signed-in visitor can see)") {
-                ForEach(SocialPlatform.allCases.filter(\.needsSignIn)) { p in SignInRow(platform: p) { signingIn = p } }
-                Text("You sign in yourself, in a window inside LocalBook. The sign-in is kept in LocalBook's own cookie store on this Mac, used only to load these pages, and never read by anything else.").font(.caption).foregroundStyle(.secondary)
+                ForEach(SocialPlatform.allCases.filter(\.offersSignIn)) { p in SignInRow(platform: p, refresh: signInRefresh) { signingIn = p; lastSignIn = p } }
+                Text("You sign in yourself, in a window inside LocalBook. The sign-in is kept in LocalBook's own cookie store on this Mac, used only to load these pages, and never read by anything else. Bluesky and GitHub profiles are public, so they need no sign-in; Reddit's is optional.").font(.caption).foregroundStyle(.secondary)
             }
             Section("How it works") {
                 Text("Each page is loaded the way a browser would and read as text; the answer model turns the text into fields (role, company, headline, bio, skills, experience, recent posts, repositories). Posting frequency and content types come from the dates and shapes of what was found. Coaching insights follow the old rules: your notes and goals are primary, the person's stated grade anchors everything, and growth areas appear only where this notebook's documents show a gap. The profile and your notes are indexed as sources of this notebook (never anywhere else), so Ask can answer about people.")
@@ -136,18 +153,20 @@ struct PeoplePane: View {
 /// One platform's sign-in state and buttons.
 private struct SignInRow: View {
     let platform: SocialPlatform
+    let refresh: Int
     let signIn: () -> Void
     @State private var signedIn = false
     private var people: PeopleEngine { Agents.people }
     var body: some View {
         HStack {
             Text(platform.label)
+            if !platform.needsSignIn { Text("optional").font(.caption).foregroundStyle(.secondary) }
             Spacer()
             Text(signedIn ? "Signed in" : "Not signed in").font(.caption).foregroundStyle(signedIn ? Color.green : Color.secondary)
             Button(signedIn ? "Sign in again" : "Sign in…", action: signIn)
             if signedIn { Button("Sign out") { Task { await people.signOut(platform); signedIn = await people.signedIn(platform) } } }
         }
-        .task { signedIn = await people.signedIn(platform) }
+        .task(id: refresh) { signedIn = await people.signedIn(platform) }
     }
 }
 
@@ -155,19 +174,33 @@ private struct SignInRow: View {
 struct SignInSheet: View {
     let platform: SocialPlatform
     @Environment(\.dismiss) private var dismiss
+    @State private var signedIn = false
+    private let clock = Timer.publish(every: 2, on: .main, in: .common).autoconnect()
     var body: some View {
         VStack(spacing: 0) {
-            HStack {
+            HStack(spacing: 12) {
                 Text("Sign in to \(platform.label)").font(.headline)
                 Spacer()
-                Text("Sign in as you normally would, then press Done. Your password goes to \(platform.label) only.").font(.caption).foregroundStyle(.secondary)
+                if signedIn {
+                    Label("Signed in. You can press Done.", systemImage: "checkmark.circle.fill").font(.caption).foregroundStyle(Color.green)
+                } else {
+                    Text("Use your email and password, or a code the site sends you. Your password goes to \(platform.label) only.")
+                        .font(.caption).foregroundStyle(.secondary)
+                }
                 Button("Done") { dismiss() }.keyboardShortcut(.defaultAction)
             }
             .padding(12)
+            // Passkeys cannot work here: macOS lets a web view inside an app use a passkey only for the app's own
+            // domain, and the browser-wide permission is reserved for browsers (Apple). The site's passkey button
+            // would sit there for ever, so say so before anyone tries.
+            Text("Passkeys and security keys do not work in this window (Apple allows them only in browsers). Choose the password or one-time code option instead.")
+                .font(.caption).foregroundStyle(.secondary).padding(.horizontal, 12).padding(.bottom, 8)
             Divider()
             if let url = platform.loginURL { SignInWebView(url: url, store: Agents.people.webStore) }
         }
         .frame(width: 900, height: 700)
+        .task { signedIn = await Agents.people.signedIn(platform) }
+        .onReceive(clock) { _ in Task { signedIn = await Agents.people.signedIn(platform) } }
     }
 }
 

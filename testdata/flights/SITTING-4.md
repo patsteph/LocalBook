@@ -80,6 +80,15 @@ text, a floor plan; and `harbor-talk.txt`, a short talk). **Make the recording o
     separated by a space, Return: both are added. Sources pane: the **+** menu lists Add Files…, Add Web Page…, Find
     Sources on the Web…, Watch a Folder…; on an empty notebook the pane says files or a link can be dropped.
 
+## D3. People sign-ins and Collector chips (3 minutes)
+
+18c. People › Setup: the Sign-ins list reads LinkedIn, X / Twitter, Instagram, Reddit (optional). **Sign in…** on
+    LinkedIn with email and password: within two seconds the window's header turns green "Signed in. You can press
+    Done."; press Done: the row reads "Signed in" at once, the red "LinkedIn: sign in first" line in the pane header is
+    gone and the profiles that waited on it are being read. The window's note about passkeys is there. Add a person
+    with a Bluesky address (`https://bsky.app/profile/…`): read without any sign-in.
+18d. Collector › Setup: focus areas and keywords read as whole phrases in their bubbles, wrapping onto new lines.
+
 ## E. Phone scans (5 minutes, iPhone, same build of the iPhone app)
 
 19. Notes › new note: the camera button reads **Scan** (document viewfinder icon). Tap it: the system scanner finds the
