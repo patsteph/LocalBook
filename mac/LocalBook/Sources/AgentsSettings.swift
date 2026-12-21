@@ -19,6 +19,7 @@ struct AgentsSettings: View {
     var body: some View {
         Form {
             statusSection
+            browserSection
             keysSection
             proposalsSection
             callsSection
@@ -32,7 +33,7 @@ struct AgentsSettings: View {
         .onAppear { api.refresh() }
         .onReceive(NotificationCenter.default.publisher(for: .proposalsChanged)) { _ in api.refresh() }
         .onReceive(NotificationCenter.default.publisher(for: .memoryChanged)) { _ in api.refresh() }
-        .sheet(isPresented: $showKey) { if let fresh = api.freshKey { FreshKeySheet(companion: fresh.companion, token: fresh.token, api: api) } }
+        .sheet(isPresented: $showKey) { if let fresh = api.freshKey { FreshKeySheet(companion: fresh.companion, token: fresh.token, scopes: fresh.scopes, api: api) } }
         .onChange(of: api.freshKey?.token) { _, token in showKey = token != nil }
     }
 
@@ -56,6 +57,29 @@ struct AgentsSettings: View {
         case .off: "Not listening"
         case .failed(let why): "Off: \(why)"
         }
+    }
+
+    /// The browser extension gets its own key (scope `browser` only): Zen and Firefox give every install a random
+    /// origin, so the extension cannot be recognised by Origin as the Chrome one was; a pasted key works in every browser.
+    private var browserSection: some View {
+        Section {
+            HStack(alignment: .firstTextBaseline) {
+                VStack(alignment: .leading, spacing: 2) {
+                    if let key = api.browserKey {
+                        Text("Connected key: \(key.companionId)").font(.body.weight(.medium))
+                        Text(key.lastUsedAt.map { "Last used \(short($0))" } ?? "Issued, never used yet").font(.caption).foregroundStyle(.secondary)
+                    } else {
+                        Text("No browser connected").font(.body.weight(.medium))
+                        Text("Issue a key and paste it into the LocalBook Companion extension.").font(.caption).foregroundStyle(.secondary)
+                    }
+                }
+                Spacer()
+                Button(api.browserKey == nil ? "Connect a Browser…" : "New Key…") { api.issueBrowserKey() }
+                if api.browserKey != nil { Button("Disconnect", role: .destructive) { api.revoke(LocalAPIController.browserCompanion) }.buttonStyle(.borderless) }
+            }
+            Text("The extension saves pages, selections and YouTube links into a notebook, summarizes the page on screen, and asks a notebook, all through this Mac's own models. Chrome, Edge, Brave and Arc; Zen and Firefox with the signed build. One key serves every browser on this Mac; a new key replaces the old one everywhere.")
+                .font(.caption).foregroundStyle(.secondary)
+        } header: { Text("Browser extension") }
     }
 
     private var keysSection: some View {
@@ -186,6 +210,7 @@ struct AgentsSettings: View {
         case "memory": "Memory"
         case "audio": "Audio"
         case "events": "Events"
+        case "browser": "Browser extension"
         default: scope
         }
     }
@@ -200,25 +225,41 @@ struct AgentsSettings: View {
 struct FreshKeySheet: View {
     let companion: String
     let token: String
+    var scopes: [String] = []
     let api: LocalAPIController
     @Environment(\.dismiss) private var dismiss
 
+    private var forBrowser: Bool { scopes == [LocalAPI.browserScope] }
+
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
-            Text("Key for \(companion)").font(.title2.weight(.semibold))
+            Text(forBrowser ? "Key for the browser extension" : "Key for \(companion)").font(.title2.weight(.semibold))
             Text("Copy it now; it is shown once. LocalBook keeps only a hash.").foregroundStyle(.secondary)
             copyRow("The key", token)
             Divider()
+            if forBrowser { browserSteps } else { agentSteps }
+            HStack { Spacer(); Button("Done") { api.freshKey = nil; dismiss() }.keyboardShortcut(.defaultAction) }
+        }
+        .padding(24)
+        .frame(width: 620)
+    }
+
+    private var browserSteps: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text("LocalBook Companion").font(.headline)
+            Text(LocalAPIController.browserSteps).font(.callout).foregroundStyle(.secondary)
+        }
+    }
+
+    private var agentSteps: some View {
+        VStack(alignment: .leading, spacing: 14) {
             Text("Claude Code").font(.headline)
             copyRow("Terminal", api.claudeCodeCommand(token))
             Text("Claude Desktop").font(.headline)
             Text(LocalAPIController.claudeDesktopSteps).font(.callout).foregroundStyle(.secondary)
             Text("Anything else that speaks MCP over HTTP").font(.headline)
             copyRow("JSON", api.jsonConfig(token))
-            HStack { Spacer(); Button("Done") { api.freshKey = nil; dismiss() }.keyboardShortcut(.defaultAction) }
         }
-        .padding(24)
-        .frame(width: 620)
     }
 
     private func copyRow(_ label: String, _ text: String) -> some View {

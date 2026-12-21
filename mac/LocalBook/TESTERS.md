@@ -21,6 +21,13 @@ them with models that run **on your Mac**. Nothing leaves the machine except mod
    start when the answer model is in.
 4. Updating: TestFlight installs new builds by itself (it tells you in a notification). Your library stays.
 
+## Browser extension (optional)
+
+LocalBook Companion saves pages, selections and videos into a notebook from Chrome, Edge, Brave, Arc, Zen or Firefox,
+summarizes the page on screen and asks a notebook. Get it from the GitHub release next to the app build (the
+`-chrome.zip` or the signed `-firefox.xpi`), then in LocalBook open **Settings › Agents › Browser extension › Connect a
+Browser…** and paste the key into the extension's settings. Install steps: `extension/README.md` in the repository.
+
 ## If you used the earlier LocalBook (the one with the browser window)
 
 The two apps live side by side: this one installs as `LocalBook Desktop.app` (it shows as LocalBook everywhere), so the

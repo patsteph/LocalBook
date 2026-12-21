@@ -27,6 +27,11 @@ public final class LocalAPI: Sendable {
     public static let port: UInt16 = 8000
     public static let extensionId = "opnfhnhhcahpkglaepaplpafogdhemon"
     public static let mcpPath = "/mcp"
+    /// The key scope the browser extension holds. Gecko (Firefox, Zen) gives every install a random
+    /// `moz-extension://<uuid>` origin, so the Chrome-era Origin pinning cannot identify it; a pasted key does.
+    public static let browserScope = "browser"
+    /// Who the legacy (token-only) extension is in the audit log.
+    public static let legacyBrowserCaller = "browser-extension"
 
     public struct NotebookRow: Sendable { public let id: String, name: String, sourceCount: Int
         public init(id: String, name: String, sourceCount: Int) { self.id = id; self.name = name; self.sourceCount = sourceCount } }
@@ -82,10 +87,21 @@ public final class LocalAPI: Sendable {
         return isLoopback(h)
     }
 
-    /// A web page may not call the API (its scripts could), the pinned extension and programs (no Origin) may.
+    /// A web page may not call the API (its scripts could); programs (no Origin) and browser extensions may. An
+    /// extension that is not the pinned Chrome one still needs a key for every route, so letting its Origin through
+    /// grants nothing by itself; the pin stays what `/auth/bootstrap` (the token-only path) trusts.
     static func originAllowed(_ origin: String?) -> Bool {
         guard let origin, !origin.isEmpty, origin != "null" else { return true }
-        return origin.lowercased() == "chrome-extension://\(extensionId)"
+        let o = origin.lowercased()
+        return o == "chrome-extension://\(extensionId)" || o.hasPrefix("moz-extension://") || o.hasPrefix("chrome-extension://")
+            || o.hasPrefix("safari-web-extension://")
+    }
+
+    /// The CORS headers for an allowed caller: its own Origin echoed (a Gecko extension's is unique per install), the
+    /// pinned Chrome extension when none was sent.
+    static func cors(_ origin: String?) -> [String: String] {
+        let o = (origin?.isEmpty == false && origin != "null") ? origin! : "chrome-extension://\(extensionId)"
+        return ["Access-Control-Allow-Origin": o, "Vary": "Origin"]
     }
 
     // MARK: replies
@@ -108,7 +124,7 @@ public final class LocalAPI: Sendable {
             return Self.problem(403, "LocalBook answers only to 127.0.0.1 or localhost")
         }
         guard Self.originAllowed(req.headers["origin"]) else { return Self.problem(403, "Requests from web pages are refused") }
-        if req.method == "OPTIONS" { return Self.preflight() }
+        if req.method == "OPTIONS" { return Self.preflight(req.headers["origin"]) }
         switch req.path {
         case Self.mcpPath, Self.mcpPath + "/": return await mcp(req)
         case "/v1/models": return await models(req)
@@ -121,11 +137,12 @@ public final class LocalAPI: Sendable {
         }
     }
 
-    static func preflight() -> Data {
-        HTTPWire.response(status: 204, body: Data(), contentType: "text/plain",
-                          headers: ["Access-Control-Allow-Origin": "chrome-extension://\(extensionId)",
-                                    "Access-Control-Allow-Headers": "Content-Type, X-LocalBook-Token, Authorization",
-                                    "Access-Control-Allow-Methods": "GET, POST, DELETE, OPTIONS"])
+    static func preflight(_ origin: String?) -> Data {
+        var headers = cors(origin)
+        headers["Access-Control-Allow-Headers"] = "Content-Type, X-LocalBook-Token, Authorization, Mcp-Session-Id"
+        headers["Access-Control-Allow-Methods"] = "GET, POST, DELETE, OPTIONS"
+        headers["Access-Control-Max-Age"] = "600"
+        return HTTPWire.response(status: 204, body: Data(), contentType: "text/plain", headers: headers)
     }
 
     private func body(_ req: HTTPRequest) -> [String: Any] { (try? JSONSerialization.jsonObject(with: req.body) as? [String: Any]) ?? [:] }
@@ -284,14 +301,35 @@ public final class LocalAPI: Sendable {
         return Self.json(200, ["token": appToken], headers: ["Access-Control-Allow-Origin": "chrome-extension://\(Self.extensionId)"])
     }
 
+    /// Who is calling `/browser/*`: a companion key with the `browser` scope (the WXT extension, Chromium or Gecko),
+    /// or the per-launch app token the shipped Chrome extension fetched from `/auth/bootstrap`.
+    private func browserCaller(_ req: HTTPRequest) -> (who: CompanionIdentity?, refusal: Data?) {
+        if let token = CompanionKeys.bearer(req.headers["authorization"]) {
+            guard let who = keys.verify(token) else {
+                return (nil, Self.problem(401, "Invalid browser key. Issue one in LocalBook › Settings › Agents › Browser extension and paste it into the extension."))
+            }
+            guard who.has(Self.browserScope) else {
+                return (nil, Self.problem(403, "This companion key does not carry the '\(Self.browserScope)' scope. Issue the extension its own key from Settings › Agents."))
+            }
+            return (who, nil)
+        }
+        guard req.headers["x-localbook-token"] == appToken else {
+            return (nil, Self.problem(401, "Missing or invalid app token. Paste the browser key from LocalBook › Settings › Agents into the extension."))
+        }
+        return (CompanionIdentity(companionId: Self.legacyBrowserCaller, scopes: [Self.browserScope]), nil)
+    }
+
     private func browser(_ req: HTTPRequest) async -> Data {
-        guard req.headers["x-localbook-token"] == appToken else { return Self.problem(401, "Missing or invalid app token") }
-        let cors = ["Access-Control-Allow-Origin": "chrome-extension://\(Self.extensionId)"]
+        let (caller, refusal) = browserCaller(req)
+        if let refusal { return refusal }
+        let who = caller ?? CompanionIdentity(companionId: Self.legacyBrowserCaller, scopes: [Self.browserScope])
+        let cors = Self.cors(req.headers["origin"])
         let b = body(req)
         func s(_ key: String) -> String { ((b[key] as? String) ?? req.query[key] ?? "").trimmingCharacters(in: .whitespacesAndNewlines) }
         switch (req.method, req.path) {
         case ("GET", "/browser/status"):
-            return Self.json(200, ["status": "online", "version": version, "timestamp": ISO8601DateFormatter().string(from: Date())], headers: cors)
+            return Self.json(200, ["status": "online", "version": version, "timestamp": ISO8601DateFormatter().string(from: Date()),
+                                   "companion": who.companionId, "features": ["capture", "summarize", "ask"]], headers: cors)
         case ("GET", "/browser/notebooks"):
             let rows = await delegate.notebooks().map { ["id": $0.id, "name": $0.name, "source_count": $0.sourceCount] as [String: Any] }
             return Self.json(200, rows, headers: cors)
@@ -304,13 +342,23 @@ public final class LocalAPI: Sendable {
         case ("POST", "/browser/capture"):
             guard !s("url").isEmpty, !s("notebook_id").isEmpty else { return Self.problem(400, "url and notebook_id are required") }
             let kind: Capture.Kind = Self.isYouTube(s("url")) ? .youtube : .page
-            return await captured(Capture(kind: kind, url: s("url"), title: s("title"), text: s("content"), notebookId: s("notebook_id")), cors)
+            return await captured(Capture(kind: kind, url: s("url"), title: s("title"), text: s("content"), notebookId: s("notebook_id")), who, cors)
         case ("POST", "/browser/capture/selection"):
             guard !s("selected_text").isEmpty, !s("notebook_id").isEmpty else { return Self.problem(400, "selected_text and notebook_id are required") }
-            return await captured(Capture(kind: .selection, url: s("url"), title: s("title"), text: s("selected_text"), notebookId: s("notebook_id")), cors)
+            return await captured(Capture(kind: .selection, url: s("url"), title: s("title"), text: s("selected_text"), notebookId: s("notebook_id")), who, cors)
         case ("POST", "/browser/capture/youtube"):
             guard !s("video_url").isEmpty, !s("notebook_id").isEmpty else { return Self.problem(400, "video_url and notebook_id are required") }
-            return await captured(Capture(kind: .youtube, url: s("video_url"), title: "", text: "", notebookId: s("notebook_id")), cors)
+            return await captured(Capture(kind: .youtube, url: s("video_url"), title: "", text: "", notebookId: s("notebook_id")), who, cors)
+        case ("POST", "/browser/summarize"):
+            guard s("content").count >= 200 else { return Self.problem(400, "content is required: the page's text, at least 200 characters") }
+            return await summarize(url: s("url"), title: s("title"), text: s("content"), who, cors)
+        case ("POST", "/browser/ask"):
+            guard !s("question").isEmpty else { return Self.problem(400, "question is required") }
+            if !s("page_text").isEmpty {
+                return await askPage(question: s("question"), url: s("page_url"), title: s("page_title"), text: s("page_text"), who, cors)
+            }
+            guard !s("notebook_id").isEmpty else { return Self.problem(400, "notebook_id is required (or page_text, to ask about the page on screen)") }
+            return await askNotebook(question: s("question"), notebook: s("notebook_id"), who, cors)
         case ("GET", "/browser/pending-scrapes"):
             return Self.json(200, ["requests": [[String: Any]](), "count": 0], headers: cors)     // this Mac renders pages itself
         default:
@@ -326,12 +374,95 @@ public final class LocalAPI: Sendable {
         }
     }
 
+    // MARK: Summarize this page, Ask (the browser's answer surface)
+
+    /// How much of a page the answer model reads: enough for an article, within the model's window.
+    static let pageChars = 12_000
+    static let busyDetail = "LocalBook's model is busy or still loading. Try again in a moment."
+
+    static func summarizePrompt(url: String, title: String, text: String) -> (system: String, prompt: String) {
+        let system = "You summarize web pages for someone who keeps research notes. Use only what the page says; never add outside facts. "
+            + "Write in Markdown: first a summary of two or three sentences, then a line that says **Key points**, then three to six bullet points "
+            + "(each starting with \"- \"), the most useful facts, figures and conclusions first. No preamble, no closing line."
+        var prompt = ""
+        if !title.isEmpty { prompt += "Title: \(title)\n" }
+        if !url.isEmpty { prompt += "Address: \(url)\n" }
+        prompt += "\nPage text:\n" + String(text.prefix(pageChars))
+        return (system, prompt)
+    }
+
+    static func askPagePrompt(question: String, url: String, title: String, text: String) -> (system: String, prompt: String) {
+        let system = "You answer questions about one web page, from the page's text alone. If the page does not say, answer that it does not say; "
+            + "never guess from outside knowledge. Be concise and quote the page where a quote settles it."
+        var prompt = ""
+        if !title.isEmpty { prompt += "Title: \(title)\n" }
+        if !url.isEmpty { prompt += "Address: \(url)\n" }
+        prompt += "\nPage text:\n" + String(text.prefix(pageChars)) + "\n\nQuestion: " + question
+        return (system, prompt)
+    }
+
+    /// The bullet lines of a summary, without their markers; what the old `/browser/summarize` called `key_points`.
+    static func keyPoints(_ markdown: String) -> [String] {
+        markdown.split(whereSeparator: \.isNewline).compactMap { line -> String? in
+            let t = line.trimmingCharacters(in: .whitespaces)
+            for marker in ["- ", "* ", "• "] where t.hasPrefix(marker) {
+                let point = t.dropFirst(marker.count).trimmingCharacters(in: .whitespaces)
+                return point.isEmpty ? nil : point
+            }
+            return nil
+        }
+    }
+
+    private func summarize(url: String, title: String, text: String, _ who: CompanionIdentity, _ cors: [String: String]) async -> Data {
+        let (system, prompt) = Self.summarizePrompt(url: url, title: title, text: text)
+        let started = Date()
+        let out = (try? await delegate.complete(system: system, prompt: prompt, maxTokens: 700, temperature: 0.2)) ?? nil
+        let ms = Int(Date().timeIntervalSince(started) * 1000)
+        audit.record(companion: who.companionId, tool: "browser/summarize", args: ["url": url, "chars": text.count], milliseconds: ms, outcome: out == nil ? .busy : .ok)
+        guard let out, !out.isEmpty else { return Self.problem(503, Self.busyDetail) }
+        let words = text.split { $0.isWhitespace }.count
+        return Self.json(200, ["summary": out, "key_points": Self.keyPoints(out), "title": title, "url": url, "word_count": words,
+                               "reading_time_minutes": max(1, words / 200)], headers: cors)
+    }
+
+    private func askPage(question: String, url: String, title: String, text: String, _ who: CompanionIdentity, _ cors: [String: String]) async -> Data {
+        let (system, prompt) = Self.askPagePrompt(question: question, url: url, title: title, text: text)
+        let started = Date()
+        let out = (try? await delegate.complete(system: system, prompt: prompt, maxTokens: 500, temperature: 0.2)) ?? nil
+        let ms = Int(Date().timeIntervalSince(started) * 1000)
+        audit.record(companion: who.companionId, tool: "browser/ask", args: ["url": url, "question": question, "about": "page"], milliseconds: ms, outcome: out == nil ? .busy : .ok)
+        guard let out, !out.isEmpty else { return Self.problem(503, Self.busyDetail) }
+        return Self.json(200, ["answer": out, "sources": [[String: Any]](), "about": "page", "url": url, "title": title], headers: cors)
+    }
+
+    /// `ask_notebook` as the MCP tool runs it (same retrieval, same model, same notebook boundary), for the extension.
+    private func askNotebook(question: String, notebook: String, _ who: CompanionIdentity, _ cors: [String: String]) async -> Data {
+        let started = Date()
+        let out = await delegate.tool("ask_notebook", args: JSONBox(["notebook_id": notebook, "question": question, "top_k": 4]), caller: who)
+        let ms = Int(Date().timeIntervalSince(started) * 1000)
+        if out["status"] as? String == "busy" {
+            audit.record(companion: who.companionId, tool: "browser/ask", args: ["notebook_id": notebook, "question": question], milliseconds: ms, outcome: .busy)
+            return Self.problem(503, (out["detail"] as? String).map { "LocalBook's model is busy: \($0). Try again in a moment." } ?? Self.busyDetail)
+        }
+        if let error = out["error"] as? String {
+            audit.record(companion: who.companionId, tool: "browser/ask", args: ["notebook_id": notebook, "question": question], milliseconds: ms, outcome: .error, detail: error)
+            return Self.problem(400, error)
+        }
+        audit.record(companion: who.companionId, tool: "browser/ask", args: ["notebook_id": notebook, "question": question], milliseconds: ms, outcome: .ok)
+        var reply = out.value
+        reply["about"] = "notebook"
+        return Self.json(200, reply, headers: cors)
+    }
+
     static func isYouTube(_ url: String) -> Bool {
         url.range(of: #"(youtube\.com/(watch|shorts/|live/|embed/|v/)|youtu\.be/)"#, options: .regularExpression) != nil
     }
 
-    private func captured(_ c: Capture, _ cors: [String: String]) async -> Data {
+    private func captured(_ c: Capture, _ who: CompanionIdentity, _ cors: [String: String]) async -> Data {
+        let started = Date()
         let r = await delegate.capture(c)
+        audit.record(companion: who.companionId, tool: "browser/capture", args: ["kind": c.kind.rawValue, "url": c.url, "notebook_id": c.notebookId],
+                     milliseconds: Int(Date().timeIntervalSince(started) * 1000), outcome: r.success ? .ok : .error, detail: r.error)
         return Self.json(200, ["success": r.success, "source_id": orNull(r.sourceId), "title": r.title, "word_count": r.wordCount,
                                "reading_time_minutes": max(1, r.wordCount / 200), "summary": NSNull(), "key_concepts": [String](),
                                "error": orNull(r.error), "status": "completed"], headers: cors)

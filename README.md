@@ -529,25 +529,27 @@ bash backend/scripts/download_kokoro_model.sh
 
 ## Browser Extension
 
-The **LocalBook Companion** extension lets you use LocalBook while browsing the web.
+The **LocalBook Companion** extension saves pages, selections, links and YouTube videos into a notebook, summarizes
+the page on screen, and asks a notebook, all through the LocalBook app on your Mac. It runs in Chrome, Edge, Brave and
+Arc (side panel) and in Zen and Firefox (popup and sidebar).
 
 ### Installation
 
-1. Download `LocalBook-Extension-v2.5.5.zip` from [Releases](https://github.com/patsteph/LocalBook/releases)
-2. Unzip to a folder (e.g., `~/LocalBook-Extension`)
-3. Open Chrome/Edge and go to `chrome://extensions`
-4. Enable **Developer mode** (toggle in top right)
-5. Click **Load unpacked** and select the extension folder
-6. Pin the extension to your toolbar for easy access
+1. Download the extension from [Releases](https://github.com/patsteph/LocalBook/releases): the `-chrome.zip` for
+   Chromium browsers, the signed `-firefox.xpi` for Zen and Firefox.
+2. Chromium: unzip, open `chrome://extensions`, enable **Developer mode**, **Load unpacked**, pick the folder.
+   Zen/Firefox: open the `.xpi` and accept.
+3. In LocalBook, open **Settings › Agents › Browser extension › Connect a Browser…**, copy the key, and paste it into
+   the extension's settings (the gear in its panel).
 
 ### Features
 
-- **Summarize** — Get AI summaries of any webpage
-- **Capture** — Save pages to your LocalBook notebooks
-- **Chat** — Ask questions about the page you're viewing
-- **Research** — Web search with AI-powered results
+- **Save** — the page, a selection, a right-clicked link, or a YouTube video, into any notebook (right-click menus too)
+- **Summarize** — a Markdown summary of the page, written by the model on your Mac; save it as a source in one click
+- **Ask** — ask the chosen notebook, or the page on screen; answers stay inside the notebook
 
-> **Note:** The extension requires LocalBook app to be running (it connects to the local backend).
+> **Note:** The extension requires the LocalBook app to be running; it talks only to `127.0.0.1:8000`. Build and
+> signing notes: [extension/README.md](extension/README.md).
 
 ---
 
@@ -654,7 +656,7 @@ LocalBook/
 ├── src/              # React TypeScript frontend
 │   ├── components/   # UI components
 │   └── services/     # API client services
-├── extension/        # Browser extension (Plasmo)
+├── extension/        # Browser extension (WXT: Chromium + Firefox/Zen)
 └── src-tauri/        # Tauri desktop wrapper (Rust)
 ```
 
