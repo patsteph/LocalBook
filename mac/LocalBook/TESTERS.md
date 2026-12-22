@@ -23,10 +23,11 @@ them with models that run **on your Mac**. Nothing leaves the machine except mod
 
 ## Browser extension (optional)
 
-LocalBook Companion saves pages, selections and videos into a notebook from Chrome, Edge, Brave, Arc, Zen or Firefox,
-summarizes the page on screen and asks a notebook. Get it from the GitHub release next to the app build (the
-`-chrome.zip` or the signed `-firefox.xpi`), then in LocalBook open **Settings › Agents › Browser extension › Connect a
-Browser…** and paste the key into the extension's settings. Install steps: `extension/README.md` in the repository.
+LocalBook Companion saves pages, selections and videos into a notebook from Chrome, Dia, Arc, Edge, Brave, Zen or
+Firefox, summarizes the page on screen and asks a notebook. It is the same in every browser: the icon opens it, a button
+pins it at the side. Get it from the GitHub release `extension-v…` (the `-chrome.zip` for Chromium browsers, the signed
+`-firefox.xpi` for Zen and Firefox, which then updates itself), then in LocalBook open **Settings › Agents › Browser
+extension › Connect a Browser…** and paste the key into the extension's settings. Install steps: `extension/README.md`.
 
 ## If you used the earlier LocalBook (the one with the browser window)
 

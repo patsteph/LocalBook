@@ -88,6 +88,19 @@ export function Options() {
       </section>
 
       <section className="card">
+        <h2>Updates</h2>
+        {isChromium ? (
+          <p>
+            Chrome, Dia, Arc, Edge and Brave run this extension from the folder it was loaded from. To update: pull the repository, run <code>npm run build</code> in
+            <code> extension/</code>, then press <strong>Update</strong> on the extensions page (<code>chrome://extensions</code>), which reloads it. A release zip
+            works the same way: unzip over the old folder and press Update.
+          </p>
+        ) : (
+          <p>Zen and Firefox update this extension by themselves: LocalBook's repository publishes each signed release, and the browser checks once a day (about:addons › gear › Check for Updates to do it now).</p>
+        )}
+      </section>
+
+      <section className="card">
         <h2>What it does</h2>
         <ul>
           <li>Right-click a page, a selection or a link: <strong>Save to LocalBook</strong> › a notebook.</li>

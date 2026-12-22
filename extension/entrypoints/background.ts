@@ -1,9 +1,11 @@
-import { capturePage, captureSelection, captureYouTube, describe, isYouTube, notebooks, type Notebook } from "@/src/api"
-import { readPage } from "@/src/extract"
+import { askNotebook, askPage, capturePage, captureSelection, captureYouTube, cleanUrl, describe, isYouTube, notebooks, summarize, type Notebook } from "@/src/api"
+import { readPage, readTab } from "@/src/extract"
+import { scopeOf, writeJob, type Job, type JobRequest } from "@/src/jobs"
 
-// The background: right-click menus per notebook, the captures they trigger, and opening the panel. On Chromium this
-// is a service worker, on Gecko an event page; both forget their variables between events, so nothing lives here
-// between calls except what is re-read from the app or storage.
+// The background: right-click menus per notebook, the captures they trigger, the long jobs (summarize, ask) that
+// must outlive a popup, and opening the persistent panel. On Chromium this is a service worker, on Gecko an event
+// page; both forget their variables between events, so nothing lives here between calls except what is re-read
+// from the app or storage.
 
 const MENU = {
   page: "lb-page",
@@ -14,31 +16,63 @@ const MENU = {
 } as const
 
 export default defineBackground(() => {
-  browser.runtime.onInstalled.addListener(() => {
-    void buildMenus()
-    void setPanelBehavior()
-  })
-  browser.runtime.onStartup.addListener(() => {
-    void buildMenus()
-    void setPanelBehavior()
+  browser.runtime.onInstalled.addListener(() => void buildMenus())
+  browser.runtime.onStartup.addListener(() => void buildMenus())
+
+  browser.runtime.onMessage.addListener((message: { type?: string; request?: JobRequest; windowId?: number }, _sender, sendResponse) => {
+    switch (message?.type) {
+      case "refreshMenus":
+        void buildMenus()
+        return false
+      case "startJob": {
+        if (!message.request) return false
+        const id = `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`
+        void runJob(id, message.request)
+        sendResponse({ id })
+        return true
+      }
+      case "openPanel":
+        void openPanel(message.windowId)
+        return false
+      default:
+        return false
+    }
   })
 
-  // The panel asks for a menu refresh after it has loaded the notebooks (a new notebook in the app shows up here).
-  browser.runtime.onMessage.addListener((message: { type?: string }) => {
-    if (message?.type === "refreshMenus") void buildMenus()
-    return false
-  })
-
-  // Gecko: the icon opens the popup (the manifest says so). Chromium: the side panel (setPanelBehavior below).
   browser.contextMenus.onClicked.addListener((info, tab) => {
     void onMenu(info, tab)
   })
 })
 
-async function setPanelBehavior() {
-  const sp = (browser as unknown as { sidePanel?: { setPanelBehavior(o: { openPanelOnActionClick: boolean }): Promise<void> } }).sidePanel
-  if (sp) await sp.setPanelBehavior({ openPanelOnActionClick: true }).catch(() => {})
+// MARK: jobs
+
+async function runJob(id: string, request: JobRequest) {
+  const job: Job = { id, request, scope: scopeOf(request), status: "running", startedAt: Date.now() }
+  await writeJob(job)
+  try {
+    if (request.kind === "summarize") {
+      const tab = await browser.tabs.get(request.tabId)
+      const page = await readTab(tab)
+      if (page.content.length < 200) throw new Error("There is not enough text on this page to summarize.")
+      job.summary = await summarize({ url: cleanUrl(request.url), title: page.title || request.title, content: page.content })
+    } else if (request.about === "page") {
+      if (request.tabId === undefined) throw new Error("No page is open.")
+      const tab = await browser.tabs.get(request.tabId)
+      const page = await readTab(tab)
+      job.answer = await askPage({ question: request.question, url: cleanUrl(request.url || tab.url || ""), title: page.title || request.title || "", text: page.content })
+    } else {
+      job.answer = await askNotebook({ notebook: request.notebook, question: request.question })
+    }
+    job.status = "done"
+  } catch (e) {
+    job.status = "error"
+    job.error = describe(e).message
+  }
+  job.finishedAt = Date.now()
+  await writeJob(job)
 }
+
+// MARK: menus
 
 async function buildMenus() {
   await browser.contextMenus.removeAll()
@@ -64,7 +98,7 @@ async function buildMenus() {
     }
   }
   browser.contextMenus.create({ id: `${MENU.page}:sep`, parentId: MENU.page, type: "separator", contexts: ["page"] })
-  browser.contextMenus.create({ id: MENU.summarize, parentId: MENU.page, title: "Summarize this page…", contexts: ["page"] })
+  browser.contextMenus.create({ id: MENU.summarize, parentId: MENU.page, title: "Summarize this page", contexts: ["page"] })
   browser.contextMenus.create({ id: MENU.open, parentId: MENU.page, title: "Open LocalBook Companion", contexts: ["page"] })
 }
 
@@ -78,10 +112,15 @@ function contextsOf(parent: string): Contexts {
 
 async function onMenu(info: Browser.contextMenus.OnClickData, tab?: Browser.tabs.Tab) {
   const id = String(info.menuItemId)
-  if (id === MENU.open) return openPanel(tab)
+  if (id === MENU.open) return openPanel(tab?.windowId)
   if (id === MENU.summarize) {
-    await browser.storage.session.set({ pendingAction: { action: "summarize", tabId: tab?.id, at: Date.now() } })
-    return openPanel(tab)
+    // The summary runs here and lands in the panel, whichever surface is opened next.
+    if (tab?.id && tab.url) {
+      const jobId = `${Date.now().toString(36)}-menu`
+      void runJob(jobId, { kind: "summarize", tabId: tab.id, url: tab.url, title: tab.title || "" })
+      notify("Summarizing… open LocalBook Companion to read it.")
+    }
+    return openPanel(tab?.windowId)
   }
   const [parent, notebook] = id.split(":")
   if (!notebook || notebook === "none" || notebook === "sep") return
@@ -116,17 +155,19 @@ async function onMenu(info: Browser.contextMenus.OnClickData, tab?: Browser.tabs
   }
 }
 
-async function openPanel(tab?: Browser.tabs.Tab) {
+/** The persistent surface: Chromium's side panel, Gecko's sidebar. Must run inside a user gesture on both. */
+async function openPanel(windowId?: number) {
   const b = browser as unknown as {
-    sidePanel?: { open(o: { tabId?: number; windowId?: number }): Promise<void> }
+    sidePanel?: { open(o: { windowId: number }): Promise<void> }
     sidebarAction?: { open(): Promise<void> }
   }
   try {
-    if (b.sidePanel && tab?.windowId !== undefined) await b.sidePanel.open({ windowId: tab.windowId })
-    else if (b.sidebarAction) await b.sidebarAction.open()
-    else await browser.action.openPopup()
+    if (b.sidePanel) {
+      const id = windowId ?? (await browser.windows.getCurrent()).id
+      if (id !== undefined) await b.sidePanel.open({ windowId: id })
+    } else if (b.sidebarAction) await b.sidebarAction.open()
   } catch {
-    // Not from a user gesture, or the browser has neither: the icon still opens it.
+    // Not from a user gesture: the toolbar icon's popup has the same button.
   }
 }
 

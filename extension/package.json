@@ -12,7 +12,9 @@
     "build": "wxt build -b chrome && wxt build -b firefox",
     "zip": "node scripts/sync-version.mjs && wxt zip -b chrome && wxt zip -b firefox",
     "check": "tsc --noEmit",
-    "postinstall": "wxt prepare"
+    "postinstall": "wxt prepare",
+    "release": "node scripts/release.mjs",
+    "sign": "node scripts/release.mjs"
   },
   "dependencies": {
     "react": "^18.3.1",
@@ -23,6 +25,7 @@
     "@types/react-dom": "^18.3.1",
     "@wxt-dev/module-react": "^1.1.3",
     "typescript": "^5.6.3",
-    "wxt": "^0.21.5"
+    "wxt": "^0.21.5",
+    "web-ext": "^10.10.0"
   }
 }

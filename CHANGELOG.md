@@ -39,7 +39,10 @@ All notable changes to LocalBook will be documented in this file.
   install a random origin, so the Chrome-era origin check cannot recognise them; Chromium still connects by its
   pinned ID as well). New local routes `/browser/summarize` and `/browser/ask`; extension calls are audited like
   agent calls. Dropped from the old extension (no routes in this app): scrape-assist, automation, transform,
-  research and Collector views. Build and Zen signing notes in `extension/README.md`.
+  research and Collector views. Build and Zen signing notes in `extension/README.md`. The extension is the same in
+  every browser: the icon opens the panel as a popup everywhere (Chrome, Dia, Arc, Edge, Brave, Zen, Firefox), one
+  button pins it as the side panel or sidebar, and Summarize and Ask run in the background so a closed popup loses
+  nothing. Signed Zen/Firefox builds update themselves; `npm run release` builds, signs and publishes both.
 - **iPhone: scan pages.** The Notes composer's camera button is the system document scanner (edges found,
   perspective fixed, several pages in one go). Every page's text goes in the note, page by page; the first page is
   the note's picture. Falls back to the plain camera where the scanner is not available.

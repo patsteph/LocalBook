@@ -7,6 +7,9 @@ import { defineConfig } from "wxt"
 const CHROMIUM_KEY =
   "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEA1i8wBUyKF7CAh3MZIvPSjaMS8dLpmzWYk/dTFUH0ZU1RIPAK98iBode4O978oJZoj8RGktc6ieCo3Y7g27Ka5c9JXfbuAknpq03tPjpIltHiWByQTlgrEdlSfWDoOqz4M3ZnnkOF4nVyH2TJqq+TrNyDiHAoYuvj5UGMS49ZR503q5O//CwRGebO5DpgIDDELIuOjXmRgSqupiGWYEPktjQOweum84J6ovDaOInvCb0vTXOXRDFPLrzXTOz+Y56zIEW/cfoIP+lSK4+/XtXM+OtPXmUs4iCMVc9sYHcZQX6FM3tbZlvU7tpOY4w3OGP2I1ophgDIIggFV/fjtE4qHQIDAQAB"
 
+/** Where Gecko browsers look for updates: the repository's release branch, public, over HTTPS. */
+const UPDATE_URL = "https://raw.githubusercontent.com/patsteph/LocalBook/master/extension/updates.json"
+
 export default defineConfig({
   modules: ["@wxt-dev/module-react"],
   // Firefox too builds as MV3 (event page instead of a service worker; WXT writes `background.scripts` there).
@@ -33,6 +36,8 @@ export default defineConfig({
             gecko: {
               id: "companion@localbook.app",
               strict_min_version: "128.0",
+              // Zen and Firefox check this file for a newer signed .xpi (the release script writes it).
+              update_url: UPDATE_URL,
               // AMO requires this of new add-ons since November 2025: the extension collects nothing.
               data_collection_permissions: { required: ["none"] },
             },

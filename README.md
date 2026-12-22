@@ -530,15 +530,16 @@ bash backend/scripts/download_kokoro_model.sh
 ## Browser Extension
 
 The **LocalBook Companion** extension saves pages, selections, links and YouTube videos into a notebook, summarizes
-the page on screen, and asks a notebook, all through the LocalBook app on your Mac. It runs in Chrome, Edge, Brave and
-Arc (side panel) and in Zen and Firefox (popup and sidebar).
+the page on screen, and asks a notebook, all through the LocalBook app on your Mac. One extension, the same in every
+browser: Chrome, Dia, Arc, Edge and Brave (popup, pinnable as a side panel) and Zen and Firefox (popup, pinnable as a
+sidebar; signed builds update themselves).
 
 ### Installation
 
 1. Download the extension from [Releases](https://github.com/patsteph/LocalBook/releases): the `-chrome.zip` for
    Chromium browsers, the signed `-firefox.xpi` for Zen and Firefox.
-2. Chromium: unzip, open `chrome://extensions`, enable **Developer mode**, **Load unpacked**, pick the folder.
-   Zen/Firefox: open the `.xpi` and accept.
+2. Chrome/Dia/Arc/Edge/Brave: unzip, open the extensions page (`chrome://extensions`), enable **Developer mode**,
+   **Load unpacked**, pick the folder. Zen/Firefox: open the `.xpi` and accept.
 3. In LocalBook, open **Settings › Agents › Browser extension › Connect a Browser…**, copy the key, and paste it into
    the extension's settings (the gear in its panel).
 
