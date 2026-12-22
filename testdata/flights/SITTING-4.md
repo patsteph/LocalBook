@@ -19,7 +19,7 @@ text, a floor plan; and `harbor-talk.txt`, a short talk). **Make the recording o
 3. Make it unhappy: Settings › Security, turn backups off (or point them at a folder that no longer exists) and wait up to
    two minutes, or click **Check Again** in Settings › Library › Health. **Pass:** the dot turns orange/yellow and its
    hover names the backup problem first; fix it and the dot returns to green within two minutes.
-4. Settings › General › **About**: version reads 3.0.1 (8), **What's New…** opens the sheet (recordings, pictures and
+4. Settings › General › **About**: version reads 3.0.0 (8), **What's New…** opens the sheet (recordings, pictures and
    health under "New"; "Not here yet" has two items). **Check for Updates** opens TestFlight (a TestFlight build) or says
    "You have the latest version" / opens the App Store (a store build). On a Debug build it does the App Store lookup.
 5. The first launch of this build on a Mac with a library shows What's New **once**; quit and relaunch: it does not.
