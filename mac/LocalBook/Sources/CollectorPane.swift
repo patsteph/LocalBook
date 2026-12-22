@@ -108,7 +108,7 @@ struct CollectorPane: View {
                 }
                 Spacer()
                 VStack(alignment: .trailing) {
-                    Text("\(Int(item.overallConfidence * 100)) %").font(.title3.monospacedDigit().weight(.semibold)).foregroundStyle(item.overallConfidence >= 0.7 ? .green : (item.overallConfidence >= 0.45 ? .orange : .secondary))
+                    Text("\(SafeMath.percent(item.overallConfidence)) %").font(.title3.monospacedDigit().weight(.semibold)).foregroundStyle(item.overallConfidence >= 0.7 ? .green : (item.overallConfidence >= 0.45 ? .orange : .secondary))
                     if let e = item.expiresAt { Text("expires \(e.formatted(date: .abbreviated, time: .omitted))").font(.caption2).foregroundStyle(.tertiary) }
                 }
             }
@@ -275,15 +275,20 @@ struct RemovableChips: View {
     var body: some View {
         if items.isEmpty { Text("None yet").font(.caption).foregroundStyle(.secondary) }
         else {
-            HStack(spacing: 6) {
+            // Chips wrap onto new lines at their natural width; a row that squeezed them broke every phrase into
+            // syllables (Patrick's screenshot, 2026-12-21).
+            ChipFlow(spacing: 6) {
                 ForEach(items, id: \.self) { w in
-                    HStack(spacing: 3) {
-                        Text(w).font(.caption)
+                    HStack(spacing: 4) {
+                        Text(w).font(.caption).lineLimit(1).fixedSize()
                         Button { remove(w) } label: { Image(systemName: "xmark").font(.system(size: 8, weight: .bold)) }.buttonStyle(.borderless)
+                            .help("Remove")
                     }
                     .padding(.horizontal, 8).padding(.vertical, 3).background(Color.accentColor.opacity(0.12), in: Capsule())
+                    .fixedSize()
                 }
             }
+            .frame(maxWidth: .infinity, alignment: .leading)
         }
     }
 }
@@ -372,8 +377,8 @@ struct ResearchJobCard: View {
 
     static func scoreLine(_ r: ResearchJob.Result) -> String? {
         var parts: [String] = []
-        if let f = r.fit { parts.append("fit \(Int(f * 100)) %") }
-        if r.quality > 0 { parts.append("quality \(Int(r.quality * 100)) %") }
+        if let f = r.fit { parts.append("fit \(SafeMath.percent(f)) %") }
+        if r.quality > 0 { parts.append("quality \(SafeMath.percent(r.quality)) %") }
         return parts.isEmpty ? nil : parts.joined(separator: " · ")
     }
 

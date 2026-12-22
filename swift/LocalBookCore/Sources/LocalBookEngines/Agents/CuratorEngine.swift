@@ -129,7 +129,7 @@ public final class CuratorEngine {
                     if self.state.connections[old].status == .dismissed { continue }
                     self.state.connections[old].strength = c.strength; self.state.connections[old].label = c.label
                 } else { self.state.connections.append(c); EventLog.record("connection_found", notebook: nil, title: "\(c.titleA) ↔ \(c.titleB)", detail: c.label) }
-                md += "### \(c.label)\n**\(c.titleA)** (\(c.fileA)) ↔ **\(c.titleB)** (\(c.fileB)) · \(Int(c.strength * 100)) %\n\n"
+                md += "### \(c.label)\n**\(c.titleA)** (\(c.fileA)) ↔ **\(c.titleB)** (\(c.fileB)) · \(SafeMath.percent(c.strength)) %\n\n"
                 if let why = named?.why, !why.isEmpty { md += "\(why)\n\n" }
                 md += "> \(String(c.passageA.prefix(240)))\n\n> \(String(c.passageB.prefix(240)))\n\n"
             }

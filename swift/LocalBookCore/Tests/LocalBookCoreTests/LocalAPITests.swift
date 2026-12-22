@@ -18,6 +18,10 @@ struct LocalAPITests {
             switch name {
             case "list_notebooks": return JSONBox(["notebooks": [["id": "nb1", "title": "Coffee", "source_count": 2]]])
             case "search_notebook": return JSONBox(["notebook_id": args.string("notebook_id") ?? "", "results": [["source_id": "s1", "text": "beans", "score": 0.9]]])
+            case "ask_notebook":
+                if args.string("notebook_id") == "busy" { return JSONBox(["status": "busy", "retry_after": 15, "detail": "the person at this Mac is using the model"]) }
+                if args.string("notebook_id") != "nb1" { return .error("no notebook with id \(args.string("notebook_id") ?? "")") }
+                return JSONBox(["answer": "Beans: \(args.string("question") ?? "")", "sources": [["number": 1, "source_id": "s1", "filename": "beans.md"]], "notebook_id": "nb1"])
             default: return .error("stub has no \(name)")
             }
         }
@@ -270,6 +274,78 @@ struct LocalAPITests {
         r = parse(await api.handle(request("GET", "/browser/pending-scrapes", headers: tok), remoteHost: "127.0.0.1"))
         #expect((r.body as? [String: Any])?["count"] as? Int == 0)
         #expect(LocalAPI.isYouTube("https://www.youtube.com/watch?v=abc") && LocalAPI.isYouTube("https://youtu.be/abc") && !LocalAPI.isYouTube("https://x.example"))
+    }
+
+    @Test("the WXT extension holds a browser key: any extension Origin is let through and echoed, the key must carry browser, summarize and ask answer, and the key opens nothing else")
+    func browserKey() async throws {
+        let store = CompanionKeys(url: temp("k.json"))
+        let api = api(store)
+        let key = try store.issue("browser-extension", scopes: ["browser"])
+        let other = try store.issue("claude-code", scopes: ["mcp"])
+        let moz = "moz-extension://6f1a2b3c-0000-4000-8000-123456789abc"
+        // Preflight from a Gecko install: its own origin comes back, with the headers the extension sends.
+        var r = parse(await api.handle(request("OPTIONS", "/browser/status", headers: ["origin": moz, "access-control-request-headers": "authorization"]), remoteHost: "127.0.0.1"))
+        #expect(r.status == 204)
+        #expect(r.headers["access-control-allow-origin"] == moz)
+        #expect(r.headers["access-control-allow-headers"]?.contains("Authorization") == true)
+        // No key, no token: 401 that names where the key comes from.
+        r = parse(await api.handle(request("GET", "/browser/status", headers: ["origin": moz]), remoteHost: "127.0.0.1"))
+        #expect(r.status == 401)
+        #expect(((r.body as? [String: Any])?["detail"] as? String)?.contains("Settings") == true)
+        // A key without the browser scope is refused; the browser key is not an agent key.
+        r = parse(await api.handle(request("GET", "/browser/status", headers: ["origin": moz, "authorization": "Bearer \(other)"]), remoteHost: "127.0.0.1"))
+        #expect(r.status == 403)
+        r = parse(await api.handle(request("POST", "/mcp", headers: ["authorization": "Bearer \(key)"], json: ["jsonrpc": "2.0", "id": 1, "method": "tools/list"]), remoteHost: "127.0.0.1"))
+        #expect(r.status == 403)
+        r = parse(await api.handle(request("GET", "/v1/models", headers: ["authorization": "Bearer \(key)"]), remoteHost: "127.0.0.1"))
+        #expect(r.status == 403)
+        // The browser key works from a Gecko origin, an unpinned Chromium origin, and with no origin at all.
+        let auth = ["origin": moz, "authorization": "Bearer \(key)"]
+        r = parse(await api.handle(request("GET", "/browser/status", headers: auth), remoteHost: "127.0.0.1"))
+        #expect(r.status == 200)
+        #expect(r.headers["access-control-allow-origin"] == moz)
+        #expect((r.body as? [String: Any])?["companion"] as? String == "browser-extension")
+        #expect(((r.body as? [String: Any])?["features"] as? [String])?.contains("ask") == true)
+        r = parse(await api.handle(request("GET", "/browser/notebooks", headers: ["origin": "chrome-extension://devbuildxyz", "authorization": "Bearer \(key)"]), remoteHost: "127.0.0.1"))
+        #expect(r.status == 200 && r.headers["access-control-allow-origin"] == "chrome-extension://devbuildxyz")
+        r = parse(await api.handle(request("POST", "/browser/capture", headers: auth, json: ["url": "https://x.example/a", "title": "A", "content": "one two three", "notebook_id": "nb1"]), remoteHost: "127.0.0.1"))
+        #expect((r.body as? [String: Any])?["success"] as? Bool == true)
+        // A web page is still refused, key or not.
+        r = parse(await api.handle(request("GET", "/browser/status", headers: ["origin": "https://evil.example", "authorization": "Bearer \(key)"]), remoteHost: "127.0.0.1"))
+        #expect(r.status == 403)
+
+        // Summarize: the page text goes to the model with the summarizing instructions; bullets come back as key points.
+        let page = String(repeating: "The harbor lights were replaced in 2024. ", count: 8)
+        r = parse(await api.handle(request("POST", "/browser/summarize", headers: auth, json: ["url": "https://x.example/a", "title": "Harbor", "content": page]), remoteHost: "127.0.0.1"))
+        #expect(r.status == 200)
+        let sum = try #require(r.body as? [String: Any])
+        #expect((sum["summary"] as? String)?.hasPrefix("Hello from system") == true)
+        #expect((sum["summary"] as? String)?.contains("Title: Harbor") == true)
+        #expect(sum["word_count"] as? Int == 56)
+        r = parse(await api.handle(request("POST", "/browser/summarize", headers: auth, json: ["url": "https://x.example/a", "content": "too short"]), remoteHost: "127.0.0.1"))
+        #expect(r.status == 400)
+        #expect(LocalAPI.keyPoints("Summary.\n\n**Key points**\n- first\n* second\n•  third\n-\nnot a point") == ["first", "second", "third"])
+
+        // Ask: a notebook question runs ask_notebook with the extension as caller; a page question grounds on the page text.
+        r = parse(await api.handle(request("POST", "/browser/ask", headers: auth, json: ["notebook_id": "nb1", "question": "which beans?"]), remoteHost: "127.0.0.1"))
+        #expect(r.status == 200)
+        let ask = try #require(r.body as? [String: Any])
+        #expect(ask["answer"] as? String == "Beans: which beans?" && ask["about"] as? String == "notebook")
+        #expect((ask["sources"] as? [[String: Any]])?.first?["filename"] as? String == "beans.md")
+        r = parse(await api.handle(request("POST", "/browser/ask", headers: auth, json: ["notebook_id": "busy", "question": "q"]), remoteHost: "127.0.0.1"))
+        #expect(r.status == 503)
+        r = parse(await api.handle(request("POST", "/browser/ask", headers: auth, json: ["notebook_id": "gone", "question": "q"]), remoteHost: "127.0.0.1"))
+        #expect(r.status == 400)
+        r = parse(await api.handle(request("POST", "/browser/ask", headers: auth, json: ["question": "when?", "page_text": page, "page_title": "Harbor", "page_url": "https://x.example/a"]), remoteHost: "127.0.0.1"))
+        #expect(r.status == 200)
+        let pageAsk = try #require(r.body as? [String: Any])
+        #expect((pageAsk["answer"] as? String)?.contains("Question: when?") == true && pageAsk["about"] as? String == "page")
+        r = parse(await api.handle(request("POST", "/browser/ask", headers: auth, json: ["question": "no notebook, no page"]), remoteHost: "127.0.0.1"))
+        #expect(r.status == 400)
+        // The legacy token path still works unchanged, and the audit names who did what.
+        r = parse(await api.handle(request("GET", "/browser/status", headers: ["x-localbook-token": "tok-123", "origin": "chrome-extension://\(LocalAPI.extensionId)"]), remoteHost: "127.0.0.1"))
+        #expect((r.body as? [String: Any])?["companion"] as? String == "browser-extension")
+        #expect(api.audit.recent().contains { $0.tool == "browser/ask" && $0.companionId == "browser-extension" })
     }
 
     @Test("the query string is read off the request line, decoded")

@@ -277,7 +277,7 @@ public enum CollectorScoring {
         let r = relevance(cosine: cosine); item.relevanceScore = r.score; reasons.append(r.reason)
         if let fit {
             item.relevanceScore = ((item.relevanceScore + fit.score) / 2 * 1_000).rounded() / 1_000
-            reasons.append("The model rates the fit \(Int(fit.score * 100)) %: \(fit.reason)")
+            reasons.append("The model rates the fit \(SafeMath.percent(fit.score)) %: \(fit.reason)")
         }
         let t = trust(health, userAdded: userAdded); item.sourceTrust = t.score; reasons.append(t.reason)
         let f = freshness(published: item.published, now: now, maxAgeDays: maxAgeDays); item.freshnessScore = f.score; reasons.append(f.reason)

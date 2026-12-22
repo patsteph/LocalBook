@@ -119,7 +119,7 @@ struct CuratorPane: View {
                         HStack {
                             Text(c.label).font(.headline)
                             Spacer()
-                            Text("\(Int(c.strength * 100)) %").font(.caption).foregroundStyle(.secondary)
+                            Text("\(SafeMath.percent(c.strength)) %").font(.caption).foregroundStyle(.secondary)
                             if c.status == .approved { Image(systemName: "hand.thumbsup.fill").foregroundStyle(.green) }
                         }
                         Text("\(c.titleA) · \(c.fileA)  ↔  \(c.titleB) · \(c.fileB)").font(.caption).foregroundStyle(.secondary)

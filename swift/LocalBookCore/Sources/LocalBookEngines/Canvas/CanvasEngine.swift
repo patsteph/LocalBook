@@ -332,7 +332,7 @@ public final class CanvasEngine {
         guard let raw = await generate(gemma, instructions: setup.instructions, prompt: setup.prompt, tokens: setup.params.maxTokens ?? 500) else { return nil }
         let answer = setup.clean(raw, false)
         let turn = JourneyTurn(notebookId: notebook.id, question: question, answer: answer, sourcesUsed: Array(Set(hits.map(\.sourceId))).sorted(),
-                               filenames: Array(Set(hits.map(\.filename))).sorted(), origin: "canvas")
+                               filenames: Array(Set(hits.map(\.filename))).sorted(), origin: "canvas", citationScores: hits.map { Double($0.score) })
         JourneyStore.append(turn)
         let anchor = picked.first.map { ($0.x + CanvasPopulate.chipWidth + CanvasPopulate.chipGap, $0.y) } ?? (0, (layout.nodes.map(\.y).max() ?? 0) + CanvasPopulate.rowHeight)
         let meta = CanvasNode.Meta(sources: turn.sourcesUsed.count, answered: true, preview: JourneyTurn.preview(answer, limit: 180), topics: Array(turn.filenames.prefix(3)), sourceIds: turn.sourcesUsed)

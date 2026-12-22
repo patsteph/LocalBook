@@ -53,6 +53,13 @@ public enum OldFolderRead {
         return out
     }
 
+    /// How many sources the old database holds in all, so progress can count before any text is read.
+    public static func sourceCount(db: URL) -> Int {
+        guard let conn = open(db) else { return 0 }
+        defer { sqlite3_close(conn) }
+        return (rows(conn, "SELECT COUNT(*) AS n FROM sources").first?["n"] as? Int64).map(Int.init) ?? 0
+    }
+
     /// Every source of one notebook with the text the old app extracted (empty when it kept none), oldest first.
     public static func sources(db: URL, notebook: String) -> [Source] {
         guard let conn = open(db) else { return [] }

@@ -417,7 +417,7 @@ public final class CorrespondentEngine {
     // MARK: the journal
 
     public func journalPreview(library: LibraryModel) -> (text: String, html: String)? {
-        let names = Dictionary(uniqueKeysWithValues: library.notebooks.map { ($0.id, $0.title) })
+        let names = Dictionary(library.notebooks.map { ($0.id, $0.title) }, uniquingKeysWith: { a, _ in a })
         return MailWriting.journal(events: EventLog.since(Date().addingTimeInterval(-7 * 86_400)), notebookNames: names, since: Date().addingTimeInterval(-7 * 86_400))
     }
 

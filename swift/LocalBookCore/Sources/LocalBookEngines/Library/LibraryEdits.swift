@@ -33,6 +33,7 @@ extension LibraryModel {
         do { try await store.removeSource(notebook: source.notebookId, sourceId: source.id) }
         catch { return "Couldn't delete it here: \(error.localizedDescription)" }
         try? await tabular?.delete(sourceId: source.id)
+        try? await store.setMeta(LibraryStore.picturesKey(source.id), "")
         try? await store.dropEdits(aboutSource: source.id)
         if let macId {
             try? await store.setMeta("note_sent:" + source.id, "")

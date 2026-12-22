@@ -72,7 +72,7 @@ struct Sidebar: View {
                 } header: { Text("Agents") }
             }
             .listStyle(.sidebar)
-            SyncStatusDot().padding(.horizontal, 12).padding(.vertical, 8)      // no rule above it: the list simply ends
+            HealthLight().padding(.horizontal, 12).padding(.vertical, 8)       // no rule above it: the list simply ends
         }
         .task { await loadSummaries() }
         .onChange(of: expanded) { _, now in Task { await loadTopics(now) } }
@@ -256,57 +256,6 @@ struct ChipButtonStyle: ButtonStyle {
 extension ButtonStyle where Self == ChipButtonStyle {
     static var chip: ChipButtonStyle { ChipButtonStyle() }
     static var chipQuiet: ChipButtonStyle { ChipButtonStyle(quiet: true) }
-}
-
-/// One line at the foot of the sidebar: a colored dot and two words. The totals, the last sync and any failure are
-/// in the tooltip, so the line never grows and never covers the list above it.
-struct SyncStatusDot: View {
-    @Environment(AppModel.self) private var model
-
-    private var state: (color: Color, word: String, detail: String) {
-        let library = model.library
-        let totals = "\(library.notebooks.count) notebook\(library.notebooks.count == 1 ? "" : "s") · \(library.chunkCount.formatted()) passages"
-        switch library.syncState {
-        case .syncing(let line):
-            return (.yellow, "Syncing…", line)
-        case .failed(let why):
-            return (why == LibraryModel.problemMacAway ? .orange : .red, why == LibraryModel.problemMacAway ? "Mac not reachable" : "Sync failed", why + "\n" + totals)
-        case .idle:
-            guard model.paired else { return (.gray, "Not paired", "Pair with your Mac in Settings › Sync, or move your library here.") }
-            return (.green, "Synced", library.lastSyncLine + (library.lastSummary.map { " · \($0.changeLine)" } ?? "") + "\n" + totals)
-        }
-    }
-
-    @State private var showing = false
-
-    var body: some View {
-        let s = state
-        Button {
-            showing.toggle()
-        } label: {
-            HStack(spacing: 6) {
-                Circle().fill(s.color).frame(width: 8, height: 8)
-                Text(s.word).font(.caption).foregroundStyle(.secondary)
-                Spacer(minLength: 0)
-            }
-            .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-        .help(s.detail)
-        .popover(isPresented: $showing, arrowEdge: .top) {
-            VStack(alignment: .leading, spacing: 6) {
-                Text(s.word).font(.headline)
-                ForEach(s.detail.components(separatedBy: "\n"), id: \.self) { line in
-                    Text(line).font(.callout).foregroundStyle(.secondary)
-                }
-                if model.paired { Button("Sync Now") { showing = false; model.syncNow() }.controlSize(.small).padding(.top, 2) }
-            }
-            .padding(12)
-            .frame(minWidth: 220, maxWidth: 320, alignment: .leading)
-        }
-        .accessibilityElement(children: .combine)
-        .accessibilityLabel("\(s.word). \(s.detail)")
-    }
 }
 
 extension Color {

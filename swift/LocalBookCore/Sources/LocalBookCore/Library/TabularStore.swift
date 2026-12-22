@@ -84,7 +84,7 @@ public actor TabularStore {
         let s = try statement("SELECT table_name FROM \(Self.catalog) WHERE source_id=?")
         bind(s, 1, sourceId)
         var tables: [String] = []
-        while sqlite3_step(s) == SQLITE_ROW { tables.append(String(cString: sqlite3_column_text(s, 0))) }
+        while sqlite3_step(s) == SQLITE_ROW { tables.append(sqliteText(s, 0)) }
         sqlite3_finalize(s)
         for t in tables { try exec("DROP TABLE IF EXISTS \"\(t)\"") }
         let d = try statement("DELETE FROM \(Self.catalog) WHERE source_id=?")
@@ -120,10 +120,10 @@ public actor TabularStore {
         bind(s, 1, notebook)
         var out: [TabularSQL.Table] = []
         while sqlite3_step(s) == SQLITE_ROW {
-            let json = Data(String(cString: sqlite3_column_text(s, 4)).utf8)
+            let json = Data(sqliteText(s, 4).utf8)
             guard let columns = try? JSONDecoder().decode([TabularSQL.Column].self, from: json) else { continue }
-            out.append(TabularSQL.Table(sourceId: String(cString: sqlite3_column_text(s, 0)), filename: String(cString: sqlite3_column_text(s, 1)),
-                                        sheetName: String(cString: sqlite3_column_text(s, 2)), tableName: String(cString: sqlite3_column_text(s, 3)),
+            out.append(TabularSQL.Table(sourceId: sqliteText(s, 0), filename: sqliteText(s, 1),
+                                        sheetName: sqliteText(s, 2), tableName: sqliteText(s, 3),
                                         columns: columns, rowCount: Int(sqlite3_column_int64(s, 5))))
         }
         return out

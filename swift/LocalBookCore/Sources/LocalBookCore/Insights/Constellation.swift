@@ -86,7 +86,7 @@ public enum Constellation {
         guard !ids.isEmpty else { return [] }
         var adjacency: [String: [(String, Int)]] = [:]
         for e in graph.edges { adjacency[e.a, default: []].append((e.b, e.weight)); adjacency[e.b, default: []].append((e.a, e.weight)) }
-        var label = Dictionary(uniqueKeysWithValues: ids.enumerated().map { ($0.element, $0.offset) })
+        var label = Dictionary(ids.enumerated().map { ($0.element, $0.offset) }, uniquingKeysWith: { a, _ in a })
         let order = ids.sorted { (adjacency[$0]?.count ?? 0) > (adjacency[$1]?.count ?? 0) || ((adjacency[$0]?.count ?? 0) == (adjacency[$1]?.count ?? 0) && $0 < $1) }
         for _ in 0..<20 {
             var changed = false
@@ -101,7 +101,7 @@ public enum Constellation {
         }
         var groups: [Int: [String]] = [:]
         for id in ids { groups[label[id]!, default: []].append(id) }
-        let types = Dictionary(uniqueKeysWithValues: graph.nodes.map { ($0.id, $0.type) })
+        let types = Dictionary(graph.nodes.map { ($0.id, $0.type) }, uniquingKeysWith: { a, _ in a })
         var big = groups.values.filter { $0.count >= 2 }.sorted { $0.count > $1.count || ($0.count == $1.count && $0[0] < $1[0]) }
         let singles = groups.values.filter { $0.count < 2 }.flatMap { $0 }
         // Lone stars gather by type into one cluster each.

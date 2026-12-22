@@ -44,13 +44,13 @@ extension LibraryStore {
             out.append(.init(sourceId: c.id, filename: c.filename, sourceType: c.type, chunks: c.count, hash: String(digest.prefix(24)), created: c.created))
         }
         while sqlite3_step(s) == SQLITE_ROW {
-            let sid = String(cString: sqlite3_column_text(s, 0))
+            let sid = sqliteText(s, 0)
             let index = Int(sqlite3_column_int64(s, 1))
-            let text = String(cString: sqlite3_column_text(s, 2))
+            let text = sqliteText(s, 2)
             if current?.id != sid {
                 close()
                 let created = sqlite3_column_text(s, 5).map { String(cString: $0) }
-                current = (sid, String(cString: sqlite3_column_text(s, 3)), String(cString: sqlite3_column_text(s, 4)),
+                current = (sid, sqliteText(s, 3), sqliteText(s, 4),
                            created?.isEmpty == false ? created : nil, 0, SHA256())
             }
             current?.count += 1
@@ -96,9 +96,9 @@ extension LibraryStore {
         while sqlite3_step(s) == SQLITE_ROW {
             var vector = Data()
             if let blob = sqlite3_column_blob(s, 6) { vector = Data(bytes: blob, count: Int(sqlite3_column_bytes(s, 6))) }
-            out.append(.init(sourceId: String(cString: sqlite3_column_text(s, 0)), chunkIndex: Int(sqlite3_column_int64(s, 1)),
-                             text: String(cString: sqlite3_column_text(s, 2)), summary: sqlite3_column_int(s, 3) != 0,
-                             filename: String(cString: sqlite3_column_text(s, 4)), sourceType: String(cString: sqlite3_column_text(s, 5)),
+            out.append(.init(sourceId: sqliteText(s, 0), chunkIndex: Int(sqlite3_column_int64(s, 1)),
+                             text: sqliteText(s, 2), summary: sqlite3_column_int(s, 3) != 0,
+                             filename: sqliteText(s, 4), sourceType: sqliteText(s, 5),
                              vector: vector))
         }
         let more = out.count > limit

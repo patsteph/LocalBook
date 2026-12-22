@@ -108,7 +108,7 @@ public final class CanvasIdleEngine {
             guard !drawn.isEmpty || researched != nil else {
                 let note: String
                 if let best = candidates.map(\.score).max() {
-                    note = "no pair at or above \(Int(CanvasIdle.minScore * 100)) % that is not already joined (best \(Int(best * 100)) %)"
+                    note = "no pair at or above \(Int(CanvasIdle.minScore * 100)) % that is not already joined (best \(SafeMath.percent(best)) %)"
                 } else if vectors.isEmpty {
                     note = "the map has no vectors yet (open the Canvas and Refresh, then run again)"
                 } else {

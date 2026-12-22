@@ -82,6 +82,10 @@ struct MigrationSheet: View {
                         ? " Migrate opens that app quietly in the background: it unlocks the library the way it always does, then hands everything over. Both apps stay open; quit the old one when you are done with it."
                         : " This app is not allowed to open it itself; one command in Terminal does, the same one that app ran:"))
                     .font(.callout).foregroundStyle(.secondary).multilineTextAlignment(.center).frame(maxWidth: 520)
+                if !migration.lockedNote.isEmpty {
+                    Text("The last try did not open it: \(migration.lockedNote)")
+                        .font(.footnote).foregroundStyle(.orange).multilineTextAlignment(.center).frame(maxWidth: 520)
+                }
                 if migration.oldAppInstalled {
                     DisclosureGroup("Or unlock it yourself in Terminal") { commandBox(l) }
                         .font(.callout).frame(maxWidth: 520)
@@ -119,7 +123,11 @@ struct MigrationSheet: View {
     private var offer: some View {
         VStack(spacing: 18) {
             MigrationScene(fraction: 0, moving: false).frame(height: 150).padding(.top, 8)
-            Text("Your LocalBook library is on this Mac").font(.title2.weight(.semibold))
+            Text(migration.resuming ? "Your move was cut short" : "Your LocalBook library is on this Mac").font(.title2.weight(.semibold))
+            if migration.resuming {
+                Text("Part of your library came over before the last move stopped (the app quit or the Mac slept). Migrate finishes it: only what is still missing is copied, nothing is doubled.")
+                    .font(.callout).multilineTextAlignment(.center).frame(maxWidth: 480)
+            }
             if let f = migration.found {
                 Text(summary(f)).font(.callout).multilineTextAlignment(.center).frame(maxWidth: 480)
                 if !f.notebookTitles.isEmpty {
@@ -178,7 +186,7 @@ struct MigrationSheet: View {
             ProgressView(value: migration.fraction).frame(maxWidth: 360)
             Text(migration.line.isEmpty ? "Starting…" : migration.line).font(.callout).foregroundStyle(.secondary).lineLimit(2).multilineTextAlignment(.center).frame(maxWidth: 480)
             if migration.viaFolder {
-                Text("Reading the folder of the LocalBook you had and indexing its passages again here. Keep the Mac awake; a large library can take a while.")
+                Text("Copying the folder of the LocalBook you had: notebooks, sources, passages, notes and Studio items. The passages are indexed for search afterwards, in the background, as soon as the search model is on this Mac.")
                     .font(.footnote).foregroundStyle(.secondary).multilineTextAlignment(.center).frame(maxWidth: 480)
             }
             if let total = migration.found?.notebooks, total > 0 {
@@ -204,8 +212,9 @@ struct MigrationSheet: View {
                         GridRow { stat(r.more.blockedSenders, "blocked senders"); stat(r.more.weeklySenders, "weekly bundles"); stat(r.more.routingRules, "routing rules") }
                     }
                     if r.viaFolder {
-                        Text("Read from the folder: \(r.reindexed.formatted()) sources were indexed again here, as the LocalBook you had could not hand its index over.")
+                        Text("Read from the folder: \(r.reindexed.formatted()) sources copied, as the LocalBook you had could not hand its index over.")
                             .font(.footnote).foregroundStyle(.secondary).multilineTextAlignment(.center).frame(maxWidth: 480)
+                        if r.pendingPassages > 0 { indexingNote(r.pendingPassages) }
                     }
                     if !r.more.watchedFolders.isEmpty { watchedFolders(r.more.watchedFolders) }
                     if !r.problems.isEmpty {
@@ -222,6 +231,22 @@ struct MigrationSheet: View {
             .padding(24)
             .frame(maxWidth: .infinity)
         }
+    }
+
+    /// The passages copied from the folder get their vectors in the background; this says where that stands.
+    private func indexingNote(_ pending: Int) -> some View {
+        let library = model.library
+        let line: String
+        if let l = library.indexingLine { line = l + "." }
+        else if library.searchState == .ready { line = pending.formatted() + " passages are being indexed for search now." }
+        else { line = pending.formatted() + " passages will be indexed for search as soon as the search model is on this Mac (" + library.searchLine.replacingOccurrences(of: "Search model: ", with: "") + ")." }
+        return VStack(spacing: 4) {
+            Label(line, systemImage: "magnifyingglass.circle").font(.footnote.weight(.medium))
+            Text("You can use everything now; each notebook answers questions as soon as its passages are in. The sidebar's status dot shows the progress.")
+                .font(.caption).foregroundStyle(.secondary).multilineTextAlignment(.center)
+        }
+        .padding(10).frame(maxWidth: 480)
+        .background(RoundedRectangle(cornerRadius: 10).fill(Color.accentColor.opacity(0.08)))
     }
 
     /// Folders the old app watched: the sandbox takes a folder only from a chooser, so each is re-added once.

@@ -47,6 +47,10 @@ struct SourceContextMenu: View {
         Button("Export Text…") { Task { if let p = await Exporter.exportSource(source, original: false, library: model.library) { model.prompts.problem = p } } }
         if let file = source.file, FileManager.default.fileExists(atPath: LibraryModel.originalURL(file).path) {
             Button("Export Original…") { Task { if let p = await Exporter.exportSource(source, original: true, library: model.library) { model.prompts.problem = p } } }
+            if PictureExtract.canRead(format: source.type) {
+                Button(source.pictures > 0 ? "Describe Pictures Again" : "Describe Pictures") { Task { await model.library.redoPictures(source) } }
+                    .disabled(model.library.pictureWork[source.id] != nil)
+            }
         }
         Divider()
         Button("Delete…", role: .destructive) { model.prompts.deleteSource = source }

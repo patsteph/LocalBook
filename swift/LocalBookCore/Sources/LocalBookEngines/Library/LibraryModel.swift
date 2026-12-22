@@ -18,6 +18,29 @@ public final class LibraryModel {
 
     public internal(set) var syncState: SyncState = .idle
     public private(set) var searchState: SearchState = .notReady
+    /// 0…1 while the search model is coming down from Hugging Face (nil otherwise): the first launch, or a Mac whose
+    /// models were removed. Shown wherever something waits on search, so a wait is never blind.
+    public private(set) var searchDownload: Double?
+    /// Passages that still need a vector are being embedded (migration copies first, indexes after): done of total.
+    public private(set) var indexing: (done: Int, total: Int)?
+    private var indexingNow = false
+    private var searchRetry: Task<Void, Never>?
+    private var searchRetries = 0
+    /// One line for the sidebar and the migration sheet: "Indexing your library: 1,204 of 9,310 passages".
+    public var indexingLine: String? {
+        guard let indexing else { return nil }
+        return "Indexing your library: \(indexing.done.formatted()) of \(indexing.total.formatted()) passages"
+    }
+    /// The search model's state in a few words, for a sheet that cannot go on without it.
+    public var searchLine: String {
+        if let d = searchDownload, searchState != .ready { return "Search model: downloading \(Int(d * 100))%" }
+        switch searchState {
+        case .ready: return "Search model: ready"
+        case .preparing: return "Search model: loading"
+        case .notReady: return "Search model: not loaded yet"
+        case .failed(let why): return "Search model: \(why)"
+        }
+    }
     /// `downloading` carries the fetch's fraction: the model was not on this device and is coming from Hugging Face.
     public enum ModelState: Equatable { case idle, loading, downloading(Double), ready, failed(String) }
     public private(set) var answerModelState: ModelState = .idle
@@ -65,6 +88,10 @@ public final class LibraryModel {
         public let lowConfidence: Bool; let cacheHit: Bool
     }
     public private(set) var answering = false
+    /// Pictures inside documents being looked at: source id → what is happening to it (Sources pane line).
+    public internal(set) var pictureWork: [String: String] = [:]
+    var pictureQueue: [LibraryStore.PictureCandidate] = []
+    var pictureWorker: Task<Void, Never>?
     private var generation: Task<Void, Never>?
     public var gemma: ModelContainer?
     /// The answer model can look at a picture: it was loaded with its vision tower (the Mac), so the visuals critic can run.
@@ -224,7 +251,8 @@ public final class LibraryModel {
         }()
         do {
             var t = Date()
-            let location = try await EmbeddingModelStore.prepare { _ in }
+            let location = try await EmbeddingModelStore.prepare { [weak self] p in Task { @MainActor in self?.searchDownload = p } }
+            searchDownload = nil
             Self.lap("search files checked", since: t)
             let units: EmbeddingGemma2Engine.Units = UserDefaults.standard.string(forKey: "searchUnits") == "gpu" ? .gpu : .neuralEngine
             SoakTrace.log("startup: search runs on \(units.rawValue)")
@@ -241,12 +269,16 @@ public final class LibraryModel {
                 return
             }
             engine = e
+            searchRetries = 0
             searchState = .ready                        // a question waits for all three, or its passages would be ordered worse
             Self.lap("search ready", since: started)
+            Task { await self.indexPending() }          // passages copied in before the model was here get their vectors now
         } catch {
+            searchDownload = nil
             searchState = .failed(error.localizedDescription)
             _ = try? await tokenizerLoad
             await rerankerLoad
+            retrySearchLater()
         }
     }
 
@@ -542,7 +574,8 @@ public final class LibraryModel {
         JourneyStore.append(JourneyTurn(notebookId: nb, question: shownQuestion, answer: answerText,
                                         sourcesUsed: Array(Set(answerSources.map(\.sourceId))).sorted(),
                                         filenames: Array(Set(answerSources.map(\.filename))).sorted(),
-                                        origin: answerSources.contains { $0.notebookId != nb } ? "curator" : "ask"))
+                                        origin: answerSources.contains { $0.notebookId != nb } ? "curator" : "ask",
+                                        citationScores: answerSources.map { Double($0.score) }))
         EventLog.record("question_asked", notebook: nb, title: shownQuestion, detail: JourneyTurn.preview(answerText, limit: 160))
     }
 
@@ -788,6 +821,58 @@ public final class LibraryModel {
     }
 
     /// Waits (up to two minutes) until search is ready, for work that needs it straight after a pause.
+    /// Embeds every passage that has no vector yet, in the background, with progress in `indexing`. The migration
+    /// (and anything else) may store passages before the search model is on this Mac; this is what makes them
+    /// searchable, the moment the model is ready and again at every launch while any are left. One run at a time;
+    /// a run that finds the model gone simply stops, and the next ready model starts it again.
+    public func indexPending() async {
+        guard !indexingNow, let store, case .ready = searchState else { return }
+        indexingNow = true
+        defer { indexingNow = false; indexing = nil }
+        let total = await store.emptyVectorCount()
+        guard total > 0 else { return }
+        SoakTrace.log("indexing: \(total) passages without a vector")
+        indexing = (0, total)
+        var done = 0, failed = 0
+        let started = Date()
+        pages: while true {
+            let page = await store.emptyVectors(limit: 400)
+            if page.isEmpty { break }
+            var pageDone = 0
+            for e in page {
+                guard let engine, let tokenizer, case .ready = searchState else { break pages }     // the model went away: later
+                do {
+                    let ids = TokenRepair.spaceFallback(tokenizer.encode(text: "title: none | text: " + e.text))
+                    let v = try await engine.embed(tokenIds: Array(ids.prefix(EmbeddingGemma2Engine.maxTokens)))
+                    let half = v.map { Float16($0) }
+                    try await store.setVector(notebook: e.notebookId, sourceId: e.sourceId, chunkIndex: e.chunkIndex, vector: half.withUnsafeBytes { Data($0) })
+                    done += 1; pageDone += 1
+                } catch { failed += 1 }
+                if (done + failed) % 25 == 0 { indexing = (done, total) }
+                if done % 200 == 0 { await refresh() }                     // notebooks start answering as their passages come in
+                await Task.yield()
+            }
+            if pageDone == 0 { break }                 // a page of passages that will not embed: leave them for the next run
+        }
+        await refresh()
+        SoakTrace.log("indexing: \(done) passages embedded, \(failed) failed, in \(Int(Date().timeIntervalSince(started))) s")
+    }
+
+    /// The search model could not be prepared (no network on a first launch, a download cut off): try again while
+    /// the app runs, further apart each time, so passages waiting for a vector are never stranded until a relaunch.
+    private func retrySearchLater() {
+        guard searchRetry == nil else { return }
+        let wait = min(600.0, 30.0 * pow(2.0, Double(searchRetries)))
+        searchRetries += 1
+        SoakTrace.log("startup: search model not ready (\(searchState)); trying again in \(Int(wait)) s")
+        searchRetry = Task { [weak self] in
+            try? await Task.sleep(for: .seconds(wait))
+            guard let self, !Task.isCancelled else { return }
+            self.searchRetry = nil
+            if self.engine == nil, !self.modelsPaused { await self.prepareSearch() }
+        }
+    }
+
     public func waitForSearch() async {
         for _ in 0..<240 {
             if case .ready = searchState { return }

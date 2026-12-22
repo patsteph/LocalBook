@@ -21,14 +21,22 @@ them with models that run **on your Mac**. Nothing leaves the machine except mod
    start when the answer model is in.
 4. Updating: TestFlight installs new builds by itself (it tells you in a notification). Your library stays.
 
+## Browser extension (optional)
+
+LocalBook Companion saves pages, selections and videos into a notebook from Chrome, Edge, Brave, Arc, Zen or Firefox,
+summarizes the page on screen and asks a notebook. Get it from the GitHub release next to the app build (the
+`-chrome.zip` or the signed `-firefox.xpi`), then in LocalBook open **Settings › Agents › Browser extension › Connect a
+Browser…** and paste the key into the extension's settings. Install steps: `extension/README.md` in the repository.
+
 ## If you used the earlier LocalBook (the one with the browser window)
 
 The two apps live side by side: this one installs as `LocalBook Desktop.app` (it shows as LocalBook everywhere), so the
 earlier `LocalBook.app` stays where it is. Keep it installed until the move is done: when you say Migrate, LocalBook
 opens it quietly in the background and it hands its library over in a minute or two, including a library it kept
-encrypted (it unlocks it the way it always does). If the earlier app is gone, Migrate reads its folder directly and
-indexes the passages again on this Mac, which works but takes longer (minutes for a few hundred sources, longer for
-thousands; keep the Mac awake). (Builds before 6 installed as `LocalBook.app` and replaced the earlier app in place;
+encrypted (it unlocks it the way it always does). If the earlier app is gone (or is too old to hand over), Migrate reads its folder directly:
+everything is copied first, in a minute or two, and the passages are then indexed for search in the background while
+you use the app (the status dot in the sidebar says "Indexing…" until it is done; minutes for a few hundred sources,
+longer for thousands; keep the Mac awake). The move never waits for a model download. (Builds before 6 installed as `LocalBook.app` and replaced the earlier app in place;
 if that happened to you, `./build.sh --rebuild` in the old checkout brings it back.)
 
 LocalBook notices it on first launch and asks you to point at its library folder once (the chooser opens in the right

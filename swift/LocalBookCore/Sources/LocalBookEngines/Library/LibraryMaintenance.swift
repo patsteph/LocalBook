@@ -46,6 +46,33 @@ extension LibraryModel {
         return report
     }
 
+    /// Removes the passages of notebooks that no longer exist (Settings › Library › Health).
+    public func removeOrphanedPassages() async -> MaintenanceReport {
+        var report = MaintenanceReport()
+        guard let store else { report.failed.append("The library is not open."); return report }
+        do { report.done = try await store.removeOrphanedChunks() } catch { report.failed.append(error.localizedDescription) }
+        if report.done > 0 { await refresh() }
+        return report
+    }
+
+    /// Removes the extra copies of sources added twice to one notebook; the oldest copy of each stays, with its file.
+    public func removeDuplicateSources(progress: (@MainActor (String) -> Void)? = nil) async -> MaintenanceReport {
+        var report = MaintenanceReport()
+        guard let store else { report.failed.append("The library is not open."); return report }
+        let copies = await store.duplicateSources()
+        for (i, copy) in copies.enumerated() {
+            progress?("Removing copy \(i + 1) of \(copies.count): \(copy.title)…")
+            if let info = await store.sources(notebook: copy.notebookId).first(where: { $0.id == copy.sourceId }) {
+                if let problem = await deleteSource(info) { report.failed.append("\(copy.title): \(problem)") } else { report.done += 1 }
+            } else {
+                // A copy with no passages of its own: only its rows to drop.
+                do { try await store.removeSource(notebook: copy.notebookId, sourceId: copy.sourceId); report.done += 1 }
+                catch { report.failed.append("\(copy.title): \(error.localizedDescription)") }
+            }
+        }
+        return report
+    }
+
     // MARK: watched folders
 
     public struct ScanReport: Sendable {
@@ -109,7 +136,8 @@ extension LibraryModel {
             guard let values = try? url.resourceValues(forKeys: Set(keys)), values.isRegularFile == true else { continue }
             let name = values.name ?? url.lastPathComponent
             if name.hasPrefix("~$") || name.hasPrefix(".") { continue }
-            guard TextExtract.canRead(url) else { report.skipped += 1; continue }
+            let recording = MediaTranscript.canRead(url)
+            guard TextExtract.canRead(url) || recording else { report.skipped += 1; continue }
             let mtime = values.contentModificationDate?.timeIntervalSince1970 ?? 0
             let size = values.fileSize ?? 0
             if now.timeIntervalSince1970 - mtime < 10 { continue }                 // still being written; next scan
@@ -118,7 +146,8 @@ extension LibraryModel {
             progress?("Reading \(name) from \(root.lastPathComponent)…")
             do {
                 if let old = ledger[path]?.sourceId { try? await store.removeLocalNote(notebook: folder.notebookId, sourceId: old) }
-                let made = try await ingestFile(url, notebook: folder.notebookId, keep: .reference, progress: progress)
+                let made = recording ? try await ingestMedia(url, notebook: folder.notebookId, keep: .reference, progress: progress)
+                                     : try await ingestFile(url, notebook: folder.notebookId, keep: .reference, progress: progress)
                 try await store.recordWatchedFile(folderId: folder.id, path: path, mtime: mtime, size: size, sourceId: made.sourceId)
                 if ledger[path] == nil { report.added += 1 } else { report.updated += 1 }
             } catch {
@@ -128,6 +157,12 @@ extension LibraryModel {
         try? await store.setWatchedScan(id: folder.id, at: ISO8601DateFormatter().string(from: Date()), report: report.line)
         if report.added + report.updated > 0 { await refresh() }
         return report
+    }
+
+    /// Whether a watched folder can still be opened (its grant survived; the folder is there), for the health checks.
+    public nonisolated static func folderIsReachable(_ folder: LibraryStore.WatchedFolder) -> Bool {
+        guard let url = resolve(folder) else { return false }      // the scope stays open, as for a scan
+        return FileManager.default.fileExists(atPath: url.path)
     }
 
     /// Every regular file under `root`, listed before the async work starts: the directory enumerator cannot be
