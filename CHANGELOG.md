@@ -2,7 +2,7 @@
 
 All notable changes to LocalBook will be documented in this file.
 
-## v3.0.1 (8) — Mac, after the first TestFlight round
+## v3.0.0 (8) — Mac, after the first TestFlight round
 
 ### Added
 - **Recordings as sources.** Audio and video files dropped on a notebook, or found in a watched folder, are
