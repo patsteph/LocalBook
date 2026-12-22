@@ -1,7 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react"
 import {
-  askNotebook,
-  askPage,
   capturePage,
   captureSelection,
   captureYouTube,
@@ -14,20 +12,21 @@ import {
   notebooks as fetchNotebooks,
   saveSettings,
   status as fetchStatus,
-  summarize,
-  type Answer,
   type Notebook,
   type Problem,
-  type Summary,
 } from "./api"
-import { currentTab, isWebPage, readTab, type PageText } from "./extract"
+import { currentTab, isWebPage, readTab } from "./extract"
+import { clearJobs, startJob, watchJobs, type Job } from "./jobs"
 import { Markdown } from "./Markdown"
+
+// One panel for every surface and every browser: the toolbar popup (Chrome, Dia, Arc, Edge, Brave, Zen, Firefox),
+// Chromium's side panel, Gecko's sidebar. Long work (summarize, ask) runs in the background and shows up here
+// from session storage, so a popup can close and the answer is still there when it opens again.
 
 type Surface = "sidepanel" | "popup"
 type Connection = { state: "checking" } | { state: "ready"; version: string } | { state: "problem"; problem: Problem; message: string }
 type Notice = { kind: "ok" | "error" | "info"; text: string } | null
 type Tab = { id?: number; url: string; title: string; windowId?: number }
-type Turn = { question: string; answer?: Answer; error?: string; about: "notebook" | "page" }
 
 export function App({ surface }: { surface: Surface }) {
   const [connection, setConnection] = useState<Connection>({ state: "checking" })
@@ -37,12 +36,10 @@ export function App({ surface }: { surface: Surface }) {
   const [saved, setSaved] = useState<{ title: string } | null>(null)
   const [busy, setBusy] = useState<string | null>(null)
   const [notice, setNotice] = useState<Notice>(null)
-  const [summary, setSummary] = useState<Summary | null>(null)
-  const [turns, setTurns] = useState<Turn[]>([])
+  const [jobs, setJobs] = useState<Job[]>([])
   const [question, setQuestion] = useState("")
   const [about, setAbout] = useState<"notebook" | "page">("notebook")
   const [keyDraft, setKeyDraft] = useState("")
-  const pageRef = useRef<PageText | null>(null)
   const answersEnd = useRef<HTMLDivElement>(null)
 
   const connect = useCallback(async () => {
@@ -70,8 +67,6 @@ export function App({ surface }: { surface: Surface }) {
       return
     }
     setTab({ id: t.id, url: t.url, title: t.title || t.url, windowId: t.windowId })
-    pageRef.current = null
-    setSummary(null)
     setSaved(null)
   }, [])
 
@@ -84,9 +79,11 @@ export function App({ surface }: { surface: Surface }) {
     }
     browser.tabs.onActivated.addListener(onActivated)
     browser.tabs.onUpdated.addListener(onUpdated)
+    const stop = watchJobs(setJobs)
     return () => {
       browser.tabs.onActivated.removeListener(onActivated)
       browser.tabs.onUpdated.removeListener(onUpdated)
+      stop()
     }
   }, [connect, loadTab])
 
@@ -104,30 +101,15 @@ export function App({ surface }: { surface: Surface }) {
     }
   }, [connection.state, tab, notebook])
 
-  // "Summarize this page…" from the right-click menu lands here once the panel is open and connected.
-  useEffect(() => {
-    if (connection.state !== "ready" || !tab) return
-    browser.storage.session.get("pendingAction").then(async (r) => {
-      const pending = r.pendingAction as { action: string; at: number } | undefined
-      if (!pending || Date.now() - pending.at > 30_000) return
-      await browser.storage.session.remove("pendingAction")
-      if (pending.action === "summarize") void doSummarize()
-    })
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [connection.state, tab])
+  const pageScope = tab ? `page:${tab.url}` : ""
+  const askScope = about === "page" ? pageScope : `notebook:${notebook}`
+  const summaryJob = [...jobs].reverse().find((j) => j.request.kind === "summarize" && j.scope === pageScope)
+  const turns = jobs.filter((j) => j.request.kind === "ask" && j.scope === askScope)
+  const running = jobs.some((j) => j.status === "running" && (j.scope === pageScope || j.scope === askScope))
 
   useEffect(() => {
     answersEnd.current?.scrollIntoView({ behavior: "smooth" })
-  }, [turns])
-
-  async function page(): Promise<PageText> {
-    if (pageRef.current) return pageRef.current
-    if (!tab) throw new Error("No page is open.")
-    const t = (await currentTab()) ?? undefined
-    const text = await readTab(t ?? ({ id: tab.id, url: tab.url, title: tab.title } as Browser.tabs.Tab))
-    pageRef.current = text
-    return text
-  }
+  }, [turns.length, running])
 
   function fail(e: unknown) {
     const d = describe(e)
@@ -150,7 +132,8 @@ export function App({ surface }: { surface: Surface }) {
       else {
         let content = ""
         try {
-          content = (await page()).content
+          const t = await currentTab()
+          if (t) content = (await readTab(t)).content
         } catch {
           // The app loads the address itself when the page cannot be read here.
         }
@@ -172,9 +155,9 @@ export function App({ surface }: { surface: Surface }) {
     setBusy("Saving the selection…")
     setNotice(null)
     try {
-      pageRef.current = null // the selection changes between clicks
-      const p = await page()
-      if (!p.selection.trim()) {
+      const t = await currentTab()
+      const p = t ? await readTab(t) : null
+      if (!p?.selection.trim()) {
         setNotice({ kind: "info", text: "Select some text on the page first." })
         return
       }
@@ -188,28 +171,21 @@ export function App({ surface }: { surface: Surface }) {
   }
 
   async function doSummarize() {
-    if (!tab) return
-    setBusy("Reading and summarizing… this runs on your Mac's own model.")
+    if (!tab?.id) return
     setNotice(null)
     try {
-      const p = await page()
-      if (p.content.length < 200) {
-        setNotice({ kind: "info", text: "There is not enough text on this page to summarize." })
-        return
-      }
-      setSummary(await summarize({ url: cleanUrl(tab.url), title: p.title || tab.title, content: p.content }))
+      await startJob({ kind: "summarize", tabId: tab.id, url: tab.url, title: tab.title })
     } catch (e) {
       fail(e)
-    } finally {
-      setBusy(null)
     }
   }
 
   async function doSaveSummary() {
-    if (!tab || !notebook || !summary) return
+    if (!tab || !notebook || !summaryJob?.summary) return
     setBusy("Saving the summary…")
     try {
-      const r = await captureSelection({ url: cleanUrl(tab.url), title: `Summary of ${summary.title || tab.title}`, text: summary.summary, notebook })
+      const s = summaryJob.summary
+      const r = await captureSelection({ url: cleanUrl(tab.url), title: `Summary of ${s.title || tab.title}`, text: s.summary, notebook })
       setNotice(r.success ? { kind: "ok", text: "Summary saved as a source." } : { kind: "error", text: r.error || "Could not save the summary." })
     } catch (e) {
       fail(e)
@@ -220,29 +196,20 @@ export function App({ surface }: { surface: Surface }) {
 
   async function doAsk() {
     const q = question.trim()
-    if (!q || busy) return
+    if (!q || running) return
     setQuestion("")
     setNotice(null)
-    const turn: Turn = { question: q, about }
-    setTurns((t) => [...t, turn])
-    setBusy(about === "page" ? "Reading the page and thinking…" : "Searching the notebook and thinking…")
     try {
-      let answer: Answer
+      const nbName = notebooks.find((n) => n.id === notebook)?.name || ""
       if (about === "page") {
-        if (!tab) throw new Error("No page is open.")
-        const p = await page()
-        answer = await askPage({ question: q, url: cleanUrl(tab.url), title: p.title || tab.title, text: p.content })
+        if (!tab?.id) throw new Error("No page is open.")
+        await startJob({ kind: "ask", question: q, about, notebook, notebookName: nbName, tabId: tab.id, url: tab.url, title: tab.title })
       } else {
         if (!notebook) throw new Error("Pick a notebook first.")
-        answer = await askNotebook({ notebook, question: q })
+        await startJob({ kind: "ask", question: q, about, notebook, notebookName: nbName })
       }
-      setTurns((t) => t.map((x) => (x === turn ? { ...x, answer } : x)))
     } catch (e) {
-      const d = describe(e)
-      if (d.problem === "offline" || d.problem === "unauthorized") setConnection({ state: "problem", ...d })
-      setTurns((t) => t.map((x) => (x === turn ? { ...x, error: d.message } : x)))
-    } finally {
-      setBusy(null)
+      fail(e)
     }
   }
 
@@ -304,10 +271,11 @@ export function App({ surface }: { surface: Surface }) {
 
   const webPage = !!tab && isWebPage(tab.url)
   const video = !!tab && isYouTube(tab.url)
+  const summarizing = summaryJob?.status === "running"
 
   return (
     <div className="shell">
-      <Header surface={surface}>
+      <Header surface={surface} windowId={tab?.windowId}>
         <select value={notebook} onChange={(e) => void chooseNotebook(e.target.value)} title="Notebook" disabled={notebooks.length === 0}>
           {notebooks.length === 0 && <option value="">No notebooks yet</option>}
           {notebooks.map((n) => (
@@ -337,28 +305,30 @@ export function App({ surface }: { surface: Surface }) {
         <button onClick={() => void doSaveSelection()} disabled={!webPage || !notebook || !!busy || video}>
           Save selection
         </button>
-        <button onClick={() => void doSummarize()} disabled={!webPage || !!busy || video}>
-          Summarize
+        <button onClick={() => void doSummarize()} disabled={!webPage || summarizing || video}>
+          {summarizing ? "Summarizing…" : "Summarize"}
         </button>
       </div>
 
       {busy && <p className="muted center working">{busy}</p>}
+      {summarizing && <p className="muted center working">Reading and summarizing on your Mac's own model… you can close this; the summary will be here.</p>}
       {notice && <p className={`notice ${notice.kind}`}>{notice.text}</p>}
+      {summaryJob?.status === "error" && <p className="notice error">{summaryJob.error}</p>}
 
-      {summary && (
+      {summaryJob?.summary && (
         <section className="card">
           <div className="card-head">
             <h2>Summary</h2>
             <span className="muted small">
-              {summary.word_count.toLocaleString()} words · {summary.reading_time_minutes} min read
+              {summaryJob.summary.word_count.toLocaleString()} words · {summaryJob.summary.reading_time_minutes} min read
             </span>
           </div>
-          <Markdown text={summary.summary} />
+          <Markdown text={summaryJob.summary.summary} />
           <div className="row">
             <button onClick={() => void doSaveSummary()} disabled={!notebook || !!busy}>
               Save summary to {nbName}
             </button>
-            <button className="link" onClick={() => setSummary(null)}>
+            <button className="link" onClick={() => void clearJobs(pageScope, "summarize")}>
               Clear
             </button>
           </div>
@@ -378,9 +348,9 @@ export function App({ surface }: { surface: Surface }) {
           </div>
         </div>
         <div className="turns">
-          {turns.map((t, i) => (
-            <div key={i} className="turn">
-              <div className="q">{t.question}</div>
+          {turns.map((t) => (
+            <div key={t.id} className="turn">
+              <div className="q">{t.request.kind === "ask" ? t.request.question : ""}</div>
               {t.answer && (
                 <div className="a">
                   <Markdown text={t.answer.answer || "The notebook has nothing on that."} />
@@ -395,10 +365,15 @@ export function App({ surface }: { surface: Surface }) {
                   )}
                 </div>
               )}
-              {t.error && <div className="a error">{t.error}</div>}
-              {!t.answer && !t.error && <div className="a muted">…</div>}
+              {t.status === "error" && <div className="a error">{t.error}</div>}
+              {t.status === "running" && <div className="a muted working">Thinking… you can close this; the answer will be here.</div>}
             </div>
           ))}
+          {turns.length > 0 && (
+            <button className="link small" onClick={() => void clearJobs(askScope, "ask")}>
+              Clear this conversation
+            </button>
+          )}
           <div ref={answersEnd} />
         </div>
         <form
@@ -420,7 +395,7 @@ export function App({ surface }: { surface: Surface }) {
               }
             }}
           />
-          <button className="primary" type="submit" disabled={!question.trim() || !!busy || (about === "notebook" && !notebook)}>
+          <button className="primary" type="submit" disabled={!question.trim() || running || (about === "notebook" && !notebook)}>
             Ask
           </button>
         </form>
@@ -430,15 +405,36 @@ export function App({ surface }: { surface: Surface }) {
   )
 }
 
-function Header({ surface, children }: { surface: Surface; children?: React.ReactNode }) {
-  const b = browser as unknown as { sidebarAction?: { open(): Promise<void> } }
+/** The persistent panel exists in every browser: Chromium's side panel, Gecko's sidebar. The popup offers it. */
+function hasPanel(): boolean {
+  const b = browser as unknown as { sidePanel?: unknown; sidebarAction?: unknown }
+  return !!(b.sidePanel || b.sidebarAction)
+}
+
+function Header({ surface, windowId, children }: { surface: Surface; windowId?: number; children?: React.ReactNode }) {
+  async function pin() {
+    const b = browser as unknown as {
+      sidePanel?: { open(o: { windowId: number }): Promise<void> }
+      sidebarAction?: { open(): Promise<void> }
+    }
+    try {
+      // From a popup this is a user gesture on both engines; it has to happen here, not in the background.
+      if (b.sidePanel) {
+        const id = windowId ?? (await browser.windows.getCurrent()).id
+        if (id !== undefined) await b.sidePanel.open({ windowId: id })
+      } else if (b.sidebarAction) await b.sidebarAction.open()
+      window.close()
+    } catch {
+      await browser.runtime.sendMessage({ type: "openPanel", windowId }).catch(() => {})
+    }
+  }
   return (
     <header className="head">
       <img src="/icon/32.png" width={20} height={20} alt="" />
       <span className="brand">LocalBook</span>
       <div className="grow">{children}</div>
-      {surface === "popup" && b.sidebarAction && (
-        <button className="icon" title="Open in the sidebar" onClick={() => void b.sidebarAction!.open().then(() => window.close())}>
+      {surface === "popup" && hasPanel() && (
+        <button className="icon" title="Keep open at the side" onClick={() => void pin()}>
           ▭
         </button>
       )}

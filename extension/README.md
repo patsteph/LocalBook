@@ -1,63 +1,89 @@
 # LocalBook Companion (browser extension)
 
 Saves pages, selections, links and YouTube videos into a LocalBook notebook, summarizes the page on screen, and asks a
-notebook (or the page) with the models on your Mac. One codebase on [WXT](https://wxt.dev), two builds: Chromium
-(Chrome, Edge, Brave, Arc) and Gecko (Firefox, Zen).
+notebook (or the page) with the models on your Mac. **One extension, the same everywhere**: Chrome, Dia, Arc, Edge and
+Brave (Chromium) and Zen and Firefox (Gecko), from one codebase on [WXT](https://wxt.dev).
 
 Everything goes to the LocalBook app on this Mac over `http://127.0.0.1:8000` and nowhere else. The extension stores
 only the key, the address and the chosen notebook.
+
+## The same in every browser
+
+| | Chrome, Dia, Arc, Edge, Brave | Zen, Firefox |
+|---|---|---|
+| Toolbar icon | opens the panel as a popup | opens the panel as a popup |
+| Keep it open at the side | the popup's ▭ button opens it in the **side panel** | the ▭ button opens it in the **sidebar** |
+| Right-click menus | Save page / selection / link › notebook, Summarize this page, Open LocalBook Companion | same |
+| Summarize, Ask | run in the background; close the popup and the answer is waiting when it reopens, in any surface | same |
+| Connecting | the pasted key (the app also recognises the pinned Chromium ID without one) | the pasted key |
+| Install | load the built folder (Developer mode › Load unpacked) | open the signed `.xpi` |
+| Update | rebuild (or unzip the new release) and press Update on the extensions page | automatic, once a day |
+
+Dia renders Chromium side panels since its December 2025 release; everything else is plain Chromium. Zen's own
+sidebar has changed between versions, so the popup is the first surface there and the sidebar is the extra.
 
 ## Connect
 
 1. In LocalBook: **Settings › Agents › Browser extension › Connect a Browser…** and copy the key.
 2. In the extension: click its icon, then the gear, paste the key and **Save and test**.
 
-Chromium builds carry the manifest `key` that fixes the extension ID LocalBook has always trusted, so there the
-extension usually connects before any key is pasted; the key makes it certain. Firefox and Zen give every install a
-random origin, so there the key is required.
+One key serves every browser on the Mac. Issuing a new one replaces it everywhere.
 
 ## Install
 
-**Chrome, Edge, Brave, Arc**: unzip `localbook-companion-<version>-chrome.zip` from the GitHub release, open
-`chrome://extensions`, turn on Developer mode, **Load unpacked**, pick the folder. Pin the icon; it opens the side panel.
-
-**Zen, Firefox**: open the signed `localbook-companion-<version>-firefox.xpi` from the release (File › Open, or drag it
-onto the window) and accept. The icon opens a popup; the same panel is also available in the sidebar (View › Sidebar ›
-LocalBook Companion, or the popup's sidebar button). Site access is asked for at install; if it was declined, the
-extension's settings offer it again (needed to read pages; saving a link never needs it).
-
-Zen refuses unsigned add-ons (the `xpinstall.signatures.required` switch does nothing there), so a release must be
-signed. For development, `about:debugging#/runtime/this-firefox` › **Load Temporary Add-on…** loads
-`.output/firefox-mv3/manifest.json` until the browser quits.
-
-## Build
+### From the repository (the dev loop, any browser)
 
 ```sh
 cd extension
 npm install
-npm run build     # .output/chrome-mv3 and .output/firefox-mv3
-npm run zip       # the two install zips + the sources zip AMO wants
-npm run dev       # Chromium with reload; npm run dev:firefox for Firefox
+npm run build        # .output/chrome-mv3 and .output/firefox-mv3
 ```
 
-The version is copied from `mac/LocalBook/project.yml` (MARKETING_VERSION) before every build.
+- **Chrome, Dia, Arc, Edge, Brave**: open the extensions page (`chrome://extensions`; in Dia, Extensions from the
+  menu), turn on **Developer mode**, **Load unpacked**, pick `extension/.output/chrome-mv3`. Updating: pull, build,
+  press **Update** on that page (it reloads unpacked extensions from disk).
+- **Zen, Firefox, unsigned (one browser session)**: `about:debugging#/runtime/this-firefox` › **Load Temporary
+  Add-on…** › `extension/.output/firefox-mv3/manifest.json`. Zen refuses unsigned add-ons otherwise (the
+  `xpinstall.signatures.required` switch does nothing there), so for a lasting install use a signed release.
 
-### Signing for Zen and Firefox
+### From a release (testers)
 
-Needs a free Mozilla developer account (addons.mozilla.org). Sign **unlisted** (self-distributed): the add-on is not
-published on AMO; Mozilla only signs it, usually within minutes.
+Assets of the GitHub release `extension-v<version>`:
 
-Either upload `.output/localbook-companion-<version>-firefox.zip` (and the `-sources.zip` when asked) at
-<https://addons.mozilla.org/developers/addon/submit/distribution> choosing "On your own", or from the command line with
-an API key from <https://addons.mozilla.org/developers/addon/api/key/>:
+- `localbook-companion-<version>-chrome.zip`: unzip anywhere permanent, then Load unpacked as above. To update,
+  unzip the next release over it and press Update.
+- `localbook-companion-<version>-firefox.xpi`: open it in Zen or Firefox (File › Open, or drag it onto a window) and
+  accept. It updates itself: the manifest's `update_url` points at `extension/updates.json` on the `master` branch,
+  which each release rewrites.
+
+Site access is asked for at install in Gecko; if it was declined, the extension's settings offer it again (needed to
+read pages; saving a link never needs it).
+
+## Release (one command, both families)
+
+Needs a free Mozilla developer account once: create API credentials at
+<https://addons.mozilla.org/developers/addon/api/key/> and export them as `AMO_JWT_ISSUER` and `AMO_JWT_SECRET`.
+Then, from `extension/`:
 
 ```sh
-npx web-ext sign --channel unlisted --source-dir .output/firefox-mv3 \
-  --api-key "$AMO_JWT_ISSUER" --api-secret "$AMO_JWT_SECRET" --artifacts-dir .output
+npm run release               # build + zip both, sign the Gecko build unlisted, rewrite updates.json
+npm run release -- --publish  # …and create the GitHub release extension-v<version> with the zip and the .xpi
 ```
 
-The signed `.xpi` goes on the GitHub release next to the Chromium zip. The add-on ID is `companion@localbook.app`
-(`browser_specific_settings.gecko.id` in `wxt.config.ts`); keep it, or Firefox treats a new build as a different add-on.
+Signing is **unlisted** (self-distributed): Mozilla signs the file, usually within minutes, and nothing is published
+on addons.mozilla.org. The source zip WXT makes is uploaded alongside, as AMO asks. Afterwards commit
+`extension/updates.json`; Zen and Firefox pick the new version up once it is on `master`.
+
+Without the two variables the script still builds and zips, and says that the Gecko build is unsigned.
+
+Rules that keep updates working:
+
+- The add-on ID is `companion@localbook.app` (`browser_specific_settings.gecko.id` in `wxt.config.ts`). Keep it, or
+  Firefox treats a new build as a different add-on.
+- The version comes from `mac/LocalBook/project.yml` (MARKETING_VERSION), copied in by `scripts/sync-version.mjs`
+  before every build; Firefox only updates to a higher version.
+- Lint the Gecko build as a self-hosted add-on: `npx web-ext lint --source-dir .output/firefox-mv3 --self-hosted`
+  (the warnings about `innerHTML` come from React's own bundle).
 
 ## What talks to what
 
@@ -75,12 +101,16 @@ the address itself. `503` means the model is busy or still loading; the panel sa
 ## Layout
 
 ```
-entrypoints/background.ts   right-click menus per notebook, captures from them, opening the panel
+entrypoints/background.ts   right-click menus per notebook, captures, the summarize/ask jobs, opening the panel
 entrypoints/content.ts      answers "read this page" (article text + selection); nothing runs until asked
-entrypoints/sidepanel/      the panel (Chromium side panel; Gecko sidebar)
-entrypoints/popup/          the same panel as a popup (Gecko only; Chromium opens the side panel)
-entrypoints/options/        key, address, site access
+entrypoints/popup/          the panel as the toolbar popup (every browser)
+entrypoints/sidepanel/      the same panel pinned: Chromium side panel, Gecko sidebar
+entrypoints/options/        key, address, site access, how updates work
 src/api.ts                  settings, authentication, the routes
+src/jobs.ts                 background jobs in session storage, shared by every surface
 src/extract.ts              reading the page, with the executeScript fallback
 src/App.tsx, src/Options.tsx, src/Markdown.tsx, src/styles.css
+scripts/sync-version.mjs    version from mac/LocalBook/project.yml
+scripts/release.mjs         build, zip, sign, updates.json, GitHub release
+updates.json                what Zen and Firefox poll for updates (rewritten by the release script)
 ```
