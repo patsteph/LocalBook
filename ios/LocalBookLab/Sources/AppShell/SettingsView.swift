@@ -5,7 +5,12 @@ import SwiftUI
 struct SettingsView: View {
     let library: LibraryModel
     let onForget: () -> Void
+    /// A Mac was paired from here (the phone had been looking around with the sample notebook).
+    var onPaired: () -> Void = {}
     @State private var confirmForget = false
+    @State private var pairing = false
+    @State private var confirmRemoveSample = false
+    @State private var sampleProblem: String?
     @State private var freed = ""
     @State private var unsent = 0
     @State private var length = AnswerLength.current.rawValue
@@ -18,12 +23,26 @@ struct SettingsView: View {
     var body: some View {
         NavigationStack {
             Form {
-                Section("Your Mac") {
+                Section {
                     if let mac = MacLink.paired {
                         LabeledContent("Paired with", value: mac.name)
                         LabeledContent("This phone", value: PhoneIdentity.deviceName)
+                        Button("Remove this Mac and delete the library from this phone", role: .destructive) { freed = Self.librarySize(); Task { unsent = await library.unsentNoteCount(); confirmForget = true } }
+                    } else {
+                        Button("Pair with your Mac") { pairing = true }
                     }
-                    Button("Remove this Mac and delete the library from this phone", role: .destructive) { freed = Self.librarySize(); Task { unsent = await library.unsentNoteCount(); confirmForget = true } }
+                } header: { Text("Your Mac") } footer: {
+                    if MacLink.paired == nil {
+                        Text("Pairing copies the notebooks you choose from a Mac running LocalBook, over your own Wi-Fi, and keeps them in sync.")
+                    }
+                }
+                if SampleNotebook.isPresent(in: library) {
+                    Section {
+                        Button("Remove the sample notebook", role: .destructive) { confirmRemoveSample = true }
+                        if let sampleProblem { Text(sampleProblem).font(.footnote).foregroundStyle(.red) }
+                    } header: { Text("Sample notebook") } footer: {
+                        Text("“\(SampleNotebook.title)” came with the app. Removing it is for good; it doesn't come back.")
+                    }
                 }
                 Section("On this phone") {
                     LabeledContent("Notebooks", value: "\(library.notebooks.count)")
@@ -34,6 +53,8 @@ struct SettingsView: View {
                 Section {
                     Text("Questions are searched and answered on this phone. Nothing about them is sent to your Mac or anywhere else. The library is a copy of what your Mac chose to share; keep a notebook on one device only, on your Mac, to stop it arriving.")
                         .font(.footnote)
+                    Link(destination: AppLinks.privacyPolicy) { Label("Privacy policy", systemImage: "hand.raised") }
+                    Link(destination: AppLinks.support) { Label("Support", systemImage: "questionmark.circle") }
                 } header: { Text("Privacy") }
                 PictureSearchSection(library: library)
                 Section {
@@ -94,11 +115,18 @@ struct SettingsView: View {
             }
             .navigationTitle("Settings")
             .onDisappear { reader.stop() }
+            .sheet(isPresented: $pairing) { OnboardingView(library: library, onDone: { pairing = false; onPaired() }) }
+            .confirmationDialog("Remove the sample notebook?", isPresented: $confirmRemoveSample, titleVisibility: .visible) {
+                Button("Remove for good", role: .destructive) { Task { sampleProblem = await SampleNotebook.remove(from: library) } }
+            } message: {
+                Text("Its four sources and anything you asked in it go. It won't be offered again.")
+            }
             .confirmationDialog("Remove this Mac?", isPresented: $confirmForget, titleVisibility: .visible) {
                 Button("Remove and delete library", role: .destructive) {
                     Task {
                         await library.wipeLibrary()
                         MacLink.paired = nil
+                        SampleNotebook.libraryWiped()
                         onForget()
                     }
                 }

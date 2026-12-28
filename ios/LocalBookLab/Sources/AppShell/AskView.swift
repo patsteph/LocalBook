@@ -203,7 +203,9 @@ struct AskView: View {
         Divider().padding(.vertical, 4)
     }
 
-    private var ready: Bool { library.searchState == .ready && library.answerModelState == .ready }
+    /// Search and answer models loaded, and no passages still waiting for a vector (the sample notebook, a note made
+    /// before the search model was here): a question asked earlier is queued and sent the moment this turns true.
+    private var ready: Bool { library.searchState == .ready && library.answerModelState == .ready && library.indexing == nil }
 
     private var currentTitle: String {
         library.notebooks.first { $0.id == library.scopeToNotebook }?.title ?? "Notebook"
@@ -213,7 +215,8 @@ struct AskView: View {
         VStack(alignment: .leading, spacing: 10) {
             Text(currentTitle).font(.title3.bold())
             Text("Try asking:").font(.footnote).foregroundStyle(.secondary)
-            ForEach(["What are the main points in this notebook?", "What changed most recently?", "Who is mentioned most often?"], id: \.self) { q in
+            ForEach(library.scopeToNotebook == SampleNotebook.id ? SampleNotebook.questions
+                        : ["What are the main points in this notebook?", "What changed most recently?", "Who is mentioned most often?"], id: \.self) { q in
                 Button { library.query = q; send() } label: {
                     Text(q).font(.subheadline).multilineTextAlignment(.leading).frame(maxWidth: .infinity, alignment: .leading)
                         .padding(12).background(.quaternary, in: RoundedRectangle(cornerRadius: 12))
@@ -367,6 +370,12 @@ struct ReadyBar: View {
                 if case .downloading(let fraction) = library.answerModelState {
                     Text("Downloading the answer model — \(Int(fraction * 100))% of about 5 GB, once. Keep the app open.").font(.footnote).foregroundStyle(.secondary)
                     ProgressView(value: fraction)
+                } else if let d = library.searchDownload, library.searchState != .ready {
+                    Text("Downloading the search model — \(Int(d * 100))% of about 530 MB, once.").font(.footnote).foregroundStyle(.secondary)
+                    ProgressView(value: d)
+                } else if let line = library.indexingLine {
+                    Text(line + ". Your question is sent when it is done.").font(.footnote).foregroundStyle(.secondary)
+                    ProgressView()
                 } else {
                     Text("Getting ready — about a minute. You can ask now; the answer starts when ready.").font(.footnote).foregroundStyle(.secondary)
                     ProgressView(value: progress)

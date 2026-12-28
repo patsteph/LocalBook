@@ -9,6 +9,10 @@ struct RootView: View {
     let library: LibraryModel
     @State private var tab = 0
     @State private var paired = MacLink.paired?.verified == true
+    /// Looking around with the sample notebook, no Mac yet: the tabs open all the same.
+    @State private var exploring = SampleNotebook.isInstalled
+    /// The one-time notice about the model download (App Review 4.2.3(ii)), when the onboarding did not show it.
+    @State private var downloadNotice = false
     /// The recorder opened from a launcher, and the notebook it will save into (changeable before saving).
     @State private var quickRecord: QuickRecord?
     @State private var modelsStarted = false
@@ -20,16 +24,19 @@ struct RootView: View {
     struct QuickRecord: Identifiable { let id = UUID(); let notebookId: String }
 
     var body: some View {
-        if paired {
+        if paired || exploring {
             TabView(selection: $tab) {
                 AskView(library: library)
                     .tabItem { Label("Ask", systemImage: "text.bubble") }.tag(0)
-                NotebooksView(library: library, onAsk: { tab = 0 })
+                NotebooksView(library: library, onAsk: { tab = 0 }, onPaired: { paired = true })
                     .tabItem { Label("Notebooks", systemImage: "books.vertical") }.tag(1)
                 StudioView(library: library)
                     .tabItem { Label("Studio", systemImage: "sparkles.rectangle.stack") }.tag(2)
-                SettingsView(library: library, onForget: { paired = false })
+                SettingsView(library: library, onForget: { paired = false; exploring = SampleNotebook.isInstalled }, onPaired: { paired = true })
                     .tabItem { Label("Settings", systemImage: "gearshape") }.tag(3)
+            }
+            .sheet(isPresented: $downloadNotice, onDismiss: { Task { await startModels() } }) {
+                ModelDownloadNoticeView { ModelDownloadNotice.markShown(); downloadNotice = false }
             }
             .task {
                 // A launch from a widget or control arrives a moment after the first frame. Wait briefly for it before
@@ -38,6 +45,7 @@ struct RootView: View {
                 await RecorderLaunch.settle(launch)
                 settled = true
                 if launch.requested, await openRecorderFromLauncher() { return }
+                if ModelDownloadNotice.needed { downloadNotice = true; return }        // startModels() runs when it closes
                 await startModels()
             }
             .onChange(of: launch.requested) { _, now in
@@ -48,7 +56,7 @@ struct RootView: View {
                 MeetingView(library: library, notebookId: q.notebookId, startRecording: true)
             }
         } else {
-            OnboardingView(library: library, onDone: { paired = true })
+            OnboardingView(library: library, onDone: { paired = true }, onSample: { exploring = true })
                 .onChange(of: launch.requested) { _, now in if now { launch.requested = false } }     // nothing to record into yet
         }
     }
@@ -97,7 +105,7 @@ struct RootView: View {
         library.holdAnswerModel = false
         Task {
             await library.resumeModels()           // no-op if the write-up already brought search back
-            if modelsStarted { await library.prepareAnswerModel() } else { await startModels() }
+            if modelsStarted { await library.prepareAnswerModel() } else if ModelDownloadNotice.needed { downloadNotice = true } else { await startModels() }
         }
     }
 }

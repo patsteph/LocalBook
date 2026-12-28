@@ -2,6 +2,22 @@
 
 All notable changes to LocalBook will be documented in this file.
 
+## v3.0.0 (5) — iPhone, for the App Store
+
+### Added
+- **A sample notebook.** The welcome screen offers "No Mac nearby? Try a sample notebook": four short documents
+  (what LocalBook does, pairing, notes and the Studio, and a fictional café's opening guide) so the app can be tried,
+  and reviewed, without a Mac. It is only ever offered on a phone with no notebooks, it can be removed from Notebooks
+  (swipe) or Settings, and once removed it never comes back. Pairing with a Mac is then one tap away in Settings or
+  the Notebooks tab.
+- **One notice before the model download.** The first launch says, once, that a search model (about 530 MB) and an
+  answer model (about 5 GB) are downloaded to the phone before it starts; the ready bar then shows each download and
+  the indexing of waiting passages.
+- **Privacy policy and Support links** in Settings › Privacy, and on the welcome screen.
+
+### Changed
+- The iPhone app is version 3.0.0, like the Mac app.
+
 ## v3.0.0 (8) — Mac, after the first TestFlight round
 
 ### Added

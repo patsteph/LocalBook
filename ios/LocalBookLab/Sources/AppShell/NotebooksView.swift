@@ -17,9 +17,14 @@ extension Color {
 struct NotebooksView: View {
     let library: LibraryModel
     let onAsk: () -> Void
+    /// A Mac was paired from this tab (the phone had been looking around with the sample notebook).
+    var onPaired: () -> Void = {}
     @State private var search = ""
     @State private var sourcesOf: LibraryNotebookInfo?
     @State private var toggled: Set<String> = []        // sections the user flipped on this phone, relative to the Mac's state
+    @State private var pairing = false
+    @State private var confirmRemoveSample = false
+    private var paired: Bool { MacLink.paired != nil }
 
     var body: some View {
         NavigationStack {
@@ -45,30 +50,41 @@ struct NotebooksView: View {
                     }
                 }
                 if library.notebooks.isEmpty {
-                    Section { Text("Nothing here yet. Pull down to copy your library from your Mac.").foregroundStyle(.secondary) }
+                    Section { Text(paired ? "Nothing here yet. Pull down to copy your library from your Mac." : "Nothing here yet. Pair with your Mac to copy your library.").foregroundStyle(.secondary) }
                 } else if groups.isEmpty {
                     Section { Text("No notebook matches “\(search)”.").foregroundStyle(.secondary) }
                 }
                 Section {
-                    switch library.syncState {
-                    case .idle:
-                        Button("Sync now") { Task { await library.sync() } }
-                    case .syncing(let line):
-                        HStack { ProgressView(); Text(line).font(.footnote) }
-                    case .failed:
-                        Label("Mac not reachable. Showing the copy on this phone.", systemImage: "wifi.slash").font(.footnote).foregroundStyle(.orange)
-                        Button("Try again") { Task { await library.sync() } }
+                    if !paired {
+                        Button("Pair with your Mac") { pairing = true }
+                    } else {
+                        switch library.syncState {
+                        case .idle:
+                            Button("Sync now") { Task { await library.sync() } }
+                        case .syncing(let line):
+                            HStack { ProgressView(); Text(line).font(.footnote) }
+                        case .failed:
+                            Label("Mac not reachable. Showing the copy on this phone.", systemImage: "wifi.slash").font(.footnote).foregroundStyle(.orange)
+                            Button("Try again") { Task { await library.sync() } }
+                        }
+                        Text(library.lastSyncLine + (library.lastSummary.map { " · " + $0.changeLine } ?? ""))
+                            .font(.footnote).foregroundStyle(.secondary)
                     }
-                    Text(library.lastSyncLine + (library.lastSummary.map { " · " + $0.changeLine } ?? ""))
-                        .font(.footnote).foregroundStyle(.secondary)
                 } header: { Text("Sync") } footer: {
-                    Text("Your Mac must be running LocalBook with Sync on, on the same network.")
+                    Text(paired ? "Your Mac must be running LocalBook with Sync on, on the same network."
+                                : "Your notebooks live on a Mac running LocalBook. Pair once, over your own Wi-Fi, and the ones you choose are copied here and kept in sync.")
                 }
             }
             .searchable(text: $search, prompt: "Search notebooks")
-            .refreshable { await library.sync() }
+            .refreshable { if paired { await library.sync() } }
             .navigationTitle("Notebooks")
             .sheet(item: $sourcesOf) { SourcesView(library: library, notebook: $0) }
+            .sheet(isPresented: $pairing) { OnboardingView(library: library, onDone: { pairing = false; onPaired() }) }
+            .confirmationDialog("Remove the sample notebook?", isPresented: $confirmRemoveSample, titleVisibility: .visible) {
+                Button("Remove for good", role: .destructive) { Task { _ = await SampleNotebook.remove(from: library) } }
+            } message: {
+                Text("Its four sources and anything you asked in it go. It won't be offered again.")
+            }
         }
     }
 
@@ -113,7 +129,17 @@ struct NotebooksView: View {
                     .buttonStyle(.borderless).accessibilityLabel("Sources in \(n.title)")
             }
             .accessibilityHint("Ask in this notebook")
-            .contextMenu { Button { sourcesOf = n } label: { Label("See sources", systemImage: "doc.text.magnifyingglass") } }
+            .contextMenu {
+                Button { sourcesOf = n } label: { Label("See sources", systemImage: "doc.text.magnifyingglass") }
+                if SampleNotebook.isSample(n) {
+                    Button(role: .destructive) { confirmRemoveSample = true } label: { Label("Remove sample notebook", systemImage: "trash") }
+                }
+            }
+            .swipeActions(edge: .trailing) {
+                if SampleNotebook.isSample(n) {
+                    Button(role: .destructive) { confirmRemoveSample = true } label: { Label("Remove", systemImage: "trash") }
+                }
+            }
         }
     }
 }

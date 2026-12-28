@@ -150,6 +150,9 @@ targets:
       # The meeting-recorder intent: Apple requires it in both the app and the widget extension to open the app.
       - path: Widgets/Shared
       - path: Privacy/LocalBook/PrivacyInfo.xcprivacy
+      # The sample notebook's four sources (SampleNotebook.swift): offered on the welcome screen when there is no Mac.
+      - path: SampleNotebook
+        type: folder
       - path: tools/cache/RerankerL12.mlpackage
         optional: true
       - path: Models/RerankerTokenizer
@@ -184,7 +187,7 @@ targets:
       base:
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
         PRODUCT_BUNDLE_IDENTIFIER: com.patsteph.localbook.ios
-        MARKETING_VERSION: "2.5.5"
+        MARKETING_VERSION: "3.0.0"
         CURRENT_PROJECT_VERSION: "5"
     entitlements:
       path: Resources/LocalBook.entitlements
@@ -232,7 +235,7 @@ targets:
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.patsteph.localbook.ios.widgets
-        MARKETING_VERSION: "2.5.5"            # keep equal to the LocalBook target
+        MARKETING_VERSION: "3.0.0"            # keep equal to the LocalBook target
         CURRENT_PROJECT_VERSION: "5"          # keep equal to the LocalBook target
         SKIP_INSTALL: YES
     info:
