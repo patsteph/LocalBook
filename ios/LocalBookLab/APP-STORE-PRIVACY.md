@@ -19,4 +19,4 @@ If Apple's upload check emails about another API, it comes from a library; tell 
 **You supply in App Store Connect:**
 1. Privacy policy URL: https://www.patrickjstephens.com/projects/localbook/privacy (live).
 2. Support: https://www.patrickjstephens.com/projects/localbook/support and stephensuc@gmail.com.
-3. Review notes: the app needs a paired Mac running LocalBook to be useful. Offer Apple a short screen recording of pairing and asking a question, or a test Mac setup, since reviewers will not have your Mac.
+3. Review notes: see TESTFLIGHT.md section 3. Since build 5 (3.0.0) a reviewer can use the built-in sample notebook without a Mac; the privacy policy is also linked inside the app (Settings › Privacy), as guideline 5.1.1(i) asks.

@@ -2,10 +2,12 @@ import LocalBookCore
 import LocalBookEngines
 import SwiftUI
 
-/// Welcome → pick your Mac → compare the code → first sync → ready.
+/// Welcome → pick your Mac → compare the code → first sync → ready. The welcome step can also install the sample
+/// notebook instead (`onSample`), when the phone has no notebooks yet; from Settings, the same screens pair later.
 struct OnboardingView: View {
     let library: LibraryModel
     let onDone: () -> Void
+    var onSample: (() -> Void)? = nil
 
     enum Step: Equatable {
         case welcome
@@ -20,6 +22,11 @@ struct OnboardingView: View {
     @State private var manualHost = ""
     @State private var working = false
     @State private var showHelp = false
+    /// The model-download notice comes first, once; what the person tapped waits behind it.
+    enum Next: String, Identifiable { case findMac, sample; var id: String { rawValue } }
+    @State private var noticeFor: Next?
+    @State private var installing = false
+    @State private var sampleProblem: String?
 
     var body: some View {
         NavigationStack {
@@ -38,7 +45,28 @@ struct OnboardingView: View {
             .navigationBarTitleDisplayMode(.inline)
             .toolbar { ToolbarItem(placement: .topBarTrailing) { Text(stepLabel).font(.footnote).foregroundStyle(.secondary) } }
             .sheet(isPresented: $showHelp) { helpSheet }
+            .sheet(item: $noticeFor) { next in
+                ModelDownloadNoticeView { ModelDownloadNotice.markShown(); noticeFor = nil; go(next) }
+            }
         }
+    }
+
+    /// Runs what the person tapped on the welcome screen, after the download notice if it was due.
+    private func begin(_ next: Next) {
+        if ModelDownloadNotice.needed { noticeFor = next } else { go(next) }
+    }
+
+    private func go(_ next: Next) {
+        switch next {
+        case .findMac: step = .findMac; browser.start()
+        case .sample: Task { await installSample() }
+        }
+    }
+
+    private func installSample() async {
+        installing = true; defer { installing = false }
+        do { try await SampleNotebook.install(into: library); onSample?() }
+        catch { sampleProblem = "The sample notebook couldn't be added: \(error.localizedDescription)" }
     }
 
     private var stepLabel: String {
@@ -79,8 +107,16 @@ struct OnboardingView: View {
                 .font(.footnote).foregroundStyle(.secondary).multilineTextAlignment(.center)
             Text("On your Mac, open LocalBook › Settings › Sync, turn Sync on, and tap “Let another device pair with this one”.")
                 .font(.footnote).foregroundStyle(.secondary).multilineTextAlignment(.center)
-            Button { step = .findMac; browser.start() } label: { Text("Find my Mac").frame(maxWidth: .infinity) }
-                .buttonStyle(.borderedProminent).controlSize(.large)
+            Button { begin(.findMac) } label: { Text("Find my Mac").frame(maxWidth: .infinity) }
+                .buttonStyle(.borderedProminent).controlSize(.large).disabled(installing)
+            if SampleNotebook.canOffer(library) {
+                Button { begin(.sample) } label: {
+                    HStack { if installing { ProgressView().controlSize(.small) }; Text("No Mac nearby? Try a sample notebook") }.frame(maxWidth: .infinity)
+                }
+                .buttonStyle(.bordered).controlSize(.large).disabled(installing)
+                if let sampleProblem { Text(sampleProblem).font(.footnote).foregroundStyle(.red).multilineTextAlignment(.center) }
+            }
+            Link("Privacy policy", destination: AppLinks.privacyPolicy).font(.footnote)
         }
     }
 

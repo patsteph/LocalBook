@@ -45,17 +45,32 @@ Test Information to enter in App Store Connect:
 - Marketing/project page: https://www.patrickjstephens.com/projects/localbook
 - Feedback and contact email: stephensuc@gmail.com
 
-## 3. Notes for Apple's reviewers (paste into "Beta App Review Information")
+## 3. Notes for Apple's reviewers (paste into "App Review Information" / "Beta App Review Information")
 
-> LocalBook is a companion app for the LocalBook desktop app (macOS). It searches and answers questions from the user's own notebooks, entirely on the iPhone. It needs the Mac app only to copy the notebooks once and to keep them in sync; after that it works on its own, offline.
+> LocalBook searches and answers questions from the user's own notebooks, entirely on the iPhone. It is a companion to the LocalBook app for Mac, which holds the full library; the phone copies the notebooks the user chooses over the local network and keeps them in sync. No account or sign-in is needed.
 >
-> Because a reviewer will not have the Mac app, a screen recording of the full flow is attached: pairing with the Mac, syncing a notebook, asking a question, recording a meeting, and making a study guide. No account or sign-in is needed. Nothing is sent to a server: all models run on the device; the only network traffic is between the iPhone and the user's own Mac on the same Wi-Fi.
+> To review without the Mac app: on the welcome screen tap "No Mac nearby? Try a sample notebook". The app installs a small built-in notebook (four short documents) and opens the Ask tab. The first launch downloads the on-device models once (about 5.5 GB; the app says so before it starts and shows progress). Then ask, for example, "When does Harbor Lights open on Saturdays?" or "How do I pair this phone with my Mac?" and the answer is written from the sample's passages with numbered sources. The Studio tab makes a quiz or flashcards from the same notebook; the Ask tab's pencil menu records a meeting or writes a note. The sample notebook can be removed (swipe left on it in Notebooks, or Settings).
+>
+> Nothing is sent to a server: all models run on the device (they are downloaded once from a public model host); the only other network traffic is between the iPhone and the user's own Mac on the same Wi-Fi. The privacy policy is linked in Settings › Privacy.
 >
 > Microphone: used to dictate notes and record meetings the user starts. Speech recognition: transcribes those recordings on the device. Camera: photographs pages to add to a notebook. Local network: finds and syncs with the user's Mac.
 
-Record the demo video (about 2 minutes) with iPhone screen recording and attach it in the same section.
+A screen recording of pairing with the Mac and syncing (about 2 minutes) can be attached as well; the sample notebook is the path a reviewer can follow alone.
 
-## 4. Known issues to tell testers
+## 4. Build 5 (3.0.0) checklist: sample notebook, download notice, privacy link (10 minutes)
+
+Fresh install (delete the app first) on a phone that has never had LocalBook, or on the Simulator:
+- [ ] Welcome screen shows "Find my Mac", "No Mac nearby? Try a sample notebook" and a Privacy policy link.
+- [ ] Tap the sample button: the one-time download notice appears (search model about 530 MB, answer model about 5 GB). Continue → the tabs open on Ask in "Welcome to LocalBook"; the ready bar shows the search download, then "Indexing your library", then the answer download.
+- [ ] Ask "When does Harbor Lights open on Saturdays?" → 8:00 am to 5:00 pm, with a source from the café guide. Ask "How do I pair this phone with my Mac?" → the steps, sourced from the pairing guide.
+- [ ] Notebooks tab: the sample is listed; the Sync section says "Pair with your Mac"; pull to refresh does nothing (no error).
+- [ ] Settings: "Pair with your Mac" under Your Mac; Privacy policy and Support links open Safari; "Remove the sample notebook" under Sample notebook; version 3.0.0.
+- [ ] Remove the sample (swipe or Settings) → Notebooks is empty; quit and relaunch → the welcome screen is back WITHOUT the sample button (removed for good). Pair with the Mac from there.
+- [ ] Kill and relaunch: the download notice does not appear again.
+
+Update from the previous build (a phone with a library): no welcome screen, no sample, no download notice; Settings shows the privacy link; version 3.0.0 (5).
+
+## 5. Known issues to tell testers
 
 - Locking the phone while an answer is being written stops the answer safely; ask again after unlocking.
 - Editing or deleting sources that came from the Mac is not on the phone yet.
